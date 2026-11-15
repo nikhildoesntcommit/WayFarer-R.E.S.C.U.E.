@@ -3,6 +3,7 @@ import type { Cell, Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
 import { buildSolidIndex, moveBlocked, nearestSolid, solidEdges, type SolidIndex } from './geometry';
 import { hyp } from '../utils/dmath';
+import { segmentsCrossProperly } from '../utils/segments';
 
 export interface DoorLine {
   id: string;
@@ -66,15 +67,6 @@ export function cellCentre(g: Pick<Grid, 'originX' | 'originY' | 'metresPerCell'
   return { x: g.originX + (col + 0.5) * g.metresPerCell, y: g.originY + (row + 0.5) * g.metresPerCell };
 }
 
-function segmentsIntersect(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
-  const o = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
-  const d1 = o(cx, cy, dx, dy, ax, ay);
-  const d2 = o(cx, cy, dx, dy, bx, by);
-  const d3 = o(ax, ay, bx, by, cx, cy);
-  const d4 = o(ax, ay, bx, by, dx, dy);
-  return d1 * d2 < 0 && d3 * d4 < 0;
-}
-
 /** Does the polygon overlap the axis-aligned square [x0,x1]x[y0,y1]? (Conservative: touching counts.) */
 export function polygonTouchesRect(poly: WorldPolygon, x0: number, y0: number, x1: number, y1: number): boolean {
   for (const p of poly) if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) return true;
@@ -86,7 +78,7 @@ export function polygonTouchesRect(poly: WorldPolygon, x0: number, y0: number, x
     for (let k = 0; k < 4; k++) {
       const c = corners[k]!;
       const d = corners[(k + 1) % 4]!;
-      if (segmentsIntersect(a.x, a.y, b.x, b.y, c[0], c[1], d[0], d[1])) return true;
+      if (segmentsCrossProperly(a.x, a.y, b.x, b.y, c[0], c[1], d[0], d[1])) return true;
     }
   }
   return false;

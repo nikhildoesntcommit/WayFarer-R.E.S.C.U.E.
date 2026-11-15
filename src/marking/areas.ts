@@ -1,5 +1,6 @@
-import type { Plan, WorldPoint, WorldPolygon } from '../types';
+import type { Plan, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon, polygonArea } from '../utils/geo';
+import { segmentsMeet } from '../utils/segments';
 
 /** Smallest people area worth simulating, in m². */
 export const MIN_AREA_M2 = 1;
@@ -7,26 +8,7 @@ export const MIN_AREA_M2 = 1;
 const OVERLAP_TOLERANCE_M2 = 0.25;
 const OVERLAP_TOLERANCE_FRACTION = 0.02;
 
-const orient = (p: WorldPoint, q: WorldPoint, r: WorldPoint): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
 const EPS = 1e-9;
-
-function onSegment(p: WorldPoint, q: WorldPoint, r: WorldPoint): boolean {
-  return Math.min(p.x, r.x) - EPS <= q.x && q.x <= Math.max(p.x, r.x) + EPS && Math.min(p.y, r.y) - EPS <= q.y && q.y <= Math.max(p.y, r.y) + EPS;
-}
-
-/** Do the closed segments ab and cd share any point? */
-function segmentsTouch(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldPoint): boolean {
-  const o1 = orient(a, b, c);
-  const o2 = orient(a, b, d);
-  const o3 = orient(c, d, a);
-  const o4 = orient(c, d, b);
-  if (((o1 > EPS && o2 < -EPS) || (o1 < -EPS && o2 > EPS)) && ((o3 > EPS && o4 < -EPS) || (o3 < -EPS && o4 > EPS))) return true;
-  if (Math.abs(o1) <= EPS && onSegment(a, c, b)) return true;
-  if (Math.abs(o2) <= EPS && onSegment(a, d, b)) return true;
-  if (Math.abs(o3) <= EPS && onSegment(c, a, d)) return true;
-  if (Math.abs(o4) <= EPS && onSegment(c, b, d)) return true;
-  return false;
-}
 
 /** A simple polygon: at least three corners and no edge crossing or touching a non-neighbouring edge (no bow-ties). */
 export function isSimplePolygon(poly: WorldPolygon): boolean {
@@ -38,7 +20,9 @@ export function isSimplePolygon(poly: WorldPolygon): boolean {
     const b = poly[(i + 1) % n]!;
     for (let j = i + 1; j < n; j++) {
       if (j === i + 1 || (i === 0 && j === n - 1)) continue; // neighbours share a corner by construction
-      if (segmentsTouch(a, b, poly[j]!, poly[(j + 1) % n]!)) return false;
+      const c = poly[j]!;
+      const d = poly[(j + 1) % n]!;
+      if (segmentsMeet(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, EPS)) return false;
     }
   }
   return true;

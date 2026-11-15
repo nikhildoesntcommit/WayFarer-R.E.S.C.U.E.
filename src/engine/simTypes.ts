@@ -1,0 +1,121 @@
+/** The shapes shared by the parts of the building engine: the prepared plan, the sampled people, one run's outcome. */
+import type { Cell, GroupMix, Plan } from '../types';
+import type { Grid } from './grid';
+import type { HazardRuntime } from './hazards';
+
+export interface ClusterInfo {
+  id: string;
+  label: string;
+  people: number;
+  mix: GroupMix;
+  /** Flat indices of the walkable cells inside the cluster polygon (or within a hotspot's radius). */
+  cells: number[];
+  /** Hotspots only: cumulative sampling weights over `cells` (bunched around the centre). Absent = uniform. */
+  cum?: number[];
+  /** Exit indices that at least one of the cluster's cells can reach (before any hazard fires). */
+  reachableExitIdx: number[];
+  preferredExitIdx: number;
+}
+
+/** Everything that is identical across Monte Carlo runs of one plan (grid, routing fields, capacities). */
+export interface SimContext {
+  plan: Plan;
+  grid: Grid;
+  exitIds: string[];
+  exitIndex: Map<string, number>;
+  /** persons/s per exit */
+  capacity: Float64Array;
+  /** per exit: 1 where the flat cell is one of that exit's opening cells */
+  exitCellFlag: Uint8Array[];
+  /** per exit: index into grid.doorLines */
+  exitDoor: Int32Array;
+  /** persons/s per door (every door, indexed like grid.doorLines): the SFPE capacity no door may exceed */
+  doorCapacity: Float64Array;
+  hazards: HazardRuntime;
+  clusters: ClusterInfo[];
+  unreachableClusters: string[];
+  totalPeople: number;
+  /** Simulated seconds after which a run stops (the plan's own value, or chosen from the building and the crowd). */
+  timeLimitS: number;
+}
+
+export interface AgentSampling {
+  clusterId: string;
+  clusterIdx: number;
+  startCell: Cell;
+  x: number;
+  y: number;
+  freeSpeed: number; // m/s
+  preMovementDelay: number; // s (already includes the plan's alarm time)
+  exitChoice: string; // door ID, '' when no exit is reachable
+  exitIdx: number;
+  /** Fixed per-exit misjudgement of travel time (lognormal, median 1). Length = number of exits. */
+  perceive: number[];
+  /** Keeps reconsidering the exit while walking (false for people following a manual cluster -> exit assignment). */
+  replans: boolean;
+  /** body radius, m */
+  radius: number;
+}
+
+/** The per-trial draw of the inputs nobody knows exactly (constants.UNCERTAINTY). All are multipliers with median 1. */
+export interface TrialParams {
+  preMovement: number;
+  speed: number;
+  doorFlow: number;
+  timeGap: number;
+}
+export type AgentSample = AgentSampling[] & { params?: TrialParams };
+
+export interface TraceFrame {
+  t: number;
+  pos: Float32Array; // x0,y0,x1,y1,...
+  status: Uint8Array; // 0 waiting, 1 walking, 2 queueing, 3 out, 4 casualty, 5 stuck
+}
+
+export interface RunResult {
+  evacuationTimes: number[]; // per evacuated person
+  conservationOk: boolean;
+  casualties: number;
+  remaining: number;
+  /** Of `remaining`: people with no usable way out (cut off, boxed in, or the crowd could make no further progress). */
+  trapped: number;
+  /** Of `remaining`: people still on their way when the run reached its time limit. */
+  notFinished: number;
+  exitLoads: Map<string, number>;
+  densityAccum: Float32Array; // per-cell PEAK local density over the run (persons/m²)
+  peakDensity: number;
+  peakDensityCell: Cell;
+  // ---- extras used by the analysis layer ----
+  lastCompletion: number;
+  critSeconds: Float32Array; // per cell: seconds the local density exceeded BSI.rhoCritical
+  casualtyCells: { x: number; y: number }[];
+  clusterTimeSum: Float64Array;
+  clusterTimeCount: Float64Array;
+  clusterExitCounts: number[][]; // [cluster][exit]
+  queueWaitSum: Float64Array; // per exit
+  queueCount: Float64Array;
+  queueMax: Float64Array;
+  wallViolations: number;
+  /** per exit: when its first and last person left (s), for the busy-time flow rate */
+  exitFirstT: Float64Array;
+  exitLastT: Float64Array;
+  /** time by which 95% of the people who got out had left */
+  t95People: number;
+  trace?: TraceFrame[];
+}
+
+export interface SimOptions {
+  /** V1 behaviour: everyone walks to the exit that was quickest at the start and never reconsiders (for comparisons and tests). */
+  staticRouting?: boolean;
+  trace?: boolean;
+  /** Test hook: no pre-movement delay, everyone starts at t = alarm time. */
+  noPreMovement?: boolean;
+  /** Test hook: treat every person as an individual (no companion groups). */
+  noGroups?: boolean;
+  /** Validation hook: every trial uses the central parameter values (no per-trial parameter uncertainty). */
+  noParamUncertainty?: boolean;
+  /** Validation hook: doors are not held to the SFPE capacity, so the flow that emerges from the movement model can be measured. */
+  noDoorCap?: boolean;
+  /** Validation hook: time step (s) instead of SIM.dtS, for the step-size sensitivity check. */
+  dtS?: number;
+}

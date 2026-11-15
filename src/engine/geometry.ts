@@ -1,6 +1,7 @@
 import { SIM } from '../constants';
 import type { Door, Plan, WorldPolygon } from '../types';
 import { hyp } from '../utils/dmath';
+import { segmentsMeet } from '../utils/segments';
 
 /**
  * Solid geometry (V4). Walls are no longer turned into blocked grid cells: every wall face is kept as an exact line
@@ -146,22 +147,9 @@ export function bucketOf(s: SolidIndex, x: number, y: number): number {
   return r * s.bcols + c;
 }
 
-const orient = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-
-/** Do the closed segments AB and CD share a point? */
+/** Do the closed segments AB and CD share a point? (Exact: touching counts, so nobody slips through a corner.) */
 export function segmentsCross(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
-  const d1 = orient(cx, cy, dx, dy, ax, ay);
-  const d2 = orient(cx, cy, dx, dy, bx, by);
-  const d3 = orient(ax, ay, bx, by, cx, cy);
-  const d4 = orient(ax, ay, bx, by, dx, dy);
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
-  const on = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) =>
-    Math.min(px, qx) - 1e-12 <= rx && rx <= Math.max(px, qx) + 1e-12 && Math.min(py, qy) - 1e-12 <= ry && ry <= Math.max(py, qy) + 1e-12;
-  if (d1 === 0 && on(cx, cy, dx, dy, ax, ay)) return true;
-  if (d2 === 0 && on(cx, cy, dx, dy, bx, by)) return true;
-  if (d3 === 0 && on(ax, ay, bx, by, cx, cy)) return true;
-  if (d4 === 0 && on(ax, ay, bx, by, dx, dy)) return true;
-  return false;
+  return segmentsMeet(ax, ay, bx, by, cx, cy, dx, dy, 0);
 }
 
 /** Does the straight move A -> B cross a solid edge? (A and B no more than `reachM` apart.) */

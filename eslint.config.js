@@ -15,4 +15,18 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
+  {
+    // QA-09: the engine is a library. It may use the shared constants, types and utilities and the pure plan-building
+    // code, and nothing from the interface. (The regional engine still reads the map loader's types; that goes in REG-01.)
+    files: ['src/engine/**/*.ts', 'src/utils/**/*.ts', 'src/model/**/*.ts'],
+    ignores: ['src/engine/disaster/**', 'src/**/__tests__/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['react', 'react-dom', 'react-router-dom', 'zustand', '**/components/**', '**/results/**', '**/report/**', '**/scan/**', '**/map/**', '**/ai/**', '**/diagnostics/**', '**/simulation/**', '**/persistence/**', '**/store', '**/settings', '**/marking/**'],
+          message: 'The engine, utilities and file-format code must not depend on the interface (QA-09).',
+        }],
+      }],
+    },
+  },
 );
