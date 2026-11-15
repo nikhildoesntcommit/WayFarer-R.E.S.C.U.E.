@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test';
+import { dragWall, tapWorld } from './helpers';
+
+test('editor: room tool, typed wall length, furniture rows, undo and redo, whole-room people area, warnings', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+
+  // one drag makes a closed room
+  await page.getByTestId('tool-room').click();
+  await dragWall(page, canvas, [2, 2], [12, 9]);
+  await expect(page.getByTestId('validation').locator('.ok').first()).toBeVisible();
+  await expect(page.getByTestId('next')).toBeEnabled();
+
+  // a second room sharing the first one's east wall, with a door between them
+  await dragWall(page, canvas, [12, 2], [18, 9]);
+  await page.getByTestId('tool-door').click();
+  await tapWorld(page, canvas, 12, 5.5);
+  await page.getByRole('button', { name: 'OK' }).click();
+  await tapWorld(page, canvas, 18, 5.5);
+  await page.getByRole('button', { name: 'OK' }).click();
+
+  // select the south wall of the second room and type its length: the corner moves, the room stays closed
+  await page.getByTestId('tool-select').click();
+  await tapWorld(page, canvas, 15, 2);
+  await expect(page.getByTestId('wall-inspector')).toBeVisible();
+  await expect(page.getByTestId('wall-length')).toHaveValue('6.00');
+  await page.getByTestId('wall-length').fill('8');
+  await page.getByTestId('wall-length-set').click();
+  await expect(page.getByTestId('next')).toBeEnabled();
+
+  // undo takes it back, redo brings it again
+  await page.getByTestId('undo').click();
+  await tapWorld(page, canvas, 15, 2);
+  await expect(page.getByTestId('wall-length')).toHaveValue('6.00');
+  await page.getByTestId('redo').click();
+  await tapWorld(page, canvas, 15, 2);
+  await expect(page.getByTestId('wall-length')).toHaveValue('8.00');
+  await page.getByTestId('undo').click();
+
+  // rows of desks in the first room
+  await page.getByTestId('tool-furniture').click();
+  await dragWall(page, canvas, [3, 3], [9, 7]);
+  await page.getByLabel('Rows').fill('3');
+  await page.getByLabel('Columns').fill('4');
+  await page.getByRole('button', { name: 'OK' }).click();
+
+  await page.getByTestId('next').click();
+  await page.waitForURL('**/mark');
+  const mark = page.getByTestId('plan-canvas');
+
+  // fill the first room with one tap; the dialog knows its floor area and suggests a head count
+  await page.getByTestId('tool-area').click();
+  await page.getByTestId('shape-room').click();
+  await tapWorld(page, mark, 10.5, 8);
+  await expect(page.getByTestId('occupancy-presets')).toContainText('m²');
+  await page.getByRole('button', { name: 'Classroom' }).click();
+  const n = Number(await page.getByLabel(/People in this area/i).inputValue());
+  expect(n).toBeGreaterThan(20);
+  expect(n).toBeLessThan(45);
+  await page.getByLabel(/People in this area/i).fill('120');
+  await page.getByRole('button', { name: 'OK' }).click();
+
+  // only one way out for 120 people: allowed, but the editor says so
+  await expect(page.getByTestId('warnings')).toContainText(/only one exit/i);
+  await page.getByTestId('more').click();
+  await page.getByTestId('scenario').click();
+  await page.getByTestId('response-drilled').check();
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect(page.getByTestId('scenario')).toContainText(/Drilled/);
+
+  await page.getByTestId('next').click();
+  await page.waitForURL('**/simulate');
+  const view = page.getByTestId('view-results');
+  await expect(view).toBeEnabled({ timeout: 90_000 });
+  await view.click();
+  await expect(page.getByTestId('range')).toBeVisible();
+  await page.screenshot({ path: 'e2e/screens/editor-results.png', fullPage: true });
+});

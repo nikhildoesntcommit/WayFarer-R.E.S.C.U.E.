@@ -20,6 +20,29 @@ export interface RenderOpts {
   labels?: boolean;
   /** fainter geometry, for use under a heatmap */
   faint?: boolean;
+  /** write each wall's length beside it */
+  dimensions?: boolean;
+  /** show the traced picture under the plan */
+  underlay?: boolean;
+}
+
+const underlayCache = new Map<string, HTMLImageElement>();
+function underlayImage(dataUrl: string, onLoad?: () => void): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  let img = underlayCache.get(dataUrl);
+  if (!img) {
+    if (underlayCache.size > 3) underlayCache.clear();
+    img = new Image();
+    if (onLoad) img.onload = onLoad;
+    img.src = dataUrl;
+    underlayCache.set(dataUrl, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+let underlayRedraw: (() => void) | undefined;
+/** The editor registers its redraw so a freshly loaded picture appears without waiting for the next pointer move. */
+export function onUnderlayLoaded(fn: (() => void) | undefined): void {
+  underlayRedraw = fn;
 }
 
 export function polyPath(g: Gfx, poly: WorldPolygon, close = true): void {
@@ -112,8 +135,34 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
   // building footprint
   if (plan.buildingPerimeterWorld.length >= 3) {
     polyPath(g, plan.buildingPerimeterWorld);
-    ctx.fillStyle = rgba(COLOURS.paperEdge, 0.55);
+    ctx.fillStyle = rgba(COLOURS.paperEdge, plan.underlay && o.underlay !== false ? 0.25 : 0.55);
     ctx.fill();
+  }
+
+  // picture being traced
+  if (plan.underlay && o.underlay !== false) {
+    const u = plan.underlay;
+    const img = underlayImage(u.dataUrl, () => underlayRedraw?.());
+    if (img) {
+      const a = g.w2s({ x: u.x, y: u.y + u.heightM });
+      const b = g.w2s({ x: u.x + u.widthM, y: u.y });
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, Math.max(0.05, u.opacity));
+      ctx.drawImage(img, a.x, a.y, b.x - a.x, b.y - a.y);
+      ctx.restore();
+    }
+  }
+
+  // stairs, ramps and other slow floor
+  for (const z of plan.zones ?? []) {
+    if (z.polygonWorld.length < 3) continue;
+    const sel = o.selectedId === z.id;
+    hatch(g, z.polygonWorld, rgba(COLOURS.inkSoft, 0.35));
+    polyPath(g, z.polygonWorld);
+    ctx.lineWidth = sel ? 2.5 : 1;
+    ctx.strokeStyle = COLOURS.inkSoft;
+    ctx.stroke();
+    if (o.labels !== false) label(g, `${z.label} ×${z.speedFactor.toFixed(2)}`, polygonCentroid(z.polygonWorld), { colour: COLOURS.inkSoft, size: 10 });
   }
 
   // walls
@@ -125,10 +174,41 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
   }
   ctx.globalAlpha = 1;
   // obstacles (camera scans never produce any, imported plans may)
-  for (const o2 of plan.obstaclesWorld) {
+  plan.obstaclesWorld.forEach((o2, k) => {
+    if (o2.length < 3) return;
+    const sel = o.selectedId === `obstacle-${k}`;
     polyPath(g, o2);
-    ctx.fillStyle = COLOURS.inkSoft;
+    ctx.fillStyle = rgba(COLOURS.inkSoft, faint * (sel ? 0.95 : 0.7));
     ctx.fill();
+    if (sel) { ctx.strokeStyle = COLOURS.brass; ctx.lineWidth = 2; ctx.stroke(); }
+    const name = plan.obstacleLabels?.[k];
+    if (name && o.labels !== false && g.scale > 22) label(g, name, polygonCentroid(o2), { colour: COLOURS.paper, size: 9, bg: false });
+  });
+
+  // wall lengths
+  if (o.dimensions && g.scale > 9) {
+    for (const sg of plan.wallSegments ?? []) {
+      const len = Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y);
+      if (len * g.scale < 46) continue;
+      const mid = { x: (sg.a.x + sg.b.x) / 2, y: (sg.a.y + sg.b.y) / 2 };
+      const nx = -(sg.b.y - sg.a.y) / len;
+      const ny = (sg.b.x - sg.a.x) / len;
+      const off = 13 / g.scale;
+      label(g, `${len.toFixed(2)}`, { x: mid.x + nx * off, y: mid.y + ny * off }, { colour: COLOURS.inkFaint, size: 10, bg: false });
+    }
+  }
+  if (o.selectedId) {
+    const sg = (plan.wallSegments ?? []).find((w) => w.id === o.selectedId);
+    if (sg) {
+      const a = g.w2s(sg.a);
+      const b = g.w2s(sg.b);
+      ctx.strokeStyle = COLOURS.brass;
+      ctx.lineWidth = Math.max(3, 0.2 * g.scale);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
   }
 
   // zones

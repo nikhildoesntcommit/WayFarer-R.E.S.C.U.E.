@@ -14,7 +14,7 @@ export interface Orientation {
 
 export type MotionState = 'idle' | 'needs-gesture' | 'granted' | 'denied' | 'unavailable';
 
-type IOSPermission = { requestPermission?: () => Promise<'granted' | 'denied'> };
+type IOSPermission = { requestPermission?: () => Promise<'granted' | 'denied' | 'prompt' | 'default'> };
 
 /**
  * Orientation + stillness. Only the latest reading is kept in a ref (it changes ~60 times a second and must not re-render
@@ -72,7 +72,9 @@ export function useSensors() {
     try {
       if (typeof ctor.requestPermission === 'function') {
         const r = await ctor.requestPermission();
-        if (r !== 'granted') {
+        // Only an explicit refusal stops us. Newer Chrome also has this call and can answer 'prompt' (no decision yet):
+        // the sensors are then simply listened to, and the screens say so if no readings arrive.
+        if (r === 'denied') {
           setMotion('denied');
           return false;
         }

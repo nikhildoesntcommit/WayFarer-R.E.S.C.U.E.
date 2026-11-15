@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { DOOR } from '../constants';
 import { DOOR_WIDTH_CHOICES_M } from '../draw/tools';
+import { OCCUPANCY_PRESETS } from '../draw/model';
+import { RESPONSE_PRESETS, SPEED_ZONES, type ResponsePreset, type SpeedZoneKind } from '../constants';
 import type { GroupMix } from '../types';
 import { Modal } from './Modal';
 
@@ -66,10 +68,13 @@ export function PeopleDialog({
   initialPeople = 30,
   initialMix = DEFAULT_MIX,
   initialRadius = 2,
+  areaM2,
   onOk,
   onCancel,
   onDelete,
 }: {
+  /** floor area of the area being filled: enables the "how many fit" suggestions */
+  areaM2?: number;
   kind: 'area' | 'hotspot';
   title?: string;
   initialLabel?: string;
@@ -116,6 +121,18 @@ export function PeopleDialog({
         <label className="label" htmlFor="zone-people">People {kind === 'area' ? 'in this area' : 'gathered here'}</label>
         <input id="zone-people" inputMode="numeric" value={people} onChange={(e) => setPeople(e.target.value)} aria-invalid={!validPeople} />
         {!validPeople ? <span className="danger">Whole number from 0 to 5000.</span> : null}
+        {kind === 'area' && areaM2 && areaM2 > 0 ? (
+          <div style={{ marginTop: 6 }} data-testid="occupancy-presets">
+            <span className="muted">This area is {areaM2.toFixed(0)} m²{validPeople && n > 0 ? <> ({(n / areaM2).toFixed(2)} people per m²)</> : null}. Fill it as a:</span>
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+              {OCCUPANCY_PRESETS.map((o) => (
+                <button key={o.id} type="button" className="btn small" title={`${o.m2PerPerson} m² per person (rule of thumb; your building code has the figure that applies)`} onClick={() => setPeople(String(Math.min(5000, Math.max(1, Math.round(areaM2 / o.m2PerPerson)))))}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
       {kind === 'hotspot' ? (
         <div className="field">
@@ -206,6 +223,107 @@ export function DistanceDialog({ measured, onOk, onCancel }: { measured: number;
       <div className="actions">
         <button className="btn" onClick={onCancel}>Cancel</button>
         <button className="btn primary" disabled={!valid} onClick={() => onOk(v)}>Rescale plan</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Stairs, ramps and other floor where people walk more slowly. */
+export function ZoneDialog({ initialKind = 'stairs', initialFactor, onOk, onCancel, onDelete }: {
+  initialKind?: SpeedZoneKind; initialFactor?: number; onOk: (kind: SpeedZoneKind, factor: number) => void; onCancel: () => void; onDelete?: () => void;
+}) {
+  const [kind, setKind] = useState<SpeedZoneKind>(initialKind);
+  const [factor, setFactor] = useState(String(initialFactor ?? SPEED_ZONES[initialKind].factor));
+  const f = Number(factor);
+  const valid = Number.isFinite(f) && f >= 0.2 && f <= 1;
+  return (
+    <Modal title="Slow floor" onClose={onCancel}>
+      <p className="muted">People cross this floor more slowly than open level floor. The plan stays one level: stairs here are the stairs people walk over on their way out, not a link to another storey.</p>
+      <div className="field">
+        <label className="label" htmlFor="zone-kind">Kind</label>
+        <select id="zone-kind" value={kind} data-testid="zone-kind" onChange={(e) => { const k = e.target.value as SpeedZoneKind; setKind(k); setFactor(String(SPEED_ZONES[k].factor)); }}>
+          {(Object.keys(SPEED_ZONES) as SpeedZoneKind[]).map((k) => <option key={k} value={k}>{SPEED_ZONES[k].label}</option>)}
+        </select>
+      </div>
+      <div className="field">
+        <label className="label" htmlFor="zone-factor">Walking speed here, as a share of normal (0.2 to 1)</label>
+        <input id="zone-factor" inputMode="decimal" value={factor} onChange={(e) => setFactor(e.target.value)} aria-invalid={!valid} />
+      </div>
+      <div className="actions">
+        {onDelete ? <button className="btn danger" onClick={onDelete}>Delete</button> : null}
+        <button className="btn" onClick={onCancel}>Cancel</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk(kind, f)}>OK</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** A block of furniture: one piece, or rows of equal pieces with aisles between them. */
+export function FurnitureDialog({ widthM, depthM, onOk, onCancel }: {
+  widthM: number; depthM: number; onOk: (v: { label: string; rows: number; cols: number; itemW: number; itemD: number }) => void; onCancel: () => void;
+}) {
+  const [label, setLabel] = useState('');
+  const [rows, setRows] = useState('1');
+  const [cols, setCols] = useState('1');
+  const [iw, setIw] = useState('1.2');
+  const [id, setId] = useState('0.6');
+  const r = Number(rows);
+  const c = Number(cols);
+  const w = Number(iw);
+  const d = Number(id);
+  const single = r === 1 && c === 1;
+  const valid = Number.isInteger(r) && Number.isInteger(c) && r >= 1 && c >= 1 && r * c <= 400 && (single || (w > 0.1 && d > 0.1 && c * w <= widthM + 1e-6 && r * d <= depthM + 1e-6));
+  return (
+    <Modal title="Furniture or fixed object" onClose={onCancel}>
+      <p className="muted">People walk round it. The box you dragged is {widthM.toFixed(1)} × {depthM.toFixed(1)} m. Leave rows and columns at 1 for a single block (a stage, a pillar, a counter), or fill the box with rows of desks or benches.</p>
+      <div className="field">
+        <label className="label" htmlFor="furn-label">Name</label>
+        <input id="furn-label" value={label} placeholder="e.g. Desks" onChange={(e) => setLabel(e.target.value)} />
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-rows">Rows</label><input id="furn-rows" inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value)} /></div>
+        <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-cols">Columns</label><input id="furn-cols" inputMode="numeric" value={cols} onChange={(e) => setCols(e.target.value)} /></div>
+        {!single ? (
+          <>
+            <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-w">Piece width (m)</label><input id="furn-w" inputMode="decimal" value={iw} onChange={(e) => setIw(e.target.value)} /></div>
+            <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-d">Piece depth (m)</label><input id="furn-d" inputMode="decimal" value={id} onChange={(e) => setId(e.target.value)} /></div>
+          </>
+        ) : null}
+      </div>
+      {!valid ? <span className="danger">The pieces do not fit in the box (or there are more than 400).</span> : null}
+      <div className="actions">
+        <button className="btn" onClick={onCancel}>Cancel</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk({ label: label.trim(), rows: r, cols: c, itemW: single ? widthM : w, itemD: single ? depthM : d })}>OK</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** When the alarm sounds and how quickly people respond to it. */
+export function ScenarioDialog({ alarmS, response, onOk, onCancel }: { alarmS: number; response: ResponsePreset; onOk: (alarmS: number, response: ResponsePreset) => void; onCancel: () => void }) {
+  const [a, setA] = useState(String(alarmS));
+  const [r, setR] = useState<ResponsePreset>(response);
+  const v = Number(a);
+  const valid = Number.isFinite(v) && v >= 0 && v <= 600;
+  return (
+    <Modal title="Alarm and response" onClose={onCancel}>
+      <div className="field">
+        <label className="label" htmlFor="alarm-s">Alarm sounds after (seconds)</label>
+        <input id="alarm-s" inputMode="numeric" value={a} onChange={(e) => setA(e.target.value)} aria-invalid={!valid} />
+        <span className="muted">Hazards are timed from zero; the alarm can come later than the fire.</span>
+      </div>
+      <div className="field">
+        <span className="label">How quickly people start to move</span>
+        {(Object.keys(RESPONSE_PRESETS) as ResponsePreset[]).map((k) => (
+          <label key={k} style={{ display: 'block', margin: '4px 0' }}>
+            <input type="radio" name="response" checked={r === k} onChange={() => setR(k)} data-testid={`response-${k}`} /> {RESPONSE_PRESETS[k].label} <span className="muted">(half have started after {RESPONSE_PRESETS[k].median} s)</span>
+          </label>
+        ))}
+        <span className="muted">These are assumed scenario values, not measurements of this building. In small buildings this choice changes the result more than anything else on the plan.</span>
+      </div>
+      <div className="actions">
+        <button className="btn" onClick={onCancel}>Cancel</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk(v, r)}>OK</button>
       </div>
     </Modal>
   );

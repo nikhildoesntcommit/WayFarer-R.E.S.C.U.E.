@@ -58,13 +58,14 @@ function rectangle(minX: number, minY: number, maxX: number, maxY: number): Worl
  * If `perimeter` is given (camera scan) it is used as-is; otherwise the perimeter is the walls' bounding box plus a margin,
  * which is equivalent for simulation purposes once the walls are validated as closed (see marking/validation.ts).
  */
-export function deriveGeometry(plan: Plan, opts: { perimeter?: WorldPolygon } = {}): Plan {
+export function deriveGeometry(plan: Plan, opts: { perimeter?: WorldPolygon; fallback?: WorldPolygon } = {}): Plan {
   const segs = plan.wallSegments ?? [];
   const wallsWorld = segs.map((s) => thickSegmentPolygon(s.a, s.b, SIM.wallThicknessM));
   let perimeter: WorldPolygon = opts.perimeter ?? [];
   if (perimeter.length < 3) {
     const fp = traceFootprint(segs);
     if (fp.closed) perimeter = fp.polygon;
+    else if (opts.fallback && opts.fallback.length >= 3) perimeter = opts.fallback;
   }
   if (perimeter.length < 3) {
     // Walls not closed (yet): bounding box + margin, so the editor can still draw and rasterize. Validation will say "not closed".
@@ -140,14 +141,25 @@ export function scalePlan(plan: Plan, factor: number): Plan {
     clusters: plan.clusters.map((c) => ({ ...c, polygonWorld: spoly(c.polygonWorld) })),
     hotspots: (plan.hotspots ?? []).map((h) => ({ ...h, at: sp(h.at), radiusM: h.radiusM * factor })),
     hazards: plan.hazards.map((h) => ({ ...h, polygonWorld: h.polygonWorld ? spoly(h.polygonWorld) : undefined })),
+    zones: plan.zones?.map((z) => ({ ...z, polygonWorld: spoly(z.polygonWorld) })),
+    underlay: plan.underlay ? { ...plan.underlay, x: plan.underlay.x * factor, y: plan.underlay.y * factor, widthM: plan.underlay.widthM * factor, heightM: plan.underlay.heightM * factor } : undefined,
   }, plan.source === 'camera' ? { perimeter: spoly(plan.buildingPerimeterWorld) } : {});
 }
 
 export const DOOR_WIDTH_CHOICES_M = [0.8, 0.9, 1.0, 1.2, 1.5, 1.8, 2.4];
 
-/** Rebuild wall polygons, perimeter and final exits after any change to walls or doors. Camera plans keep their scanned outline. */
+/**
+ * Rebuild wall polygons, perimeter and final exits after any change to walls or doors.
+ * V4: a scanned plan is edited like a drawn one, so its outline is traced from its walls too; the scanned outline is only
+ * kept while the walls do not close (so a half-edited scan still has a floor).
+ */
 export function rebuildPlan(p: Plan): Plan {
   return p.source === 'camera' && p.buildingPerimeterWorld.length >= 3
-    ? deriveGeometry(p, { perimeter: p.buildingPerimeterWorld })
+    ? deriveGeometry(p, { fallback: p.buildingPerimeterWorld })
     : deriveGeometry(p);
+}
+
+/** Only the wall polygons: cheap enough to run on every pointer move while something is being dragged. */
+export function quickGeometry(p: Plan): Plan {
+  return { ...p, wallsWorld: (p.wallSegments ?? []).map((s) => thickSegmentPolygon(s.a, s.b, SIM.wallThicknessM)) };
 }
