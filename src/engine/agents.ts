@@ -167,6 +167,22 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
         if (walk0[i] && !claimed[i] && pointInPolygon(cellCentre(grid, i), cl.polygonWorld)) { cells.push(i); claimed[i] = 1; }
       }
     }
+    // nobody starts wedged in a gap narrower than a body (between two desks, behind a pillar) if the area has open floor
+    if (cells.length > 0) {
+      const open: number[] = [];
+      const openCum: number[] = [];
+      cells.forEach((i, k) => { if (!grid.tight[i]) { open.push(i); if (cum) openCum.push(cum[k]! - (k > 0 ? cum[k - 1]! : 0)); } });
+      if (open.length > 0 && open.length < cells.length) {
+        cells.length = 0;
+        cells.push(...open);
+        if (cum) {
+          const tot = openCum.reduce((a, b) => a + b, 0) || 1;
+          let acc = 0;
+          cum = openCum.map((v) => (acc += v / tot));
+          cum[cum.length - 1] = 1;
+        }
+      }
+    }
     if (cells.length === 0) {
       const ctr = cl.hotspot ? cl.hotspot.at : polygonCentroid(cl.polygonWorld);
       const c = cellOfPoint(grid, ctr.x, ctr.y);
@@ -396,6 +412,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const radius = new Float64Array(N);
   const stall = new Float32Array(N);
   const nextStep = new Int32Array(N);
+  const squeezeUntil = new Float32Array(N);
   const lastStep = new Int32Array(N);
   const queueT = new Float32Array(N);
   for (let i = 0; i < N; i++) {
@@ -846,6 +863,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       const k0 = sb >= 0 && sb < solid.bcols * solid.brows ? solid.start[sb]! : 0;
       const k1 = sb >= 0 && sb < solid.bcols * solid.brows ? solid.start[sb + 1]! : 0;
       let wallAheadV = Infinity;
+      let wRepX = 0;
+      let wRepY = 0;
       for (let k = k0; k < k1; k++) {
         const q = 4 * solid.items[k]!;
         const x0 = SE[q]!;
@@ -862,9 +881,14 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         const ux = dw > 1e-6 ? wx / dw : 0;
         const uy = dw > 1e-6 ? wy / dw : 0;
         const w = CSM.wallStrength * Math.exp(-Math.max(dw - rw, -0.1) / CSM.wallRangeM);
-        repX -= w * ux;
-        repY -= w * uy;
+        wRepX -= w * ux;
+        wRepY -= w * uy;
       }
+      // Wedged for a while (a gap narrower than a body, a tight corner): sidle on along the route, slowly, without being
+      // pushed around by the walls. Walls still cannot be crossed.
+      if (stall[i]! > CSM.stallWiggleAfterS && nAll < 4) squeezeUntil[i] = t + 3;
+      const squeeze = t < squeezeUntil[i]!;
+      if (!squeeze) { repX += wRepX; repY += wRepY; }
 
       // -- heading: route direction plus steering, turned towards gradually --
       let tx = d0x + repX;
@@ -873,7 +897,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (tl < 1e-6) { tx = d0x; ty = d0y; tl = 1; }
       tx /= tl;
       ty /= tl;
-      if (stall[i]! > CSM.stallWiggleAfterS) {
+      if (stall[i]! > CSM.stallWiggleAfterS && !squeeze) {
         // boxed in for a while: try a step to one side (the side alternates)
         const sgn = ((i + Math.floor(t / 2)) & 1) === 0 ? 1 : -1;
         const c = Math.cos(0.9 * sgn);
@@ -923,7 +947,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         const vv = (Math.hypot(wx, wy) - rw) / Tgap;
         if (vv < wallAheadV) wallAheadV = vv;
       }
-      if (wallAheadV < v) v = wallAheadV;
+      if (squeeze) v = Math.min(v, vFree * CSM.squeezeFactor);
+      else if (wallAheadV < v) v = wallAheadV;
       if (v < 0) v = 0;
 
       // -- step --

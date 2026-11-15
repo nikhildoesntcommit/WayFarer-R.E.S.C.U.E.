@@ -147,6 +147,8 @@ export const CSM = {
   clearanceMinFactor: 0.55, // route-speed factor right at a wall
   crawlSpeedMS: 0.3, // m/s: below this, inside a crowd, a person re-decides every `crawlSteps` steps
   crawlSteps: 3,
+  squeezeBelowM: 0.22, // m from a wall: closer than this on both sides is a gap a person has to sidle through
+  squeezeFactor: 0.3, // speed in such a gap, as a share of free speed (ASSUMED)
   exitAimM: 0.75, // m from the target door within which a person walks straight at the opening
 } as const;
 

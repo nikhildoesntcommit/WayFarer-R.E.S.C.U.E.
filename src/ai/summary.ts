@@ -1,4 +1,4 @@
-import { MAP, PRE_MOVEMENT } from '../constants';
+import { MAP, PRE_MOVEMENT, RESPONSE_PRESETS } from '../constants';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
 import { fmtDuration } from './templates';
 
@@ -24,7 +24,8 @@ function building(r: SimulationResult, findings: Finding[], plan: Plan | null): 
   const inside = per(r.remaining);
   const exits = Object.keys(r.exitLoads);
   const alarm = plan?.alarmTimeSeconds ?? 0;
-  const reaction95 = PRE_MOVEMENT.median * Math.exp(1.645 * PRE_MOVEMENT.sigma);
+  const resp = RESPONSE_PRESETS[plan?.response ?? 'typical'] ?? PRE_MOVEMENT;
+  const reaction95 = resp.median * Math.exp(1.645 * resp.sigma);
   const hasFire = !!plan?.hazards.some((h) => h.kind === 'fire_origin');
   const points: string[] = [];
 

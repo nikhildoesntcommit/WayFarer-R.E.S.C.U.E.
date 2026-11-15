@@ -94,7 +94,9 @@ export function baseSpeedField(grid: Grid): Float32Array {
   const lo = CSM.clearanceMinFactor;
   for (let i = 0; i < n; i++) {
     if (!grid.walk[i]) continue;
-    const c = lo + (1 - lo) * Math.min(1, grid.wallDist[i]! / CSM.clearanceFullM);
+    const d = grid.wallDist[i]!;
+    // in a gap narrower than a body the route is slow, so routes use real aisles when there are any
+    const c = grid.tight[i] ? CSM.squeezeFactor : lo + (1 - lo) * Math.min(1, d / CSM.clearanceFullM);
     out[i] = WEIDMANN.v0 * c * (grid.speedFactor ? grid.speedFactor[i]! : 1);
   }
   return out;

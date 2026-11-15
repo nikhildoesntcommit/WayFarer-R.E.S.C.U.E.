@@ -1,4 +1,4 @@
-import { SIM } from '../constants';
+import { CSM, SIM } from '../constants';
 import type { Cell, Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
 import { buildSolidIndex, moveBlocked, nearestSolid, solidEdges, type SolidIndex } from './geometry';
@@ -44,6 +44,8 @@ export interface Grid {
   doorIndex: SolidIndex;
   /** Distance (m) from each cell centre to the nearest solid edge, capped at the index reach. */
   wallDist: Float32Array;
+  /** 1 where the floor is a gap narrower than a body (walls close on both sides): passable, but only by sidling through. */
+  tight: Uint8Array;
   /** Walking-speed factor per cell (stairs, ramps, seating); null when the whole floor is level and open. */
   speedFactor: Float32Array | null;
 }
@@ -234,6 +236,24 @@ export function rasterize(plan: Plan): Grid {
       wallDist[i] = walk[i] ? Math.min(solid.reachM, nearestSolid(solid, x, y)) : 0;
     }
 
+  // a cell is "tight" when neither it nor any cell next to it has a body's clearance from the walls
+  const tight = new Uint8Array(n);
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      if (!walk[i] || wallDist[i]! >= CSM.squeezeBelowM) continue;
+      let roomy = false;
+      for (let dr = -1; dr <= 1 && !roomy; dr++)
+        for (let dc = -1; dc <= 1; dc++) {
+          const rr = r + dr;
+          const cc = c + dc;
+          if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+          const j = rr * cols + cc;
+          if (walk[j] && wallDist[j]! >= CSM.clearanceFullM && !moveBlocked(solid, originX + (c + 0.5) * m, originY + (r + 0.5) * m, originX + (cc + 0.5) * m, originY + (rr + 0.5) * m)) { roomy = true; break; }
+        }
+      if (!roomy) tight[i] = 1;
+    }
+
   let speedFactor: Float32Array | null = null;
   for (const z of plan.zones ?? []) {
     if (z.polygonWorld.length < 3 || !(z.speedFactor > 0) || z.speedFactor >= 1) continue;
@@ -245,6 +265,6 @@ export function rasterize(plan: Plan): Grid {
   return {
     rows, cols, metresPerCell: m, originX, originY,
     walkable: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => walk[r * cols + c] === 1)),
-    walk, wallBlocked, doors, exits, doorDist, links, solid, doorLines, doorIndex, wallDist, speedFactor,
+    walk, wallBlocked, doors, exits, doorDist, links, solid, doorLines, doorIndex, wallDist, tight, speedFactor,
   };
 }
