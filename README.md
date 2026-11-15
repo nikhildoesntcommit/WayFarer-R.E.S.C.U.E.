@@ -75,13 +75,21 @@ them along the road network and assigns them to shelters, respecting shelter cap
 
 ## Screenshots
 
-| Choose a way in | Four ways to scan a room |
+| Choose a way in | Ways to scan a room |
 |:--:|:--:|
 | <img src="docs/images/home.png" width="420" alt="Home"> | <img src="docs/images/scan-menu.png" width="420" alt="Scan menu"> |
 
-| Mark people, exits and the fire | Fire and smoke spreading through the room |
+| Room scan: the plan fills in as the walls are seen (practice room) | Checking the scan: measured walls, doorway, furniture |
 |:--:|:--:|
-| <img src="docs/images/mark.png" width="420" alt="Marking screen"> | <img src="docs/images/simulate.png" width="420" alt="Simulation preview"> |
+| <img src="docs/images/scan-capture.png" width="420" alt="Room scan capture"> | <img src="docs/images/scan-review.png" width="420" alt="Room scan review"> |
+
+| The plan editor | Mark people, exits and the fire |
+|:--:|:--:|
+| <img src="docs/images/draw.png" width="420" alt="Plan editor"> | <img src="docs/images/mark.png" width="420" alt="Marking screen"> |
+
+| Fire and smoke spreading through the building | |
+|:--:|:--:|
+| <img src="docs/images/simulate.png" width="420" alt="Simulation preview"> | |
 
 | Results with evidence-backed findings | The cyclone footprint on the map |
 |:--:|:--:|
@@ -134,22 +142,48 @@ settings in `localStorage`; nothing leaves the device. After one online visit th
 
 ### A. Scan a room → `/scan`
 
-Four ways, all ending in the same plan:
+Seven ways, all ending in the same plan, which then opens in the editor so anything can be corrected:
 
 | Method | How | Works on |
 |---|---|---|
-| **AR walk-around** | WebXR hit-test: walk to each floor corner and tap *Place corner*. The phone tracks its own movement, so large halls are fine. | Android, Chrome, ARCore |
+| **Scan the whole room** (new in V4) | Carry the phone round the room with the camera on the walls. Depth images (or, without a depth camera, a fan of AR hit-test rays) are collected continuously. Straight walls are fitted through the measurements, corners are the intersections of neighbouring walls (so a corner hidden behind a cupboard is still found), doorways and furniture are detected, and a review screen shows which walls were measured and which were guessed. | Android, Chrome, ARCore |
+| **Trace the walls from one spot** (new in V4) | Stand still, hold a button and run the crosshair along the line where the walls meet the floor. The same wall-fitting is applied to hundreds of tilt-and-compass readings. Scale is fixed afterwards with one tape measurement. | Any phone, including iPhones |
+| **Practice scan** (new in V4) | The same capture, reconstruction and review screens driven by a simulated phone in a simulated L-shaped room. For learning the screen and for demonstrating scanning without AR hardware. Clearly labelled as simulated. | Anywhere |
+| **Tap the corners while walking (AR)** | WebXR hit-test: walk to each floor corner and tap *Place corner*. | Android, Chrome, ARCore |
 | **Walk along the walls** | Step counting from the accelerometer plus the compass. Tap at each corner, return to the start; the loop is closed and, optionally, squared to right angles. | Any phone with motion sensors |
 | **Type the size** | Rectangle or L-shape from its measurements. Exact. | Anywhere |
-| **Aim from one spot (any camera)** | Stand still, enter phone height, aim at each floor corner and tap (gyroscope pitch gives distance). | Phones; every corner must be in view |
+| **Aim from one spot** | Stand still, enter phone height, aim at each floor corner and tap. | Phones; every corner must be in view |
 
-iPhones and iPads do not support WebXR in a web page, so the AR option is offered only where the browser supports it.
-After scanning you can fix the scale with one measured distance, or skip that step.
+iPhones and iPads do not let a web page use AR, so the AR options are offered only where the browser supports them.
+
+**What has and has not been measured about scanning.** On *simulated* rooms whose true shape is known (depth error growing
+with the square of the distance, about 4 cm at 3 m), the reconstruction puts corners within 6 to 8 cm for rectangular,
+L-shaped, angled and rotated rooms, finds a 1.0 m doorway to within 0.2 m of its width, and finds the furniture
+(`src/scan/room/__tests__`). The un-projection of a depth pixel is checked by a browser test that feeds the capture code
+a synthetic depth camera in a known 6 × 4 m room. **None of this has been tried on a real phone yet**: how accurate a
+real depth camera is, and how well this copes with it, is unknown until someone measures it. Check one wall with a tape.
 
 ### B. Draw a layout → `/draw`
 
-Walls, doors, people areas and hotspots on a pan-and-zoom canvas. The outer perimeter is detected automatically and its
-doors become the final exits; interior doors are not exits. People areas cannot overlap or cross themselves.
+A plan editor on a pan-and-zoom canvas (rebuilt in V4):
+
+* **Walls**: drag, or tap points to chain them. Ends snap to existing corners, wall middles, points on a wall, round
+  angles (every 15°, with the length on the grid) and alignment with other corners; guide lines and the live length and
+  angle are shown. **Room** draws four walls in one drag, and rooms can share a wall.
+* **Select**: drag a corner (the walls joined to it follow), drag a wall, slide a door along its wall, move furniture.
+  Type an exact wall length. Split or delete a wall. Undo and redo.
+* **Furniture**: a single block (a stage, a pillar, a counter) or rows of desks with aisles; people walk round it.
+* **Stairs and slow floor**: stairs, ramps and rows of fixed seats, crossed at a reduced speed.
+* **Trace a picture**: put a photographed floor plan under the drawing, calibrate it from one known distance, trace over it.
+  The picture is stored with the plan on the device.
+* **Measure**, wall lengths on the drawing, grid 0.25 m / 0.05 m / off, open and save plans as files.
+* **Marking**: exits, people areas (rectangle, polygon, or *Whole room* in one tap with a suggested head count from
+  rule-of-thumb floor space per person), hotspots, fire; drag to move, drag corners to reshape. *Alarm and response*
+  sets when the alarm sounds and how quickly people react (drilled, typical, slow).
+* **Sanity warnings**: a fire beside the only exit, more people than fit, one exit for a large crowd, exits too small
+  for the crowd, a long walk to the nearest exit, wheelchair users with narrow doors. They warn; they never block.
+
+The outer perimeter is detected automatically and its doors become the final exits; interior doors are not exits.
 
 ### C. Use the map → `/map`
 
@@ -171,16 +205,18 @@ The affected area is computed and replayed over about ten seconds with a clock, 
 
 | Part | Model |
 |---|---|
-| **Walking speed** | Weidmann (1993) speed–density curve, scaled per person (adult, child, older adult, wheelchair user). |
-| **Routing** | First-order **Fast Marching Method** solves the eikonal equation for travel time from each exit (Sethian 1996); people descend it on an 8-neighbour grid, and choose exits with queue awareness. |
-| **Doors** | SFPE effective width (door width − 0.3 m) × 1.3 persons per second per metre, as a first-in-first-out queue. |
-| **Pre-movement** | Log-normal reaction delays; people standing in smoke stop waiting after about five seconds. |
+| **Movement** (V4) | The **collision-free speed model** (Tordeux, Chraibi & Seyfried 2016, the model behind JuPedSim), in continuous space: each person heads along the quickest route, steers away from neighbours and walls, and walks at min(free speed, (distance to the person ahead − body size) / time gap). Speed in a crowd is not imposed from a curve; it comes out of the spacing rule. Free speeds differ per person (adult, child, older adult, wheelchair user). |
+| **Walls** (V4) | Exact line segments with the door openings cut out. Nobody can cross one, the route field cannot leak through one, and a 0.9 m door is 0.9 m wide at any grid size. Furniture and pillars are obstacles of the same kind. |
+| **Routing** | First-order **Fast Marching Method** (Sethian 1996) for travel time from each exit on a 0.25 m grid whose links are closed wherever a wall passes between two cells; routes keep a body's clearance from walls. People choose exits with queue awareness and limited foresight. |
+| **Doors** | Every door, interior ones included, passes people no faster than the SFPE figure: (width − 0.3 m) × 1.3 persons per second per metre. Crowding in front of a door can make it slower, never faster. |
+| **Stairs and slow floor** (V4) | Marked areas are crossed at a reduced speed (stairs 0.5 of level speed by default). One level only: there is no multi-storey model. |
+| **Pre-movement** | Log-normal reaction delays, cut at the 99th percentile, with three response presets (drilled 25 s, typical 41 s, slow 90 s median; assumed scenario values); people standing in smoke stop waiting after about five seconds. |
 | **Fire** | *t-squared* design fire, Q = αt² (NFPA 72 / SFPE, "fast" α = 0.0469 kW/s²), fuel-limited. Flames follow the burning area. |
 | **Smoke** | Spreads at the Alpert (1972) ceiling-jet speed, u = 0.195 Q^(1/3) H^(1/2) / r^(5/6), **through open space only**: it stops at walls and flows through doors. Smoke halves walking speed (Jin 1978) and harms by exposure time, like a fractional effective dose (ISO 13571); the dose rate falls with distance from the fire. People who are cut off keep accumulating dose. |
-| **Monte Carlo** | 200 seeded trials (mulberry32), bootstrap confidence intervals (1000 resamples). The same seed always gives the same answer. Every run checks conservation: people in = out + dead + still inside. |
+| **Monte Carlo** | 200 seeded trials (mulberry32; fewer, down to 40, only for crowds above 1,200), shared over several threads, bootstrap confidence intervals (1000 resamples). Each trial also draws its own reaction-time, walking-speed, door-flow and time-gap multipliers, so the spread of results includes what is not known about the crowd. The same seed gives the same answer on any device. Every run checks conservation: people in = out + dead + still inside. |
 | **Groups** | About 70 % of pedestrians walk in groups, mostly pairs (Moussaïd et al. 2010). Companions start together, wait for the slowest to be ready (plus an assumed 5 s), walk at the slowest pace and leave by the same exit. |
 | **Findings and summary** | A rule table over the results; each finding carries its evidence in plain words. The *What happened* card is written from the run itself: it tests whether reaction time, queueing or distance limited the result and says which, with the figures. There is a trained estimator and an optional on-device language model (see below). |
-| **Estimator (AI)** | A small neural network (11 inputs → 32 → 32 → 3 outputs, in `src/ai/`) trained by `scripts/surrogate/` on 1,672 random rooms, each run through this simulator. Inputs are physical: crowd size, walking times to the exits, door capacity, alarm delay, fire distances, vulnerable share. It predicts P50, P95 and the share lost in milliseconds, shown while marking and as a cross-check on the results. Held-out error is about 12 % on P95 (84 % of rooms within 20 %); a plain linear fit gets 14 %. It learns the simulator, not reality, and flags rooms outside its training range (up to about 1,400 people). |
+| **Estimator (AI)** | A small neural network (11 inputs → 32 → 32 → 3 outputs, in `src/ai/`) trained by `scripts/surrogate/` (plain TypeScript, no ML library) on random rooms, each run through this simulator. Inputs are physical: crowd size, walking times to the exits, door capacity, alarm delay, fire distances, vulnerable share. It predicts P50, P95 and the share lost in milliseconds, shown while marking and as a cross-check on the results. Held-out error is about 12 % on P95 (84 % of rooms within 20 %); a plain linear fit gets 14 %. It learns the simulator, not reality, and flags rooms outside its training range (up to about 1,400 people). |
 | **Language model (optional)** | If the browser has WebGPU, a button re-words the summary using a small general model (Qwen2.5-0.5B, about 0.4 GB, downloaded once, then offline). It is not fine-tuned; a check rejects any wording that changes or adds a number. |
 | **What-if** | Re-runs a suggested change with the same seed for a paired comparison. |
 
@@ -225,11 +261,17 @@ DEVIATIONS.md          where the build differs from the written specification, a
 
 ## Testing
 
-* **128 unit tests** (Vitest): door flow, fast-marching accuracy, conservation of people, fire and smoke fronts,
-  hazards, cyclone/earthquake/flood models and plausibility refusals, evacuation orders, shelter assignment, step
-  counting, loop closing, finding rules.
-* **25 browser tests** (Playwright, Chromium): drawing, all scan paths (with emulated sensors and a stand-in WebXR),
-  the map paths, offline use after one visit, report and print-to-PDF, settings, and layouts at phone and desktop width.
+* **Unit tests** (Vitest, `npm test`): the movement model's verification cases (below), door flow, fast-marching accuracy,
+  conservation of people, fire and smoke fronts, hazards, the plan-editing operations (snapping, moving corners and walls,
+  rooms, furniture), room reconstruction from simulated scans, cyclone/earthquake/flood models and plausibility refusals,
+  evacuation orders, shelter assignment, step counting, loop closing, finding rules.
+* **Browser tests** (Playwright, Chromium, `npm run test:e2e`): drawing and the new editor tools, every scan path (emulated
+  sensors, a stand-in WebXR hit-test, a stand-in depth camera, the simulated practice room), the map paths, offline use
+  after one visit, report and print-to-PDF, settings, and layouts at phone and desktop width.
+* **`npm run validate`** runs the verification cases and writes the numbers to [`VALIDATION.md`](VALIDATION.md): free walking
+  speed against hand calculation, door flow against the SFPE capacity, speed against density compared with Weidmann,
+  sensitivity to the time step and the grid, interior doors, corners, and the cost of a trial. That file is the only place
+  accuracy figures for the building engine are stated, and every one of them was produced by running the code.
 
 ---
 
@@ -245,8 +287,16 @@ DEVIATIONS.md          where the build differs from the written specification, a
   should not be quoted as deaths.
 * **The "last person out" time** is dominated by the pre-movement delay, not by roads or exits; a longer warning
   usually saves far more people than any shelter.
-* **Not yet verified on real hardware:** the AR and step-counting scans on a real phone (they were tested with emulated
-  sensors and a stand-in WebXR session), real iOS Safari behaviour, the optional language model (no WebGPU was available when building), and the live GitHub Pages deployment.
+* **The building model has not been compared with a real evacuation.** It is checked against hand calculations, the
+  SFPE door capacity and the Weidmann speed-density curve (`VALIDATION.md`), which is verification, not validation
+  against filmed drills. Two movement parameters were calibrated to the Weidmann curve; several others are assumptions
+  (`src/constants.ts` marks each one).
+* **One level only.** Stairs can be marked as slow floor, but there is no multi-storey building, no lifts, no signage
+  model and no herding behaviour. Only one fire, with assumed smoke-dose times.
+* **Wheelchair users** are slower and wider in the crowd, but a narrow door does not stop them in the simulation; the
+  editor warns instead.
+* **Not yet verified on real hardware:** every scan on a real phone, the new room scan and one-spot trace above all (they were tested with emulated
+  sensors, stand-in WebXR sessions and simulated rooms), real iOS Safari behaviour, the optional language model (no WebGPU was available when building), and the live GitHub Pages deployment.
 * **No licence has been chosen yet**, so by default all rights are reserved by the authors.
 
 ## Roadmap
@@ -259,11 +309,18 @@ DEVIATIONS.md          where the build differs from the written specification, a
 - [x] Regional fixes: shelters only proposed nearby, overflow reported as unhoused, "caught on the way" is not a death count, 24 h default warning
 - [x] Disclaimers and development notes moved to Help
 
+**Done in V4**
+- [x] Movement engine replaced: collision-free speed model on exact wall geometry, doors capped at SFPE capacity, parallel Monte Carlo, per-trial parameter uncertainty, measured verification (`VALIDATION.md`)
+- [x] Room scanning: walk-round AR capture with wall, corner, doorway and furniture reconstruction; one-spot wall trace for any phone; practice scan
+- [x] Plan editor: select and drag, room tool, smart snapping, furniture, stairs, trace a picture, redo, whole-room people areas, response presets, sanity warnings
+- [x] The "11.0–11.0" interval, slow large crowds and silent nonsense inputs from the V3 known-problems list
+
 **Next**
-- [ ] Verify AR, depth and walking scans on real phones
-- [ ] Calibrate crowd behaviour and the regional model against recorded drills and evacuations
+- [ ] Try the room scan and the one-spot trace on real phones and write down the errors against a tape measure
+- [ ] Compare the building model with a filmed fire drill (the school's own would do)
+- [ ] Multi-storey buildings: floors joined by stairs
 - [ ] Higher-resolution data tier (population grid, elevation, road network)
-- [ ] Forest-fire model
+- [ ] Forest-fire model; more than one fire; signage and herding
 
 **Later**
 - [ ] Research paper / binder, presentation and script, accompanying materials

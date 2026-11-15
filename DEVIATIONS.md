@@ -57,8 +57,27 @@ is listed here. Nothing below was changed silently.
 | W5 | Camera: crosshair aim (lens independent), median over 0.4 s, ± per corner; AR requests depth sensing and averages hits | The "hold still" gate was too strict; depth cannot be tested without hardware |
  the "last person out" time (P95/max) is dominated by the lognormal pre-movement tail, not by roads or shelters. Cut the warning delay and the numbers collapse; that sensitivity is real and is shown (36 h of warning gave zero casualties in the cyclone test).
 
+## C4. V4 changes
+| # | Change | Why / what is assumed |
+|---|---|---|
+| X1 | Movement: the collision-free speed model (Tordeux, Chraibi & Seyfried 2016) in continuous space replaces "speed from the Weidmann curve at the local density, walking cell to cell" | The specification's model could not represent an interior doorway, a furniture aisle or a queue that forms by itself. Starting values are the JuPedSim defaults. **Two numbers were calibrated here** (time gap 0.9 s instead of the published 1.06 s; lane-width factor 0.75) so that the emergent speed follows the Weidmann curve within about 15 % between 1 and 3.5 persons/m²; the body radii, wall-repulsion range (widened for the 0.1 s step) and squeeze speed are ASSUMED |
+| X2 | Walls are exact segments with door openings cut out; the grid (now 0.25 m) is only for routing, with links closed where a wall passes | In V3 a 0.2 m wall blocked every 0.5 m cell it touched, eating up to 0.5 m of floor per wall, and a door was as wide as the cells it cleared |
+| X3 | Every door (interior too) is limited to the SFPE capacity by one token per person; the spec's FIFO queue at exits is gone | Without the limit the model passes 1.8 to 2.2 persons per metre per second, more than the handbook; the handbook figure is kept as the cautious upper limit. Crowding can make a door slower than the figure |
+| X4 | Pre-movement cut at the 99th percentile (z = 2.326); response presets drilled / typical / slow (medians 25 / 41 / 90 s) | The unbounded lognormal made the last person out later as the crowd grew, for no physical reason. The preset medians and sigmas are ASSUMED scenario values |
+| X5 | Each trial draws multipliers for reaction time (lognormal sigma 0.3), walking speed (sd 7 %), door flow (sd 10 %) and time gap (sd 10 %), clamped to 0.7 to 1.4 | So the spread covers what is not known about the crowd, not only who stands where. Every sigma is ASSUMED |
+| X6 | Trials are shared over Web Workers; 200 trials up to 1,200 people, then 240,000 / people, never fewer than 40 | Speed. The count depends only on the plan, so results stay reproducible; trial k is identical on any thread |
+| X7 | "Queue time" at an exit is now the time a person spent moving slower than 35 % of their free speed within sight of that exit; exit flow while busy is reported beside its capacity | There is no explicit queue any more |
+| X8 | People in a gap narrower than a body sidle through at 30 % speed; nobody starts in such a gap; routes prefer real aisles | Otherwise people who started between two desks 0.4 m apart stayed there for ever. The 30 % is ASSUMED |
+| X9 | A scanned plan's outline is traced from its walls like a drawn one once edited; scans open in the editor | So a scan can be corrected with the same tools |
+| X10 | Room scan: wall band 1.25 to 1.95 m, furniture band up to 1.1 m, depth used to 6 m and weighted by 1/distance⁴ relative to 2.5 m, wall lines by RANSAC (6 cm), squaring within 12°, doorways 0.6 to 3.2 m | Design choices tested only on simulated scans; none is tuned on a real device |
+| X11 | Occupancy suggestions (0.5 to 10 m² per person by use) are rules of thumb | They are NOT taken from the National Building Code; the code's own table should be used where compliance matters. The sanity warnings (two exits above 50 people, 30 m travel distance) are round reminders, not statements of what a code requires |
+| X12 | Current Chrome answers the motion-permission call with "prompt"; only an explicit "denied" now blocks the sensor scans | V3 treated anything but "granted" as blocked, which broke the walking scan in current Chromium |
+
 ## D. Not verified
 * Real phone camera + gyroscope (Android and iOS). Only a synthetic camera stream and emulated orientation events in Chromium.
+* The V4 room scan (WebXR depth, hit-test rays) and the one-spot trace on any real phone. Simulated rooms and stand-in sensors only.
+* The building model against any real evacuation or drill. `VALIDATION.md` is verification against hand calculations and published curves.
+* Timing on a phone: the trial costs in `VALIDATION.md` are from one desktop computer.
 * A live HTTPS deployment.
 * Firefox and Safari.
 * Any calibration of the evacuation model against real events.

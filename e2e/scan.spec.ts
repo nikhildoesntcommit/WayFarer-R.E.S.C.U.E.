@@ -29,6 +29,8 @@ test.describe('scan with a fake camera and emulated gyroscope', () => {
   test.use({ permissions: ['camera', 'accelerometer', 'gyroscope', 'magnetometer'] });
 
   test('four corner taps -> calibrate -> marking with a closed perimeter', async ({ page, context }) => {
+    // current Chromium only delivers emulated orientation reliably to a page that holds the sensor permissions
+    await context.grantPermissions(['accelerometer', 'gyroscope', 'magnetometer', 'camera']);
     await page.goto('/scan/camera');
     const stage = page.getByTestId('scan-stage');
     await expect(page.locator('video')).toBeVisible();

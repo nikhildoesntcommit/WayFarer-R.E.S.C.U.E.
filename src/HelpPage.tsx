@@ -28,8 +28,9 @@ function Project() {
       </p>
       <h2>The mathematics inside</h2>
       <ul>
-        <li><strong>Walking speed falls as a crowd thickens.</strong> Each person’s speed follows the Weidmann (1993) speed–density relationship, so a packed corridor is slow and an empty one is fast.</li>
-        <li><strong>Doors have a hard limit.</strong> Flow through a door is capped at about 1.3 people per second for every metre of usable width (SFPE), after subtracting the space people keep clear of the frame.</li>
+        <li><strong>Nobody walks into the person in front.</strong> People move in continuous space with the collision-free speed model (Tordeux, Chraibi and Seyfried 2016): each heads along the quickest route, steers away from neighbours and walls, and walks no faster than the gap to the person ahead allows. A packed corridor is slow and an empty one is fast because of that rule, not because a curve says so; the result is checked against the Weidmann (1993) curve.</li>
+        <li><strong>Walls are exact.</strong> Walls, door openings and furniture are kept as exact lines that nobody can cross, so a 0.9 m door is 0.9 m wide.</li>
+        <li><strong>Doors have a hard limit.</strong> Flow through every door, including doors between rooms, is capped at about 1.3 people per second for every metre of usable width (SFPE), after subtracting the space people keep clear of the frame.</li>
         <li><strong>Shortest routes by a wave.</strong> A first-order fast-marching solver of the eikonal equation spreads a “wavefront” out from every exit across the floor plan, giving each point its true walking time to the nearest way out around walls.</li>
         <li><strong>People choose, and choose imperfectly.</strong> Each person estimates the time to every exit, including the queue they can see, with a small perception error, and may switch exit once or twice. About 70 % walk with companions (pairs, families), who start together and move at the pace of the slowest. A fire grows like a real design fire; its smoke spreads through the open space (not through walls), slows people, and harms those who stay in it, while routes bend away from it.</li>
         <li><strong>{MONTE_CARLO.defaultRuns} randomised trials.</strong> Starting positions, reaction delays, walking speeds and perception errors are drawn at random in every trial (Monte Carlo). The app reports the median (P50) and the 95th-percentile (P95) evacuation time with confidence intervals, not a single hopeful number.</li>
@@ -65,8 +66,11 @@ function Guide() {
 
       <h2>1 · Describe the space</h2>
       <h3>Scan a room (phone)</h3>
-      <p>Four ways, from best to simplest. All of them end in the same plan, which you can correct afterwards.</p>
+      <p>Several ways, from most complete to simplest. All of them end in the same plan, which you can correct afterwards.</p>
       <ol>
+        <li><strong>Scan the whole room (Android, Chrome):</strong> press Start and walk slowly round the room with the camera on the walls, tilting up and down so it sees the walls above the furniture and the floor. The small plan fills in as you go: green walls are measured, red dashed walls are guesses, so go back to anything red. Look through each doorway for a moment. On the check screen you can square up the corners and keep or drop each doorway and the furniture. This has been tested on simulated rooms, not yet on a real phone: check one wall with a tape.</li>
+        <li><strong>Trace the walls from one spot (any phone, including iPhones):</strong> stand still, type the phone’s height, hold <em>Trace</em> and run the crosshair along the line where the walls meet the floor. Let go where furniture hides the line. Afterwards fix the scale with one tape measurement.</li>
+        <li><strong>Practice scan:</strong> the same screens on a simulated room, to learn how it works.</li>
         <li><strong>AR scan (Android, Chrome):</strong> press Start, move the phone slowly until the circle turns green, walk to each corner and tap <em>Place corner</em>. It works in large rooms because the phone tracks its own movement. iPhones do not allow this in a web page.</li>
         <li><strong>Walk along the walls (any phone):</strong> hold the phone flat, stand in a corner, press <em>Start here</em>, walk along each wall tapping <em>Corner</em>, then return to the start and press <em>Finish</em>. Steps are counted for distance. Press <em>Measure it</em> once to teach it your step length.</li>
         <li><strong>Type the size:</strong> a rectangle or an L-shape from its measurements. Exact and instant.</li>
@@ -77,6 +81,9 @@ function Guide() {
       <ol>
         <li><em>Wall</em>: drag to draw one, or tap points to chain walls; tap the last point again to stop. Draw the <strong>outer shell first</strong> and close it.</li>
         <li><em>Door</em>: tap a wall to place a door and give its width. A door in an <strong>interior</strong> wall is only a passage.</li>
+        <li><em>Room</em>: drag once for four walls. <em>Select</em>: drag a corner, a wall, a door or furniture; type an exact wall length; Delete removes. Undo and Redo are at the top.</li>
+        <li><em>Furniture</em> and <em>Stairs</em>: drag a box. Furniture is walked round (one block, or rows of desks); stairs are crossed slowly.</li>
+        <li><em>More</em>: grid and angle snapping, wall lengths, <em>Trace a picture</em> of an existing floor plan, open and save plan files.</li>
         <li><em>Calibrate</em>: if you traced a picture, tap two points whose real distance you know.</li>
         <li>Continue to marking when the outline is closed.</li>
       </ol>
@@ -94,6 +101,11 @@ function Guide() {
         <dd>Tap a <strong>door on the outermost wall</strong>. Only doors in the outer shell lead outside. A door between two rooms is not an exit, so people must keep walking to the real way out.</dd>
         <dt>Area</dt>
         <dd>Paint a region and say how many people are spread across it. A rectangle or any simple polygon. Areas decide only <em>where people start</em>; they have nothing to do with walls and they cannot overlap or cross themselves, or the app tells you why.</dd>
+        <dd>Choose <em>Whole room</em> and tap inside a room to fill it in one go; the dialog shows its floor area and suggests a head count for a classroom, a seated audience, a standing crowd and so on (rules of thumb, not your building code). With <em>Select</em>, drag an area to move it and drag its corners to reshape it.</dd>
+        <dt>Alarm and response (under More)</dt>
+        <dd>When the alarm sounds, and how quickly people start to move: drilled, typical or slow. In a small building this changes the answer more than anything you draw.</dd>
+        <dt>Warnings</dt>
+        <dd>The bar under the plan points out things that are allowed but look like a mistake or a dangerous design: a fire beside the only exit, more people than fit, one exit for a large crowd, a long walk to the nearest exit. They never stop you running the simulation.</dd>
         <dt>Hotspot</dt>
         <dd>A single point where people gather: a food stall, a stage, a door to a ride. Tap it, give a radius and a head-count. People cluster densest at the centre.</dd>
         <dt>Fire</dt>
