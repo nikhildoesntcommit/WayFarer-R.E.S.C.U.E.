@@ -184,6 +184,23 @@ export const SPEED_ZONES = {
 } as const;
 export type SpeedZoneKind = keyof typeof SPEED_ZONES;
 
+/**
+ * Input sanity checks (V4): thresholds for "this is allowed, but is it what you meant?". They produce warnings, never errors.
+ * The code-related ones are deliberately round reminders, not a statement of what any particular code requires.
+ */
+export const SANITY = {
+  impossibleDensity: 5.4, // persons/m²: Weidmann's jam density, nobody can move
+  crushDensity: 4.0, // persons/m²: Fruin level of service F
+  fireNearExitM: 4, // m, a fire this close to an exit takes the exit out
+  singleExitPeople: 50, // most codes want a second way out above roughly this many people
+  travelDistanceM: 30, // m, a typical code limit on travel distance (codes range from about 20 to 45 m)
+  drainTimeS: 480, // s: if the doors alone need longer than this to pass the crowd, the exits are undersized
+  wheelchairDoorM: 0.8, // m, clear width a wheelchair needs
+  tinyBuildingM2: 4,
+  hugeBuildingM2: 100_000,
+  wideDoorM: 6,
+} as const;
+
 export const FINDINGS = {
   overloadUtilisation: 0.7,
   underusedUtilisation: 0.4,

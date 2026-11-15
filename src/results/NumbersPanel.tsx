@@ -4,6 +4,7 @@ import { overallStatus } from '../ai/findings';
 import { fmtDuration } from '../ai/templates';
 import { Num, Stamp } from '../components/Modal';
 import type { Finding, Plan, SimulationResult } from '../types';
+import { fmtRange } from '../utils/stats';
 
 export function statusKind(s: ReturnType<typeof overallStatus>): 'pass' | 'warn' | 'critical' {
   return s === 'PASS' ? 'pass' : s === 'CRITICAL' ? 'critical' : 'warn';
@@ -30,8 +31,13 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
             <span className="unit" style={{ fontSize: '1.1rem' }}>{u}</span>
           </div>
           <div className="muted num" style={{ fontSize: '0.85rem' }}>
-            95% CI {T(result.ci95P95Lower).toFixed(d)}–{T(result.ci95P95Upper).toFixed(d)} {u} · {fmtDuration(result.p95)}
+            95% CI {fmtRange(T(result.ci95P95Lower), T(result.ci95P95Upper), d)} {u} · {fmtDuration(result.p95)}
           </div>
+          {!isMap ? (
+            <div className="muted" style={{ fontSize: '0.8rem', maxWidth: 420 }}>
+              The time by which the last person is out in 95 of 100 trials. The interval says how well {result.runs} trials pin that number down; it is not a margin of safety.
+            </div>
+          ) : null}
         </div>
         <Stamp kind={statusKind(status)}>{status}</Stamp>
       </div>
@@ -40,7 +46,23 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
         <tbody>
           <tr>
             <th scope="row">Median (P50)</th>
-            <td className="n"><Num v={T(result.p50)} unit={u} digits={d} /> <span className="muted">({T(result.ci95P50Lower).toFixed(d)}–{T(result.ci95P50Upper).toFixed(d)})</span></td>
+            <td className="n"><Num v={T(result.p50)} unit={u} digits={d} /> <span className="muted">({fmtRange(T(result.ci95P50Lower), T(result.ci95P50Upper), d)})</span></td>
+          </tr>
+          {result.p05 !== undefined && Number.isFinite(result.p05) ? (
+            <tr>
+              <th scope="row" title="Each trial draws its own reaction time, walking speed and door flow within plausible limits, so this spread includes what is not known about the crowd.">Likely range (5 in 100 to 95 in 100 trials)</th>
+              <td className="n" data-testid="range">{fmtRange(T(result.p05), T(result.p95), d)} <span className="unit">{u}</span></td>
+            </tr>
+          ) : null}
+          {result.t95People !== undefined && Number.isFinite(result.t95People) ? (
+            <tr>
+              <th scope="row">95% of the people are out by</th>
+              <td className="n"><Num v={T(result.t95People)} unit={u} digits={d} /></td>
+            </tr>
+          ) : null}
+          <tr>
+            <th scope="row">Trials</th>
+            <td className="n"><Num v={result.runs} /></td>
           </tr>
           <tr>
             <th scope="row">Mean ± σ</th>
@@ -83,6 +105,7 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
                   <span>{names[id] ?? id}</span>
                   <span className="num">
                     {Math.round(u * 100)}<span className="unit">%</span> · {(result.exitLoads[id] ?? 0).toFixed(0)} <span className="unit">people</span> · queue {fmtDuration(result.exitQueueTimes[id] ?? 0)}
+                    {result.exitFlowRates?.[id] && result.exitCapacities?.[id] ? <> · {result.exitFlowRates[id]!.toFixed(2)} of {result.exitCapacities[id]!.toFixed(2)} <span className="unit">people/s</span></> : null}
                   </span>
                 </div>
                 <div className={`bar ${cls}`}><span style={{ width: `${Math.min(100, u * 100)}%` }} /></div>

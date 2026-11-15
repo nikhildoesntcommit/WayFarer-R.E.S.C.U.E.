@@ -1,3 +1,4 @@
+import { fmtRange } from '../utils/stats';
 import { peopleSources } from '../utils/sources';
 import { exitLabels } from '../ai/rules';
 import { overallStatus, type Status } from '../ai/findings';
@@ -46,9 +47,13 @@ export function buildReport(args: {
   const total = result.totalPeople ?? 0;
   const isMap = !!result.mapStats;
   const T = (v: number) => (isMap ? `${(v / 3600).toFixed(1)} h` : `${f0(v)} s`);
+  const R = (lo: number, hi: number) => (isMap ? `${fmtRange(lo / 3600, hi / 3600, 1)} h` : `${fmtRange(lo, hi, 0)} s`);
   const rows: ReportRow[] = [
-    { label: '95th-percentile time to evacuate', value: `${T(result.p95)} (95% CI ${T(result.ci95P95Lower)}–${T(result.ci95P95Upper)}) — ${fmtDuration(result.p95)}` },
-    { label: 'Median time (P50)', value: `${T(result.p50)} (95% CI ${T(result.ci95P50Lower)}–${T(result.ci95P50Upper)})` },
+    { label: '95th-percentile time to evacuate', value: `${T(result.p95)} (95% CI ${R(result.ci95P95Lower, result.ci95P95Upper)}) — ${fmtDuration(result.p95)}` },
+    { label: 'Median time (P50)', value: `${T(result.p50)} (95% CI ${R(result.ci95P50Lower, result.ci95P50Upper)})` },
+    ...(result.p05 !== undefined && Number.isFinite(result.p05) ? [{ label: 'Likely range across trials (5% to 95%)', value: R(result.p05, result.p95) }] : []),
+    ...(result.t95People !== undefined && Number.isFinite(result.t95People) ? [{ label: '95% of the people are out by', value: T(result.t95People) }] : []),
+    { label: 'Trials', value: String(result.runs) },
     { label: 'Mean ± standard deviation', value: `${T(result.mean)} ± ${T(result.stdDev)}` },
     { label: isMap ? 'Population at risk' : 'People modelled', value: total.toLocaleString('en-IN') },
     { label: 'Evacuated (mean per trial)', value: (result.evacuated / result.runs).toFixed(isMap ? 0 : 1) },

@@ -64,3 +64,14 @@ export function bootstrapPercentileCI(
     p95Upper: percentileSorted(p95s, 97.5),
   };
 }
+
+/**
+ * A range written with enough decimals that its two ends never print as the same number (V3 could show "11.0–11.0":
+ * the interval was real but narrower than the one decimal it was printed with).
+ */
+export function fmtRange(lo: number, hi: number, minDigits = 0): string {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return '—';
+  let d = minDigits;
+  while (d < 3 && lo.toFixed(d) === hi.toFixed(d) && hi - lo > 0) d++;
+  return lo.toFixed(d) === hi.toFixed(d) ? `${lo.toFixed(d)} (all trials within ${(10 ** -d / 2).toFixed(d + 1)})` : `${lo.toFixed(d)}–${hi.toFixed(d)}`;
+}

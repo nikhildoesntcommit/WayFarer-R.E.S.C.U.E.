@@ -1,8 +1,10 @@
-import { DOOR, SIM } from '../constants';
+import { DOOR, SANITY, SIM } from '../constants';
+import { doorCapacity } from '../engine/doors';
 import { fastMarchingFlat } from '../engine/fmm';
 import { cellCentre, rasterize } from '../engine/grid';
 import type { Plan } from '../types';
-import { pointInPolygon } from '../utils/geo';
+import { pointInPolygon, polygonArea, polygonCentroid } from '../utils/geo';
+import { exitLabels } from '../ai/rules';
 import { traceFootprint } from '../utils/footprint';
 import { peopleSources, totalPeople } from '../utils/sources';
 import { planAreaProblems } from './areas';
@@ -23,6 +25,15 @@ export interface Validation {
   canSimulate: boolean;
   /** Zones whose floor cannot reach any exit. */
   unreachableZones: string[];
+  /** Things that are allowed but look like a mistake or a dangerous design (V4). Never blocking. */
+  warnings: Warning[];
+}
+
+export interface Warning {
+  id: string;
+  /** 'severe' = the result will be dominated by this; 'warn' = worth a second look */
+  level: 'severe' | 'warn';
+  text: string;
 }
 
 /** Is the floor plan a closed building? Camera scans carry their own perimeter; drawn plans are traced from the walls. */
@@ -44,6 +55,7 @@ export function validatePlan(plan: Plan): Validation {
   const areaProblems = planAreaProblems(plan);
 
   const unreachable: string[] = [];
+  const warnings: Warning[] = [];
   let connectedDetail = 'Not checked yet.';
   let connected = false;
   if (closed && exits.length > 0 && zones.length > 0) {
@@ -51,14 +63,49 @@ export function validatePlan(plan: Plan): Validation {
       const g = rasterize(plan);
       const src: number[] = [];
       for (const e of exits) for (const c of g.exits.get(e.id) ?? []) src.push(c.row * g.cols + c.col);
-      const T = fastMarchingFlat(g.walk, g.rows, g.cols, src, 1, 1);
+      // walking distance (m) from every floor cell to the nearest final exit
+      const T = fastMarchingFlat(g.walk, g.rows, g.cols, src, 1, g.metresPerCell, g.links);
+      let farthest = 0;
       for (const z of zones) {
         let ok = false;
-        for (let i = 0; i < g.walk.length && !ok; i++) {
-          if (!g.walk[i] || !Number.isFinite(T[i]!)) continue;
-          if (pointInPolygon(cellCentre(g, i), z.polygonWorld)) ok = true;
+        let floorCells = 0;
+        let allCells = 0;
+        for (let i = 0; i < g.walk.length; i++) {
+          if (!pointInPolygon(cellCentre(g, i), z.polygonWorld)) continue;
+          allCells++;
+          if (!g.walk[i]) continue;
+          floorCells++;
+          if (!Number.isFinite(T[i]!)) continue;
+          ok = true;
+          if (z.people > 0 && T[i]! > farthest) farthest = T[i]!;
         }
         if (!ok) unreachable.push(z.id);
+        const floorM2 = floorCells * g.metresPerCell * g.metresPerCell;
+        if (z.people > 0 && floorM2 > 0 && !z.hotspot) {
+          const dens = z.people / floorM2;
+          if (dens > SANITY.impossibleDensity) warnings.push({ id: `dens-${z.id}`, level: 'severe', text: `"${z.label}" holds ${z.people} people on ${floorM2.toFixed(0)} m² of floor (${dens.toFixed(1)} per m²). More than about ${SANITY.impossibleDensity} per m² do not physically fit; check the number or the size of the area.` });
+          else if (dens > SANITY.crushDensity) warnings.push({ id: `dens-${z.id}`, level: 'warn', text: `"${z.label}" is packed at ${dens.toFixed(1)} people per m². Above about ${SANITY.crushDensity} per m² a crowd is dangerously tight even before anyone moves.` });
+        }
+        if (allCells > 0 && floorCells / allCells < 0.5 && !z.hotspot) warnings.push({ id: `floor-${z.id}`, level: 'warn', text: `Less than half of "${z.label}" is open floor (the rest is walls, furniture or outside the building).` });
+      }
+      if (farthest > SANITY.travelDistanceM) warnings.push({ id: 'travel', level: 'warn', text: `The farthest person has ${farthest.toFixed(0)} m to walk to an exit. Building codes commonly limit this to somewhere between 20 and 45 m depending on the use of the building; ${SANITY.travelDistanceM} m is used here as the reminder.` });
+
+      // fire beside an exit
+      const names = exitLabels(plan);
+      for (const h of plan.hazards) {
+        if (h.kind !== 'fire_origin' || !h.polygonWorld || h.polygonWorld.length === 0) continue;
+        const f = h.polygonWorld.length === 1 ? h.polygonWorld[0]! : polygonCentroid(h.polygonWorld);
+        const near = exits
+          .map((e) => ({ e, d: Math.hypot((e.startWorld.x + e.endWorld.x) / 2 - f.x, (e.startWorld.y + e.endWorld.y) / 2 - f.y) }))
+          .filter((x) => x.d < SANITY.fireNearExitM);
+        for (const { e, d } of near) {
+          warnings.push(exits.length === 1
+            ? { id: `fire-${h.id}`, level: 'severe', text: `The fire starts ${d.toFixed(1)} m from the ONLY exit. Almost nobody can get past it: the result will show most people trapped. If that is not what you mean to test, move the fire or add another exit.` }
+            : { id: `fire-${h.id}-${e.id}`, level: 'warn', text: `The fire starts ${d.toFixed(1)} m from ${names[e.id] ?? 'an exit'}, so that exit will be cut off early and its crowd has to turn back to the others.` });
+        }
+        const walkable = (() => { const c = Math.floor((f.x - g.originX) / g.metresPerCell); const r = Math.floor((f.y - g.originY) / g.metresPerCell); return r >= 0 && c >= 0 && r < g.rows && c < g.cols && g.walk[r * g.cols + c] === 1; })();
+        if (!walkable) warnings.push({ id: `fire-floor-${h.id}`, level: 'warn', text: 'A fire is placed on a wall, on furniture or outside the building; it will be moved to the nearest open floor.' });
+        if (h.activeAtSeconds < plan.alarmTimeSeconds - 120) warnings.push({ id: `fire-early-${h.id}`, level: 'warn', text: `A fire starts ${Math.round(plan.alarmTimeSeconds - h.activeAtSeconds)} s before the alarm sounds: smoke will reach people before they are told to leave.` });
       }
       connected = unreachable.length === 0;
       connectedDetail = connected
@@ -69,6 +116,25 @@ export function validatePlan(plan: Plan): Validation {
     }
   } else {
     connectedDetail = 'Needs a closed outer wall, a final exit and some people.';
+  }
+
+  // ---- exits against the crowd (no grid needed) ----
+  if (exits.length > 0 && people > 0) {
+    let capacity = 0;
+    for (const e of exits) if (e.widthM >= DOOR.minUsableWidthM) capacity += doorCapacity(e.widthM);
+    const drainS = capacity > 0 ? people / capacity : Infinity;
+    if (exits.length === 1 && people > SANITY.singleExitPeople) warnings.push({ id: 'one-exit', level: 'warn', text: `There is only one exit for ${people} people. Building codes generally ask for at least two separate ways out once a space holds more than about ${SANITY.singleExitPeople}, because one exit can be blocked.` });
+    if (drainS > SANITY.drainTimeS) warnings.push({ id: 'drain', level: 'warn', text: `The exits are small for this crowd: even with no walking and no delay, ${people} people need ${(drainS / 60).toFixed(1)} min to pass through ${exits.length === 1 ? 'it' : 'them'} (${capacity.toFixed(1)} people per second in total).` });
+    const wheel = peopleSources(plan).some((c) => c.people > 0 && (c.groupMix?.wheelchair ?? 0) > 0);
+    const tight = plan.doors.filter((d) => d.widthM < SANITY.wheelchairDoorM);
+    if (wheel && tight.length > 0) warnings.push({ id: 'wheelchair', level: 'warn', text: `${tight.length} door(s) are narrower than ${SANITY.wheelchairDoorM} m, and some of the people are wheelchair users. A wheelchair needs about ${SANITY.wheelchairDoorM} m of clear width; the simulation does not stop a wheelchair at a narrow door, so check these doors by hand.` });
+  }
+  if (plan.buildingPerimeterWorld.length >= 3 && closed) {
+    const a = polygonArea(plan.buildingPerimeterWorld);
+    if (a < SANITY.tinyBuildingM2) warnings.push({ id: 'scale-small', level: 'warn', text: `The whole building is only ${a.toFixed(1)} m². If that is not right, fix the scale with Calibrate.` });
+    if (a > SANITY.hugeBuildingM2) warnings.push({ id: 'scale-large', level: 'warn', text: `The building covers ${(a / 10000).toFixed(1)} hectares. If that is not right, fix the scale with Calibrate.` });
+    const wide = plan.doors.filter((d) => d.widthM > SANITY.wideDoorM);
+    if (wide.length > 0) warnings.push({ id: 'door-wide', level: 'warn', text: `${wide.length} door(s) are wider than ${SANITY.wideDoorM} m. Check the scale, or draw a real opening that wide as a gap in the wall.` });
   }
 
   const checks: Check[] = [
@@ -137,5 +203,6 @@ export function validatePlan(plan: Plan): Validation {
     canMark: closed,
     canSimulate: checks.filter((c) => c.blocking).every((c) => c.ok),
     unreachableZones: unreachable,
+    warnings,
   };
 }
