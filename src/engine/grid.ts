@@ -2,6 +2,7 @@ import { CSM, SIM } from '../constants';
 import type { Cell, Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
 import { buildSolidIndex, moveBlocked, nearestSolid, solidEdges, type SolidIndex } from './geometry';
+import { hyp } from '../utils/dmath';
 
 export interface DoorLine {
   id: string;
@@ -148,7 +149,7 @@ export function rasterize(plan: Plan): Grid {
   for (const d of plan.doors) {
     const dx = d.endWorld.x - d.startWorld.x;
     const dy = d.endWorld.y - d.startWorld.y;
-    const len = Math.hypot(dx, dy) || 1e-9;
+    const len = hyp(dx, dy) || 1e-9;
     const ux = dx / len;
     const uy = dy / len;
     let nx = -uy;
@@ -194,7 +195,7 @@ export function rasterize(plan: Plan): Grid {
       for (let r = r0; r <= r1; r++)
         for (let c = c0; c <= c1; c++) {
           if (!walk[r * cols + c]) continue;
-          const dd = Math.hypot(originX + (c + 0.5) * m - mx, originY + (r + 0.5) * m - my);
+          const dd = hyp(originX + (c + 0.5) * m - mx, originY + (r + 0.5) * m - my);
           if (dd < bd) { bd = dd; best = r * cols + c; }
         }
       if (best < 0) {

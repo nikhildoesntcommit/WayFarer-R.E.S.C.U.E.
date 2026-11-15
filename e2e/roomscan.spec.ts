@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CHROMIUM_ONLY, expectOrientation, watchOrientation } from './helpers';
 
 test('practice scan: a simulated room is scanned, reviewed and becomes an editable plan', async ({ page }) => {
   await page.goto('/scan');
@@ -75,7 +76,8 @@ test('AR room scan: a stand-in depth camera turning in a 6 x 4 m room gives that
   await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
 });
 
-test('one-spot trace: sweeping the crosshair along the foot of the walls gives the room, then asks for calibration', async ({ page, context }) => {
+test('one-spot trace: sweeping the crosshair along the foot of the walls gives the room, then asks for calibration', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', CHROMIUM_ONLY);
   // current Chromium only delivers emulated orientation to a page that holds the sensor permissions
   await context.grantPermissions(['accelerometer', 'gyroscope', 'magnetometer', 'camera']);
   await page.goto('/scan/sweep');
@@ -85,8 +87,9 @@ test('one-spot trace: sweeping the crosshair along the foot of the walls gives t
   const btn = page.getByTestId('sweep-trace');
   const box = (await btn.boundingBox())!;
   // prime the sensors, then hold the button and turn a full circle in a 6 x 4 m room, standing at its middle
+  await watchOrientation(page);
   await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 0, beta: 60, gamma: 0 });
-  await page.waitForTimeout(400);
+  await expectOrientation(page, 0, 60);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   for (let k = 0; k < 180; k++) {

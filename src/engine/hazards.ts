@@ -3,6 +3,7 @@ import type { Hazard, Plan, WorldPoint } from '../types';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import { cellCentre, type Grid } from './grid';
 import { fastMarchingFlat } from './fmm';
+import { dcbrt, dexp, dpow, hyp } from '../utils/dmath';
 
 /**
  * Routing state valid from time `t` until the next epoch.
@@ -38,6 +39,8 @@ export interface FireHazard {
   /** absolute time at which each cell starts to burn / fills with smoke; Infinity = never */
   flameAt: Float32Array;
   smokeAt: Float32Array;
+  /** share of a lethal dose per second for someone in this cell once the smoke has reached it (0 where it never does) */
+  doseRate: Float32Array;
 }
 
 export interface HazardRuntime {
@@ -66,7 +69,7 @@ export function smokeFrontTable(): Float32Array {
   let r = 0.18 * H;
   for (let k = 1; k < n; k++) {
     const q = Math.max(1, heatRelease(k * FIRE.stepS));
-    const u = (0.195 * Math.cbrt(q) * Math.sqrt(H)) / Math.pow(Math.max(r, 0.18 * H), 5 / 6);
+    const u = (0.195 * dcbrt(q) * Math.sqrt(H)) / dpow(Math.max(r, 0.18 * H), 5 / 6);
     r += u * FIRE.stepS;
     R[k] = r;
   }
@@ -246,7 +249,7 @@ function buildFire(grid: Grid, activeAt: number, o: WorldPoint, smokeTable: Floa
   for (let i = 0; i < n; i++) {
     if (!grid.walk[i]) continue;
     const c = cellCentre(grid, i);
-    const d = Math.hypot(c.x - o.x, c.y - o.y);
+    const d = hyp(c.x - o.x, c.y - o.y);
     if (d < best) { best = d; src = i; }
   }
   const dist = new Float32Array(n).fill(Infinity);
@@ -265,7 +268,12 @@ function buildFire(grid: Grid, activeAt: number, o: WorldPoint, smokeTable: Floa
       if (ks >= 0) smokeAt[i] = activeAt + ks * FIRE.stepS;
     }
   }
-  return { activeAt, x: o.x, y: o.y, dist, flameAt, smokeAt };
+  // the dose rate depends only on how far the cell is from the fire, so it is worked out once here, not on every step
+  const doseRate = new Float32Array(n);
+  const far = 1 / FIRE.doseFarS;
+  const near = 1 / FIRE.doseNearS;
+  for (let i = 0; i < n; i++) if (Number.isFinite(smokeAt[i]!)) doseRate[i] = far + (near - far) * dexp(-dist[i]! / FIRE.doseDecayM);
+  return { activeAt, x: o.x, y: o.y, dist, flameAt, smokeAt, doseRate };
 }
 
 /** Just the fires of a plan (no routing fields): used by the preview to draw flames and smoke spreading. */
@@ -305,9 +313,7 @@ export function smokeDoseRate(rt: HazardRuntime, cellIdx: number, t: number): nu
   let rate = 0;
   for (const f of rt.fires) {
     if (t < f.activeAt || f.smokeAt[cellIdx]! > t) continue;
-    const far = 1 / FIRE.doseFarS;
-    const near = 1 / FIRE.doseNearS;
-    rate = Math.max(rate, far + (near - far) * Math.exp(-f.dist[cellIdx]! / FIRE.doseDecayM));
+    if (f.doseRate[cellIdx]! > rate) rate = f.doseRate[cellIdx]!;
   }
   return rate;
 }

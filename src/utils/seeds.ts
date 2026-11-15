@@ -1,3 +1,4 @@
+import { dcos, dexp, dlog, dsin } from './dmath';
 /** Deterministic PRNG (mulberry32) with the distributions the simulation needs. */
 export class SeededRandom {
   private s: number;
@@ -31,9 +32,9 @@ export class SeededRandom {
     let u = 0;
     while (u === 0) u = this.next();
     const v = this.next();
-    const r = Math.sqrt(-2 * Math.log(u));
-    this.spare = r * Math.sin(2 * Math.PI * v);
-    return r * Math.cos(2 * Math.PI * v);
+    const r = Math.sqrt(-2 * dlog(u));
+    this.spare = r * dsin(2 * Math.PI * v);
+    return r * dcos(2 * Math.PI * v);
   }
 
   /** Normal truncated to [min, max] by resampling (bounded retries, then clamped). */
@@ -47,12 +48,12 @@ export class SeededRandom {
 
   /** Lognormal whose upper tail is cut at `zMax` standard deviations (the value at zMax is the largest it returns). */
   lognormalCapped(median: number, sigma: number, zMax: number): number {
-    return median * Math.exp(sigma * Math.min(zMax, this.normal()));
+    return median * dexp(sigma * Math.min(zMax, this.normal()));
   }
 
   /** Lognormal parameterised by its median and sigma of the underlying normal. */
   lognormal(median: number, sigma: number): number {
-    return median * Math.exp(sigma * this.normal());
+    return median * dexp(sigma * this.normal());
   }
 }
 

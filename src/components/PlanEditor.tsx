@@ -13,6 +13,7 @@ import { estimatePlan, type Estimate } from '../ai/surrogate';
 import { checkNewArea } from '../marking/areas';
 import { validatePlan, type Validation } from '../marking/validation';
 import { exportPlanJSON, importPlanJSON } from '../persistence/db';
+import { downloadText } from '../utils/download';
 import { isFinalExitDoor } from '../utils/exits';
 import { useApp } from '../store';
 import type { Door, Hazard, Plan, WorldPoint, WorldPolygon } from '../types';
@@ -842,12 +843,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
     }
   };
   const saveFile = () => {
-    const blob = new Blob([exportPlanJSON(plan)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    downloadText(`${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`, exportPlanJSON(plan));
   };
 
   // ---------- dialogs ----------

@@ -1,7 +1,102 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { APP } from '../constants';
+import golden from '../engine/golden.json';
+import { BENCH_SIZES, benchCase, fingerprint, GOLDEN_CASES, type BenchRow } from '../engine/selftest';
 import { clearLog, onLog, readLog, type LogEntry } from './log';
+import { downloadText } from '../utils/download';
+
+type Check = { id: string; title: string; state: 'waiting' | 'running' | 'same' | 'different' | 'failed'; got?: string; want?: string };
+const later = () => new Promise<void>((r) => window.setTimeout(r, 30));
+
+/**
+ * "Check this device" (ENG-16) and "Measure this device" (ENG-13). The check runs the recorded self-test cases and compares
+ * the exact bits of the results with what every other device gets. The measurement times one trial at several crowd sizes.
+ * Both run here on the device; the numbers can be saved as a file by the user and are sent nowhere.
+ */
+function DeviceChecks() {
+  const [checks, setChecks] = useState<Check[]>(GOLDEN_CASES.map((c) => ({ id: c.id, title: c.title, state: 'waiting' })));
+  const [bench, setBench] = useState<BenchRow[]>([]);
+  const [busy, setBusy] = useState<'' | 'check' | 'bench'>('');
+  const runChecks = async () => {
+    setBusy('check');
+    for (const c of GOLDEN_CASES) {
+      setChecks((l) => l.map((x) => (x.id === c.id ? { ...x, state: 'running' } : x)));
+      await later();
+      const want = (golden as { id: string; hash: string }[]).find((g) => g.id === c.id)?.hash;
+      try {
+        const got = fingerprint(c).hash;
+        setChecks((l) => l.map((x) => (x.id === c.id ? { ...x, state: got === want ? 'same' : 'different', got, want } : x)));
+      } catch (e) {
+        setChecks((l) => l.map((x) => (x.id === c.id ? { ...x, state: 'failed', got: e instanceof Error ? e.message : String(e), want } : x)));
+      }
+      await later();
+    }
+    setBusy('');
+  };
+  const runBench = async () => {
+    setBusy('bench');
+    setBench([]);
+    await later();
+    benchCase(100, 1); // warm up
+    for (const n of BENCH_SIZES) {
+      await later();
+      const row = benchCase(n, 3);
+      setBench((b) => [...b, row]);
+      if (row.trialMs > 20_000) break; // a device this slow has told us what we need to know
+    }
+    setBusy('');
+  };
+  const saveBench = () => {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const record = {
+      device: nav.userAgent, kind: 'browser', when: new Date().toISOString().slice(0, 10), engine: APP.modelVersion, appVersion: APP.version,
+      cores: nav.hardwareConcurrency, memoryGB: nav.deviceMemory, checks: checks.map((c) => ({ id: c.id, state: c.state, got: c.got })),
+      rows: bench.map((r) => ({ people: r.people, setupMs: Math.round(r.setupMs), trialMs: Math.round(r.trialMs), simulatedS: Math.round(r.simulatedS) })),
+    };
+    downloadText(`wayfarer-device-${record.when}.json`, JSON.stringify(record, null, 1));
+  };
+  const allSame = checks.every((c) => c.state === 'same');
+  const anyBad = checks.some((c) => c.state === 'different' || c.state === 'failed');
+  return (
+    <>
+      <h3>Check this device</h3>
+      <p className="muted">Runs three recorded scenarios and compares the results, bit for bit, with what the app computes everywhere else. If they match, a result from this device can be reproduced exactly on any other.</p>
+      <p><button className="btn primary" disabled={busy !== ''} onClick={() => void runChecks()} data-testid="selftest-run">{busy === 'check' ? 'Checking…' : 'Run the check'}</button></p>
+      <table className="data" data-testid="selftest">
+        <tbody>
+          {checks.map((c) => (
+            <tr key={c.id} data-testid={`selftest-${c.id}`} data-state={c.state}>
+              <th scope="row">{c.title}</th>
+              <td className={c.state === 'same' ? 'ok' : c.state === 'different' || c.state === 'failed' ? 'danger' : 'muted'}>
+                {c.state === 'waiting' ? 'not run yet' : c.state === 'running' ? 'running…' : c.state === 'same' ? `identical (${c.got})` : c.state === 'different' ? `DIFFERENT: this device ${c.got}, expected ${c.want}` : `could not run: ${c.got}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {allSame ? <p className="ok" data-testid="selftest-ok">This device computes exactly the same results as every other.</p> : null}
+      {anyBad ? <p className="danger" role="alert" data-testid="selftest-bad">This device does not reproduce the recorded results. Results from it should not be compared with results from other devices. Please report this with the saved file below.</p> : null}
+
+      <h3>Measure this device</h3>
+      <p className="muted">Times one trial of a hall with 100, 500, 1,200 and 3,000 people. A full run is up to 200 trials, shared over the device’s processor cores. The app freezes for a few seconds while it measures.</p>
+      <p>
+        <button className="btn" disabled={busy !== ''} onClick={() => void runBench()} data-testid="bench-run">{busy === 'bench' ? 'Measuring…' : 'Measure'}</button>{' '}
+        <button className="btn" disabled={bench.length === 0 || busy !== ''} onClick={saveBench} data-testid="bench-save">Save the result as a file</button>
+      </p>
+      {bench.length > 0 ? (
+        <table className="data" data-testid="bench">
+          <thead><tr><th>People</th><th>Set-up</th><th>One trial</th><th>Simulated time</th></tr></thead>
+          <tbody>
+            {bench.map((r) => (
+              <tr key={r.people}><td className="n">{r.people}</td><td className="n">{Math.round(r.setupMs)} ms</td><td className="n">{Math.round(r.trialMs)} ms</td><td className="n">{Math.round(r.simulatedS)} s</td></tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </>
+  );
+}
 
 /** What a bug report needs, with nothing personal in it: no plan, no names, no positions. */
 export function diagnosticsBundle(entries: LogEntry[]): string {
@@ -25,11 +120,7 @@ export function DiagnosticsPage({ extra }: { extra?: React.ReactNode }) {
   useEffect(() => onLog(() => setEntries(readLog())), []);
   const bundle = () => diagnosticsBundle(entries);
   const save = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([bundle()], { type: 'application/json' }));
-    a.download = `wayfarer-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    downloadText(`wayfarer-diagnostics-${new Date().toISOString().slice(0, 10)}.json`, bundle());
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(bundle()); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { save(); }
@@ -42,6 +133,7 @@ export function DiagnosticsPage({ extra }: { extra?: React.ReactNode }) {
       </header>
       <main className="page" aria-label="Diagnostics">
         <p className="muted">Problems the app ran into on this device. This stays on the device: nothing is sent anywhere. It contains no plan, names or positions, only error messages and the kind of device. Attach it to a bug report if you choose to.</p>
+        <DeviceChecks />
         {extra}
         <h3>Problem log</h3>
         <p>

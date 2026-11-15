@@ -1,10 +1,11 @@
 import { MAP } from '../constants';
 import type { WorldPoint, WorldPolygon } from '../types';
+import { hyp } from './dmath';
 
 // ---------- planar geometry (metres) ----------
 
 export function dist(a: WorldPoint, b: WorldPoint): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  return hyp(a.x - b.x, a.y - b.y);
 }
 
 /** Even-odd rule point-in-polygon. */
@@ -80,7 +81,7 @@ export function closestOnSegment(p: WorldPoint, a: WorldPoint, b: WorldPoint): {
 export function thickSegmentPolygon(a: WorldPoint, b: WorldPoint, thickness: number): WorldPolygon {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hyp(dx, dy) || 1;
   const nx = (-dy / len) * (thickness / 2);
   const ny = (dx / len) * (thickness / 2);
   return [

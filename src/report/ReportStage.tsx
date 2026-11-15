@@ -7,6 +7,7 @@ import { ContourMap } from '../results/ContourMap';
 import { useApp } from '../store';
 import { buildReport, reportJSON } from './generator';
 import './print.css';
+import { downloadText } from '../utils/download';
 
 export function ReportStage() {
   const nav = useNavigate();
@@ -32,15 +33,7 @@ export function ReportStage() {
   if (!result || !model) return <div className="page"><p className="muted">Loading…</p></div>;
 
   const download = () => {
-    const blob = new Blob([reportJSON({ plan, scenario, result, findings, model })], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `wayfarer-${(model.title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-seed${seed}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadText(`wayfarer-${(model.title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-seed${seed}.json`, reportJSON({ plan, scenario, result, findings, model }));
   };
 
   return (

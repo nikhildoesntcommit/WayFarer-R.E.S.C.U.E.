@@ -8,6 +8,7 @@ import { rasterize } from '../engine/grid';
 import type { Door, Plan, WallSegment, WorldPoint, WorldPolygon } from '../types';
 import { chainSegments, contourSegments } from '../utils/contour';
 import { closestOnSegment, dist, polygonArea, simplifyPolyline } from '../utils/geo';
+import { datan2, dcos, dsin, hyp } from '../utils/dmath';
 
 export const SAME_POINT_M = 0.02;
 const same = (a: WorldPoint, b: WorldPoint): boolean => Math.abs(a.x - b.x) <= SAME_POINT_M && Math.abs(a.y - b.y) <= SAME_POINT_M;
@@ -82,15 +83,15 @@ export function snapPoint(plan: Plan | null, raw: WorldPoint, o: SnapOptions): S
   if (o.from) {
     const dx = raw.x - o.from.x;
     const dy = raw.y - o.from.y;
-    const len = Math.hypot(dx, dy);
-    angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const len = hyp(dx, dy);
+    angleDeg = (datan2(dy, dx) * 180) / Math.PI;
     if (o.angle && len > 1e-6) {
       const snapped = Math.round(angleDeg / ANGLE_STEP_DEG) * ANGLE_STEP_DEG;
       if (Math.abs(snapped - angleDeg) <= ANGLE_TOL_DEG) {
         const a = (snapped * Math.PI) / 180;
-        const along = dx * Math.cos(a) + dy * Math.sin(a);
+        const along = dx * dcos(a) + dy * dsin(a);
         const l = o.grid > 0 ? Math.max(o.grid, Math.round(along / o.grid) * o.grid) : along;
-        p = { x: o.from.x + Math.cos(a) * l, y: o.from.y + Math.sin(a) * l };
+        p = { x: o.from.x + dcos(a) * l, y: o.from.y + dsin(a) * l };
         // keep exact zeros for axis-aligned walls
         if (snapped % 180 === 0) p.y = o.from.y;
         if ((snapped - 90) % 180 === 0) p.x = o.from.x;
@@ -134,7 +135,7 @@ export function snapPoint(plan: Plan | null, raw: WorldPoint, o: SnapOptions): S
 }
 
 function angleOf(a: WorldPoint, b: WorldPoint): number {
-  return (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  return (datan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -40,6 +40,10 @@ test('the trained estimator gives an instant estimate while marking and a cross-
   await page.waitForURL('**/results', { timeout: 120000 });
   await expect(page.getByTestId('summary')).toContainText('What happened');
   await expect(page.getByTestId('estimate-check')).toContainText(/neural network/i);
-  // headless Chromium has no WebGPU: the optional language-model button must not be offered
-  await expect(page.getByTestId('narrate')).toHaveCount(0);
+  // the optional language-model button is offered exactly where the browser has a usable WebGPU adapter, and nowhere else
+  const hasGpu = await page.evaluate(async () => {
+    const gpu = (navigator as unknown as { gpu?: { requestAdapter: () => Promise<unknown> } }).gpu;
+    try { return !!gpu && (await gpu.requestAdapter()) !== null; } catch { return false; }
+  });
+  await expect(page.getByTestId('narrate')).toHaveCount(hasGpu ? 1 : 0);
 });

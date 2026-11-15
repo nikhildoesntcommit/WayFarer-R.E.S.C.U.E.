@@ -26,7 +26,7 @@ export function stdDev(a: ArrayLike<number>): number {
   if (n < 2) return 0;
   const m = mean(a);
   let s = 0;
-  for (let i = 0; i < n; i++) s += (a[i]! - m) ** 2;
+  for (let i = 0; i < n; i++) s += (a[i]! - m) * (a[i]! - m);
   return Math.sqrt(s / (n - 1));
 }
 

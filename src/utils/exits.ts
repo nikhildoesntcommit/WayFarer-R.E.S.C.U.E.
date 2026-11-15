@@ -1,6 +1,7 @@
 import type { Door, Plan, WorldPolygon } from '../types';
 import { SIM } from '../constants';
 import { pointInPolygon } from './geo';
+import { hyp } from './dmath';
 
 /** How far either side of the wall centre-line (beyond the wall's own half thickness) a door is probed. */
 const PROBE_BEYOND_WALL_M = 0.3;
@@ -20,7 +21,7 @@ export function isFinalExitDoor(door: Pick<Door, 'startWorld' | 'endWorld'>, out
   const my = (door.startWorld.y + door.endWorld.y) / 2;
   const dx = door.endWorld.x - door.startWorld.x;
   const dy = door.endWorld.y - door.startWorld.y;
-  const len = Math.hypot(dx, dy);
+  const len = hyp(dx, dy);
   if (len < 1e-9) return false;
   const off = SIM.wallThicknessM / 2 + PROBE_BEYOND_WALL_M;
   const nx = -dy / len;

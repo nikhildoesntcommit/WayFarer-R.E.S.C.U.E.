@@ -1,7 +1,8 @@
 import { test } from '@playwright/test';
 
 // Not a test of behaviour: it refreshes the pictures the README shows (docs/images), from the built app.
-test('README screenshots', async ({ page }) => {
+test('README screenshots', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the README pictures are taken in one browser so that they do not change with the engine');
   const shot = (name: string) => page.screenshot({ path: `docs/images/${name}.png` });
   await page.goto('/');
   await shot('home');

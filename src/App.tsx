@@ -5,6 +5,7 @@ import { FaultProbe } from './diagnostics/faults';
 import { AppRoutes } from './routes';
 import { exportPlanJSON, initPersistence } from './persistence/db';
 import { useApp } from './store';
+import { downloadText } from './utils/download';
 
 /** Shown when the device refuses to store the plan (storage full, private mode): the work is still in this tab, and can be taken out as a file. */
 function SaveNotice() {
@@ -13,11 +14,7 @@ function SaveNotice() {
   if (!saveError) return null;
   const download = () => {
     if (!plan) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([exportPlanJSON(plan)], { type: 'application/json' }));
-    a.download = `${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    downloadText(`${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`, exportPlanJSON(plan));
   };
   return (
     <div className="save-notice" role="alert" data-testid="save-notice">

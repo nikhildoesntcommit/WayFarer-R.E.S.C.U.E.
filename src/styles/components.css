@@ -347,5 +347,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .warnings li { margin: 1px 0; }
 
 /* storage failure banner (PLAT-02) */
-.save-notice { position: sticky; top: 0; z-index: 20; padding: 8px 12px; background: var(--vermillion); color: #fff; font-size: 0.92rem; }
+/* fixed over the page, never in the flow: a banner that pushes the canvas down would move it under the user's finger */
+.save-notice { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 40; padding: 8px 12px; background: var(--vermillion); color: #fff; font-size: 0.92rem; border-radius: var(--radius); box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
 .save-notice .btn { background: #fff; color: var(--ink); margin-left: 6px; }

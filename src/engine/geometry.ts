@@ -1,5 +1,6 @@
 import { SIM } from '../constants';
 import type { Door, Plan, WorldPolygon } from '../types';
+import { hyp } from '../utils/dmath';
 
 /**
  * Solid geometry (V4). Walls are no longer turned into blocked grid cells: every wall face is kept as an exact line
@@ -27,7 +28,7 @@ const DOOR_CLIP_EXTRA_M = 0.15;
 function clipToDoor(px: number, py: number, qx: number, qy: number, d: Door, halfPerp: number): [number, number] | null {
   const dx = d.endWorld.x - d.startWorld.x;
   const dy = d.endWorld.y - d.startWorld.y;
-  const len = Math.hypot(dx, dy);
+  const len = hyp(dx, dy);
   if (len < 1e-9) return null;
   const ux = dx / len;
   const uy = dy / len;
@@ -63,7 +64,7 @@ function pushEdgeMinusDoors(out: number[], px: number, py: number, qx: number, q
   if (cuts.length === 0) { out.push(px, py, qx, qy); return; }
   cuts.sort((a, b) => a[0] - b[0]);
   let t = 0;
-  const len = Math.hypot(qx - px, qy - py);
+  const len = hyp(qx - px, qy - py);
   const emit = (a: number, b: number) => {
     if ((b - a) * len > 1e-4) out.push(px + (qx - px) * a, py + (qy - py) * a, px + (qx - px) * b, py + (qy - py) * b);
   };
@@ -92,7 +93,7 @@ export function solidEdges(plan: Plan): Float64Array {
   for (const d of plan.doors) {
     const dx = d.endWorld.x - d.startWorld.x;
     const dy = d.endWorld.y - d.startWorld.y;
-    const len = Math.hypot(dx, dy);
+    const len = hyp(dx, dy);
     if (len < 1e-9) continue;
     const nx = (-dy / len) * h;
     const ny = (dx / len) * h;

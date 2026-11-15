@@ -5,17 +5,14 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,
+  // three at a time: with more, the simulations of several tests compete for the processor and time out
+  workers: 3,
   retries: 0,
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
     // serviceWorkers allowed: the offline test depends on them
-    launchOptions: {
-      executablePath: process.env.PW_CHROMIUM_PATH || undefined,
-      // a synthetic camera stream so the scan screen can be exercised in CI
-      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-    },
   },
   webServer: {
     command: 'npm run build && npx vite preview --port 4173 --strictPort',
@@ -23,7 +20,21 @@ export default defineConfig({
     reuseExistingServer: true,
     timeout: 180_000,
   },
+  // QA-02: every test runs in the three browser engines. A few tests need Chromium's device emulation (a synthetic
+  // camera, emulated motion sensors, print to PDF); they skip themselves elsewhere and say why.
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1100, height: 760 } } },
+    {
+      name: 'desktop',
+      use: {
+        ...devices['Desktop Chrome'], viewport: { width: 1100, height: 760 },
+        launchOptions: {
+          executablePath: process.env.PW_CHROMIUM_PATH || undefined,
+          // a synthetic camera stream so the scan screen can be exercised
+          args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+        },
+      },
+    },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1100, height: 760 } } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1100, height: 760 } } },
   ],
 });

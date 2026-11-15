@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CHROMIUM_ONLY, expectOrientation, watchOrientation } from './helpers';
 
 test.describe('scan without a camera', () => {
   test('shows the error and a "Use draw mode" way out', async ({ page }) => {
@@ -26,9 +27,8 @@ test.describe('scan without a camera', () => {
 });
 
 test.describe('scan with a fake camera and emulated gyroscope', () => {
-  test.use({ permissions: ['camera', 'accelerometer', 'gyroscope', 'magnetometer'] });
-
-  test('four corner taps -> calibrate -> marking with a closed perimeter', async ({ page, context }) => {
+  test('four corner taps -> calibrate -> marking with a closed perimeter', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', CHROMIUM_ONLY);
     // current Chromium only delivers emulated orientation reliably to a page that holds the sensor permissions
     await context.grantPermissions(['accelerometer', 'gyroscope', 'magnetometer', 'camera']);
     await page.goto('/scan/camera');
@@ -39,8 +39,10 @@ test.describe('scan with a fake camera and emulated gyroscope', () => {
     const enable = page.getByRole('button', { name: /Enable motion sensors/i });
     if (await enable.isVisible()) await enable.click();
     const box = (await stage.boundingBox())!;
+    await watchOrientation(page);
     const aim = async (alpha: number, beta: number) => {
       await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha, beta, gamma: 0 });
+      await expectOrientation(page, alpha, beta);
       await page.waitForTimeout(400);
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     };
@@ -52,6 +54,10 @@ test.describe('scan with a fake camera and emulated gyroscope', () => {
     await expect(page.getByText(/4\s*corners/)).toBeVisible();
     await page.getByTestId('scan-done').click();
     await page.waitForURL('**/calibrate');
+    // the plan is the one those four aims describe: 1.40 m north and south, 1.17 m east and west of the phone = 3.3 m²
+    const tapArea = Number((await page.locator('.subbar .num strong').innerText()).trim());
+    expect(tapArea).toBeGreaterThan(3.0);
+    expect(tapArea).toBeLessThan(3.6);
     await page.getByTestId('calibrate-continue').click();
     await page.waitForURL('**/mark');
     await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
@@ -86,15 +92,18 @@ test.describe('other ways to scan', () => {
     await page.waitForURL('**/mark');
   });
 
-  test('walk the walls: steps and compass headings from emulated sensors give a closed room', async ({ page, context }) => {
+  test('walk the walls: steps and compass headings from emulated sensors give a closed room', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', CHROMIUM_ONLY);
     await context.grantPermissions(['accelerometer', 'gyroscope', 'magnetometer']);
     await page.goto('/scan/walk');
     await page.getByTestId('walk-start').click();
     const cdp = await context.newCDPSession(page);
     await expect(page.getByTestId('walk-readout')).toBeVisible();
     // walk a 8 × 5 m rectangle: 0.7 m steps at 1.8 steps/s; headings are alpha = 360 - heading
+    await watchOrientation(page);
     const walk = async (heading: number, metres: number) => {
       await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: (360 - heading) % 360, beta: 0, gamma: 0 });
+      await expectOrientation(page, (360 - heading) % 360, 0);
       const steps = Math.round(metres / 0.7);
       await page.evaluate(async (n) => {
         const dt = 1000 / 50;
@@ -104,7 +113,8 @@ test.describe('other ways to scan', () => {
           const ev = new Event('devicemotion') as Event & { accelerationIncludingGravity: unknown };
           ev.accelerationIncludingGravity = { x: 0, y: 0, z: mag };
           window.dispatchEvent(ev);
-          await new Promise((r) => setTimeout(r, 4));
+          // real time: the step counter measures the gap between steps on the clock, as it must on a real phone
+          await new Promise((r) => setTimeout(r, dt));
         }
       }, steps);
     };
@@ -117,6 +127,10 @@ test.describe('other ways to scan', () => {
     await walk(180, 5);
     await page.getByTestId('walk-finish').click();
     await page.waitForURL('**/calibrate');
+    // 8 m east, 5 m north, 8 m west, 5 m south: a room of about 40 m², which it can only be if the headings were used
+    const walkArea = Number((await page.locator('.subbar .num strong').innerText()).trim());
+    expect(walkArea).toBeGreaterThan(32);
+    expect(walkArea).toBeLessThan(48);
     await page.getByTestId('calibrate-continue').click();
     await page.waitForURL('**/mark');
     await expect(page.getByTestId('validation')).toContainText('Perimeter closed');

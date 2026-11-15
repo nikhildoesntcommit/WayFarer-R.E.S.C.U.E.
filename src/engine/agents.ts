@@ -7,6 +7,7 @@ import { cellCentre, cellOfPoint, rasterize, type Grid } from './grid';
 import { buildHazardRuntime, epochIndexAt, inHazard, smokeDoseRate, zoneDoseRate, type HazardOptions, type HazardRuntime } from './hazards';
 import { moveBlocked, segmentsCross } from './geometry';
 import { peopleSources } from '../utils/sources';
+import { dcos, dexp, dsin, fastExp, hyp } from '../utils/dmath';
 
 export interface ClusterInfo {
   id: string;
@@ -162,8 +163,8 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
       for (let i = 0; i < walk0.length; i++) {
         if (!walk0[i]) continue;
         const c = cellCentre(grid, i);
-        const d2 = (c.x - at.x) ** 2 + (c.y - at.y) ** 2;
-        if (d2 <= radiusM * radiusM) { cells.push(i); w.push(Math.exp(-d2 / (2 * sigma * sigma))); }
+        const d2 = (c.x - at.x) * (c.x - at.x) + (c.y - at.y) * (c.y - at.y);
+        if (d2 <= radiusM * radiusM) { cells.push(i); w.push(dexp(-d2 / (2 * sigma * sigma))); }
       }
       if (cells.length > 0) {
         const total = w.reduce((a, b) => a + b, 0);
@@ -234,7 +235,7 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
  */
 export function timeLimitFor(plan: Plan, T0: Float32Array[], clusters: ClusterInfo[], capacity: Float64Array, totalPeople: number): number {
   const resp = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? PRE_MOVEMENT;
-  const slowestStart = plan.alarmTimeSeconds + resp.median * Math.exp(resp.sigma * PRE_MOVEMENT.tailZ) * UNCERTAINTY.clampHi + GROUPS.gatherS;
+  const slowestStart = plan.alarmTimeSeconds + resp.median * dexp(resp.sigma * PRE_MOVEMENT.tailZ) * UNCERTAINTY.clampHi + GROUPS.gatherS;
   let farthest = 0;
   for (const cl of clusters) {
     if (cl.people <= 0) continue;
@@ -332,7 +333,7 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
   const { grid, plan } = ctx;
   // the trial's own draw of the uncertain inputs comes first, so it is the same whatever else is switched on or off
   const drawn: TrialParams = {
-    preMovement: clampU(Math.exp(UNCERTAINTY.preMovementSigma * rng.normal())),
+    preMovement: clampU(dexp(UNCERTAINTY.preMovementSigma * rng.normal())),
     speed: clampU(1 + UNCERTAINTY.walkingSpeedSigma * rng.normal()),
     doorFlow: clampU(1 + UNCERTAINTY.doorFlowSigma * rng.normal()),
     timeGap: clampU(1 + UNCERTAINTY.timeGapSigma * rng.normal()),
@@ -621,7 +622,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     else if (tn < Infinity) dy = Math.max(0, tc - tn);
     else if (ts < Infinity) dy = Math.min(0, ts - tc);
     else dy = 0;
-    const len = Math.hypot(dx, dy);
+    const len = hyp(dx, dy);
     if (len < 1e-9) return false;
     gX = dx / len;
     gY = dy / len;
@@ -658,7 +659,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if ((viaH || viaV) && epoch.walk[cd] && descent(T, cd)) { const w = wx * wy; sx += gX * w; sy += gY * w; got = true; }
     }
     if (got) {
-      const len = Math.hypot(sx, sy);
+      const len = hyp(sx, sy);
       if (len > 1e-6) { dirX = sx / len; dirY = sy / len; return true; }
     }
     // flat spot, or standing in a cell the field does not cover (the sliver of a cell beside a wall): head for the best cell nearby
@@ -679,7 +680,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     if (best < 0 || !(bt < (T[c]! < Infinity && epoch.walk[c] ? T[c]! : Infinity))) return false;
     const tx = grid.originX + ((best % cols) + 0.5) * m - px;
     const ty = grid.originY + (((best / cols) | 0) + 0.5) * m - py;
-    const len = Math.hypot(tx, ty) || 1;
+    const len = hyp(tx, ty) || 1;
     dirX = tx / len;
     dirY = ty / len;
     return true;
@@ -837,7 +838,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         // close to my exit: walk straight at the opening and on through it
         const ux = dl.bx - dl.ax;
         const uy = dl.by - dl.ay;
-        const len = Math.hypot(ux, uy) || 1e-9;
+        const len = hyp(ux, uy) || 1e-9;
         const along = ((px - dl.ax) * ux + (py - dl.ay) * uy) / len;
         const perp = (px - dl.ax) * dl.nx + (py - dl.ay) * dl.ny; // negative = inside the building
         if (perp <= 0.05 && perp > -CSM.exitAimM && along > -CSM.exitAimM && along < len + CSM.exitAimM) {
@@ -848,7 +849,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
           if (!moveBlocked(solid, px, py, qx - dl.nx * 0.01, qy - dl.ny * 0.01)) {
             const tx = qx + dl.nx * 0.4 - px;
             const ty = qy + dl.ny * 0.4 - py;
-            const tl = Math.hypot(tx, ty) || 1;
+            const tl = hyp(tx, ty) || 1;
             dirX = tx / tl;
             dirY = ty / tl;
             haveDir = true;
@@ -907,8 +908,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
               let ux: number;
               let uy: number;
               if (d > 1e-6) { ux = ddx / d; uy = ddy / d; }
-              else { const a = i * 2.399963; ux = Math.cos(a); uy = Math.sin(a); }
-              const w = CSM.neighbourStrength * Math.exp(-Math.max(gap, -0.2) / CSM.neighbourRangeM);
+              else { const a = i * 2.399963; ux = dcos(a); uy = dsin(a); }
+              const w = CSM.neighbourStrength * fastExp(-Math.max(gap, -0.2) / CSM.neighbourRangeM);
               repX -= w * ux;
               repY -= w * uy;
               // two people face to face would both stop: each steers to their own left and they pass
@@ -946,11 +947,11 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
         const wx = x0 + tt * sx - px;
         const wy = y0 + tt * sy - py;
-        const dw = Math.hypot(wx, wy);
+        const dw = hyp(wx, wy);
         if (dw > rw + 0.45) continue;
         const ux = dw > 1e-6 ? wx / dw : 0;
         const uy = dw > 1e-6 ? wy / dw : 0;
-        const w = CSM.wallStrength * Math.exp(-Math.max(dw - rw, -0.1) / CSM.wallRangeM);
+        const w = CSM.wallStrength * fastExp(-Math.max(dw - rw, -0.1) / CSM.wallRangeM);
         wRepX -= w * ux;
         wRepY -= w * uy;
       }
@@ -963,15 +964,15 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       // -- heading: route direction plus steering, turned towards gradually --
       let tx = d0x + repX;
       let ty = d0y + repY;
-      let tl = Math.hypot(tx, ty);
+      let tl = hyp(tx, ty);
       if (tl < 1e-6) { tx = d0x; ty = d0y; tl = 1; }
       tx /= tl;
       ty /= tl;
       if (stall[i]! > CSM.stallWiggleAfterS && !squeeze) {
         // boxed in for a while: try a step to one side (the side alternates)
         const sgn = ((i + Math.floor(t / 2)) & 1) === 0 ? 1 : -1;
-        const c = Math.cos(0.9 * sgn);
-        const s = Math.sin(0.9 * sgn);
+        const c = dcos(0.9 * sgn);
+        const s = dsin(0.9 * sgn);
         const rx = tx * c - ty * s;
         ty = tx * s + ty * c;
         tx = rx;
@@ -982,7 +983,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       else {
         hx += relax * (tx - hx);
         hy += relax * (ty - hy);
-        const hl = Math.hypot(hx, hy);
+        const hl = hyp(hx, hy);
         if (hl < 1e-6) { hx = tx; hy = ty; } else { hx /= hl; hy /= hl; }
       }
       ex[i] = hx;
@@ -1014,7 +1015,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         const along = wx * hx + wy * hy;
         if (along <= 0) continue;
         if (Math.abs(wy * hx - wx * hy) > rw) continue;
-        const vv = (Math.hypot(wx, wy) - rw) / Tgap;
+        const vv = (hyp(wx, wy) - rw) / Tgap;
         if (vv < wallAheadV) wallAheadV = vv;
       }
       if (squeeze) v = Math.min(v, vFree * CSM.squeezeFactor);
@@ -1025,7 +1026,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       let nx = px + hx * v * dti;
       let ny = py + hy * v * dti;
       if (pushX !== 0 || pushY !== 0) {
-        const pl = Math.hypot(pushX, pushY);
+        const pl = hyp(pushX, pushY);
         const cap = pl > 0.05 ? 0.05 / pl : 1;
         nx += pushX * cap;
         ny += pushY * cap;
@@ -1077,7 +1078,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         else if (!epoch.walk[nci] && !grid.walk[nci] && !grid.wallBlocked[nci] && grid.walk[ci]) moved = false;
         else { x[i] = nx; y[i] = ny; cell[i] = nci; }
       }
-      const stepLen = moved ? Math.hypot(nx - px, ny - py) : 0;
+      const stepLen = moved ? hyp(nx - px, ny - py) : 0;
       if (stepLen < 0.02 * dti) stall[i] = stall[i]! + dti;
       else if (stepLen > 0.3 * dti) stall[i] = 0;
       const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dti && T[ci]! <= ROUTE.viewTimeS;
@@ -1093,7 +1094,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       let maxDisp = 0;
       for (let i = 0; i < N; i++) {
         if (status[i] !== MOVING) continue;
-        const d = Math.hypot(x[i]! - refX[i]!, y[i]! - refY[i]!);
+        const d = hyp(x[i]! - refX[i]!, y[i]! - refY[i]!);
         if (d > maxDisp) maxDisp = d;
         refX[i] = x[i]!;
         refY[i] = y[i]!;

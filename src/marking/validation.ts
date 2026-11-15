@@ -8,6 +8,7 @@ import { exitLabels } from '../ai/rules';
 import { traceFootprint } from '../utils/footprint';
 import { peopleSources, totalPeople } from '../utils/sources';
 import { planAreaProblems } from './areas';
+import { hyp } from '../utils/dmath';
 
 export interface Check {
   id: 'perimeter' | 'exits' | 'zones' | 'connected' | 'people' | 'doors' | 'areas' | 'resolution';
@@ -96,7 +97,7 @@ export function validatePlan(plan: Plan): Validation {
         if (h.kind !== 'fire_origin' || !h.polygonWorld || h.polygonWorld.length === 0) continue;
         const f = h.polygonWorld.length === 1 ? h.polygonWorld[0]! : polygonCentroid(h.polygonWorld);
         const near = exits
-          .map((e) => ({ e, d: Math.hypot((e.startWorld.x + e.endWorld.x) / 2 - f.x, (e.startWorld.y + e.endWorld.y) / 2 - f.y) }))
+          .map((e) => ({ e, d: hyp((e.startWorld.x + e.endWorld.x) / 2 - f.x, (e.startWorld.y + e.endWorld.y) / 2 - f.y) }))
           .filter((x) => x.d < SANITY.fireNearExitM);
         for (const { e, d } of near) {
           warnings.push(exits.length === 1

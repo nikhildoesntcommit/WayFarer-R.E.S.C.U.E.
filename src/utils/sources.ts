@@ -1,11 +1,12 @@
 import type { Cluster, Hotspot, Plan, WorldPolygon } from '../types';
+import { dcos, dsin } from './dmath';
 
 const CIRCLE_SIDES = 20;
 
 function circle(h: Hotspot): WorldPolygon {
   return Array.from({ length: CIRCLE_SIDES }, (_, i) => {
     const a = (2 * Math.PI * i) / CIRCLE_SIDES;
-    return { x: h.at.x + h.radiusM * Math.cos(a), y: h.at.y + h.radiusM * Math.sin(a) };
+    return { x: h.at.x + h.radiusM * dcos(a), y: h.at.y + h.radiusM * dsin(a) };
   });
 }
 

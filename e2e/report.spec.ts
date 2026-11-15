@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { buildRoom } from './helpers';
 
-test('what-if, report, print-to-PDF and JSON export', async ({ page }) => {
+test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName }) => {
   await buildRoom(page);
   await page.getByTestId('next').click();
   await page.waitForURL('**/simulate');
@@ -30,6 +30,7 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page }) => {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-json').click()]);
   expect(download.suggestedFilename()).toMatch(/\.json$/);
 
+  if (browserName !== 'chromium') return; // printing to a PDF file is a Chromium feature of the test tool
   await page.emulateMedia({ media: 'print' });
   const pdf = await page.pdf({ format: 'A4', printBackground: true });
   expect(pdf.length).toBeGreaterThan(5_000);

@@ -3,6 +3,7 @@ import { polygonTouchesRect } from '../engine/grid';
 import type { WallSegment, WorldPolygon } from '../types';
 import { boundingBox, polygonArea, simplifyPolyline, thickSegmentPolygon } from './geo';
 import { chainSegments, contourSegments } from './contour';
+import { hyp } from './dmath';
 
 export interface Footprint {
   /** True when the walls enclose at least one open area. Doors are NOT openings here: a door sits in a wall. */
@@ -36,7 +37,7 @@ export function traceFootprint(segments: WallSegment[]): Footprint {
     // lengthen by half a thickness so walls meeting at a corner overlap
     const dx = s.b.x - s.a.x;
     const dy = s.b.y - s.a.y;
-    const len = Math.hypot(dx, dy) || 1;
+    const len = hyp(dx, dy) || 1;
     const e = SIM.wallThicknessM / 2;
     const a = { x: s.a.x - (dx / len) * e, y: s.a.y - (dy / len) * e };
     const b = { x: s.b.x + (dx / len) * e, y: s.b.y + (dy / len) * e };
@@ -92,7 +93,7 @@ export function traceFootprint(segments: WallSegment[]): Footprint {
   let ring: WorldPolygon = best.map(([x, y]) => ({ x: minX + (x + 0.5) * res, y: minY + (y + 0.5) * res }));
   const f = ring[0]!;
   const l = ring[ring.length - 1]!;
-  if (Math.hypot(f.x - l.x, f.y - l.y) < 1e-6) ring = ring.slice(0, -1);
+  if (hyp(f.x - l.x, f.y - l.y) < 1e-6) ring = ring.slice(0, -1);
   ring = simplifyPolyline(ring, res * 0.6, true);
   return { closed: ring.length >= 3, polygon: ring, interiorAreaM2: area };
 }

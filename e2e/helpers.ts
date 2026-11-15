@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Plan metres -> page pixels for the plan canvas currently on screen. */
 export async function worldToPage(page: Page, canvas: Locator, x: number, y: number): Promise<{ x: number; y: number }> {
@@ -48,4 +48,25 @@ export async function buildRoom(page: Page) {
   await page.getByLabel(/People in this area/i).fill('40');
   await page.getByRole('button', { name: 'OK' }).click();
   return mark;
+}
+
+/** Tests that drive Chromium's device emulation (a synthetic camera, emulated motion sensors, print to PDF) say so and skip elsewhere. */
+export const CHROMIUM_ONLY = 'needs Chromium device emulation (synthetic camera, emulated sensors or print to PDF)';
+
+/**
+ * QA-05: a sensor test must prove that the emulated reading actually reached the page. (A V3 test of the step-counting
+ * scan passed for months while the page was receiving no orientation at all.) Call `watchOrientation` once, then
+ * `expectOrientation` after each emulated reading.
+ */
+export async function watchOrientation(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __orientation: [number, number] | null };
+    w.__orientation = null;
+    window.addEventListener('deviceorientation', (e) => { if (e.alpha !== null && e.beta !== null) w.__orientation = [e.alpha, e.beta]; });
+  });
+}
+export async function expectOrientation(page: Page, alpha: number, beta: number): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __orientation: [number, number] | null }).__orientation), { message: 'the emulated orientation never reached the page', timeout: 5000 })
+    .toEqual([alpha, beta]);
 }
