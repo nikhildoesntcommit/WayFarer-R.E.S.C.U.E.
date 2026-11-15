@@ -74,7 +74,9 @@ export const ROUTE = {
 // ---- Simulation numerics (not in the original table; named here so nothing is magic) ----
 export const SIM = {
   dtS: 0.1, // s, time step (spec §6.5)
-  maxTimeS: 1200, // s, safety cap (spec §6.5)
+  maxTimeS: 1200, // s: the SHORTEST time limit a run is given; the limit itself is chosen per plan (engine `timeLimitFor`), V3 used this for every plan
+  maxTimeCapS: 4 * 3600, // s: the longest time limit chosen automatically
+  timeLimitFactor: 2, // the automatic limit is this many times a generous hand estimate of the clearance time
   minSpeedMS: 0.05, // m/s, soft floor prevents numerical deadlock (spec §6.5)
   fireAvoidBandM: 4, // m beyond the fire front within which routes are penalised (heat, smoke, panic)
   fireMinSpeedFactor: 0.2, // effective speed factor for routing right at the fire front (1 at the edge of the band)
@@ -87,7 +89,7 @@ export const SIM = {
   diagonalCost: Math.SQRT2,
   separationM: 0.45, // m, minimum centre-to-centre spacing (body width, Fruin). 0 reproduces the literal point-agent model of the spec.
   traceIntervalS: 0.5, // s, animation frame spacing for the preview run
-  maxTraceFrames: 800,
+  maxTraceFrames: 800, // when the preview reaches this many frames every second one is dropped and the spacing doubles, so the whole run is always covered
   fireMaxEpochs: 40, // routing-field recomputations allowed per growing fire
   doorEndToleranceCells: 0.25, // fraction of a cell the door opening may overhang the door ends
   doorBandCells: 1.0, // cells either side of a wall centre-line that a door clears

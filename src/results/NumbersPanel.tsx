@@ -80,10 +80,25 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
             <th scope="row">{isMap ? 'Caught on the way' : 'Casualties'}</th>
             <td className={`n ${result.casualties > 0 ? 'danger' : ''}`}><Num v={per(result.casualties)} digits={isMap ? 0 : 1} /></td>
           </tr>
-          <tr>
-            <th scope="row">Still inside at cap</th>
-            <td className={`n ${result.remaining > 0 ? 'danger' : ''}`}><Num v={per(result.remaining)} digits={isMap ? 0 : 1} /></td>
-          </tr>
+          {result.trapped !== undefined && result.notFinished !== undefined ? (
+            <>
+              <tr>
+                <th scope="row" title="People with no usable way out: cut off by a hazard, a blocked exit, or a crowd that could make no further progress.">Trapped (no way out)</th>
+                <td className={`n ${result.trapped > 0 ? 'danger' : ''}`} data-testid="trapped"><Num v={per(result.trapped)} digits={1} /></td>
+              </tr>
+              <tr>
+                <th scope="row" title="People still on their way when the run reached its time limit. They are not trapped: give the run longer under Alarm and response.">
+                  Not finished at the time limit{result.timeLimitS ? <> ({fmtDuration(result.timeLimitS)})</> : null}
+                </th>
+                <td className={`n ${result.notFinished > 0 ? 'warn-text' : ''}`} data-testid="not-finished"><Num v={per(result.notFinished)} digits={1} /></td>
+              </tr>
+            </>
+          ) : (
+            <tr>
+              <th scope="row">Still inside at cap</th>
+              <td className={`n ${result.remaining > 0 ? 'danger' : ''}`}><Num v={per(result.remaining)} digits={isMap ? 0 : 1} /></td>
+            </tr>
+          )}
           {result.peakDensity !== undefined ? (
             <tr>
               <th scope="row">Peak density</th>

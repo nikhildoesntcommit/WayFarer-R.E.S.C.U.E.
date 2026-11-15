@@ -300,11 +300,16 @@ export function FurnitureDialog({ widthM, depthM, onOk, onCancel }: {
 }
 
 /** When the alarm sounds and how quickly people respond to it. */
-export function ScenarioDialog({ alarmS, response, onOk, onCancel }: { alarmS: number; response: ResponsePreset; onOk: (alarmS: number, response: ResponsePreset) => void; onCancel: () => void }) {
+export function ScenarioDialog({ alarmS, response, maxTimeS, onOk, onCancel }: {
+  alarmS: number; response: ResponsePreset; maxTimeS?: number;
+  onOk: (alarmS: number, response: ResponsePreset, maxTimeS: number | undefined) => void; onCancel: () => void;
+}) {
   const [a, setA] = useState(String(alarmS));
   const [r, setR] = useState<ResponsePreset>(response);
+  const [limit, setLimit] = useState(maxTimeS ? String(Math.round(maxTimeS / 60)) : '');
   const v = Number(a);
-  const valid = Number.isFinite(v) && v >= 0 && v <= 600;
+  const lim = limit.trim() === '' ? undefined : Number(limit) * 60;
+  const valid = Number.isFinite(v) && v >= 0 && v <= 600 && (lim === undefined || (Number.isFinite(lim) && lim >= 60 && lim <= 8 * 3600));
   return (
     <Modal title="Alarm and response" onClose={onCancel}>
       <div className="field">
@@ -321,9 +326,73 @@ export function ScenarioDialog({ alarmS, response, onOk, onCancel }: { alarmS: n
         ))}
         <span className="muted">These are assumed scenario values, not measurements of this building. In small buildings this choice changes the result more than anything else on the plan.</span>
       </div>
+      <div className="field">
+        <label className="label" htmlFor="time-limit">Stop each run after (minutes)</label>
+        <input id="time-limit" inputMode="numeric" value={limit} placeholder="automatic" onChange={(e) => setLimit(e.target.value)} data-testid="time-limit" />
+        <span className="muted">Leave empty and the limit is chosen from the size of the building and the crowd (never under 20 minutes). People still walking at the limit are reported as “not finished”, separately from people who are trapped.</span>
+      </div>
       <div className="actions">
         <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={!valid} onClick={() => onOk(v, r)}>OK</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk(v, r, lim)}>OK</button>
+      </div>
+    </Modal>
+  );
+}
+
+export type ZoneEffect = 'closed' | 'slow' | 'lethal';
+const ZONE_EFFECTS: { id: ZoneEffect; label: string; text: string }[] = [
+  { id: 'closed', label: 'Closed', text: 'Nobody may enter. People already inside walk out by the shortest way that still leads to an exit.' },
+  { id: 'slow', label: 'Slow going', text: 'Passable, but slowly: debris, water on the floor, a crowd of onlookers.' },
+  { id: 'lethal', label: 'Deadly', text: 'Closed to entry, and anyone who stays inside too long is counted as a casualty.' },
+];
+
+/** A zone hazard: floor that closes, slows people or harms them from a given time. */
+export function ZoneHazardDialog({ initial, onOk, onCancel, onDelete }: {
+  initial?: { activeAtSeconds: number; effect: ZoneEffect; speedFactor: number; lethalAfterS: number };
+  onOk: (v: { activeAtSeconds: number; effect: ZoneEffect; speedFactor: number; lethalAfterS: number }) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [t, setT] = useState(String(initial?.activeAtSeconds ?? 30));
+  const [effect, setEffect] = useState<ZoneEffect>(initial?.effect ?? 'closed');
+  const [factor, setFactor] = useState(String(initial?.speedFactor ?? 0.5));
+  const [after, setAfter] = useState(String(initial?.lethalAfterS ?? 30));
+  const tv = Number(t);
+  const fv = Number(factor);
+  const av = Number(after);
+  const valid = Number.isFinite(tv) && tv >= 0 && tv <= 14400 && (effect !== 'slow' || (fv >= 0.1 && fv <= 1)) && (effect !== 'lethal' || (av >= 0 && av <= 3600));
+  return (
+    <Modal title="Hazard zone" onClose={onCancel}>
+      <div className="field">
+        <label className="label" htmlFor="zone-time">In force from (seconds after the start)</label>
+        <input id="zone-time" inputMode="numeric" value={t} onChange={(e) => setT(e.target.value)} />
+      </div>
+      <div className="field">
+        <span className="label">What it does</span>
+        {ZONE_EFFECTS.map((z) => (
+          <label key={z.id} style={{ display: 'block', margin: '4px 0' }}>
+            <input type="radio" name="zone-effect" checked={effect === z.id} onChange={() => setEffect(z.id)} data-testid={`zone-effect-${z.id}`} /> <strong>{z.label}.</strong> <span className="muted">{z.text}</span>
+          </label>
+        ))}
+      </div>
+      {effect === 'slow' ? (
+        <div className="field">
+          <label className="label" htmlFor="zone-slow">Walking speed inside, as a share of normal (0.1 to 1)</label>
+          <input id="zone-slow" inputMode="decimal" value={factor} onChange={(e) => setFactor(e.target.value)} />
+        </div>
+      ) : null}
+      {effect === 'lethal' ? (
+        <div className="field">
+          <label className="label" htmlFor="zone-lethal">Seconds inside before a person is lost (0 = at once)</label>
+          <input id="zone-lethal" inputMode="numeric" value={after} onChange={(e) => setAfter(e.target.value)} />
+          <span className="muted">This is a number you choose for the scenario, not a prediction of harm.</span>
+        </div>
+      ) : null}
+      {!valid ? <span className="danger">Check the numbers.</span> : null}
+      <div className="actions">
+        {onDelete ? <button className="btn danger" onClick={onDelete}>Delete</button> : null}
+        <button className="btn" onClick={onCancel}>Cancel</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk({ activeAtSeconds: tv, effect, speedFactor: fv, lethalAfterS: av })}>OK</button>
       </div>
     </Modal>
   );

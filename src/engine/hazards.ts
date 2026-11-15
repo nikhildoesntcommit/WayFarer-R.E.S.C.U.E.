@@ -15,11 +15,19 @@ export interface FieldEpoch {
   blockedExits: Set<string>;
   /** Travel-time field per exit, indexed like `exitIds`. All Infinity for a blocked exit. */
   T: Float32Array[];
+  /** Inside a closed or lethal zone: walking distance (m) to the nearest floor outside it, so that people caught inside walk out. */
+  escape: Float32Array | null;
+  /** Walking-speed factor per cell from 'slow' zones in force (null = none). */
+  slow: Float32Array | null;
 }
 
 interface ZoneHazard {
   activeAt: number;
   mask: Uint8Array;
+  effect: 'closed' | 'slow' | 'lethal';
+  speedFactor: number;
+  /** seconds inside before a 'lethal' zone kills; 0 = at once */
+  lethalAfterS: number;
 }
 export interface FireHazard {
   activeAt: number;
@@ -119,7 +127,13 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     if (h.kind === 'no_go_zone' && h.polygonWorld && h.polygonWorld.length >= 3) {
       const mask = new Uint8Array(rows * cols);
       for (let i = 0; i < mask.length; i++) if (pointInPolygon(cellCentre(grid, i), h.polygonWorld)) mask[i] = 1;
-      zones.push({ activeAt: h.activeAtSeconds, mask });
+      // no `effect` = a plan made before V5: lethal at once, as it always was
+      const effect = h.effect ?? 'lethal';
+      zones.push({
+        activeAt: h.activeAtSeconds, mask, effect,
+        speedFactor: Math.min(1, Math.max(0.1, h.speedFactor ?? 0.5)),
+        lethalAfterS: effect === 'lethal' ? Math.max(0, h.lethalAfterS ?? 0) : 0,
+      });
     } else if (h.kind === 'fire_origin') {
       const o = fireOrigin(h);
       fires.push(buildFire(grid, h.activeAtSeconds, o, smokeTable));
@@ -147,10 +161,17 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   const epochs: FieldEpoch[] = [];
   for (const t of sorted) {
     const walk = grid.walk.slice();
-    for (const z of zones) if (t >= z.activeAt) for (let i = 0; i < walk.length; i++) if (z.mask[i]) walk[i] = 0;
-    for (const f of fires) {
-      if (t < f.activeAt) continue;
-      for (let i = 0; i < walk.length; i++) if (walk[i] && f.flameAt[i]! <= t) walk[i] = 0;
+    let slow: Float32Array | null = null;
+    let shut: Uint8Array | null = null;
+    for (const z of zones) {
+      if (t < z.activeAt) continue;
+      if (z.effect === 'slow') {
+        slow ??= new Float32Array(walk.length).fill(1);
+        for (let i = 0; i < walk.length; i++) if (z.mask[i]) slow[i] = Math.min(slow[i]!, z.speedFactor);
+      } else {
+        shut ??= new Uint8Array(walk.length);
+        for (let i = 0; i < walk.length; i++) if (z.mask[i] && walk[i]) { walk[i] = 0; shut[i] = 1; }
+      }
     }
     const blocked = new Set<string>();
     for (const [id, at] of blockedExitAt) {
@@ -158,9 +179,14 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     }
     // Routing speed: full walking speed; slower in smoke and in a band around the flames so that routes bend away from them.
     let speed = base;
+    if (slow) {
+      speed = base.slice();
+      for (let i = 0; i < speed.length; i++) speed[i] = speed[i]! * slow[i]!;
+    }
+    const slowBase = speed;
     const burning = fires.filter((f) => t >= f.activeAt);
     if (avoid && burning.length > 0) {
-      speed = base.slice();
+      speed = slowBase.slice();
       for (let i = 0; i < speed.length; i++) {
         if (!walk[i]) continue;
         let k = 1;
@@ -170,7 +196,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
           d = Math.min(d, f.dist[i]! - flameRadius(t - f.activeAt));
         }
         if (d < SIM.fireAvoidBandM) k = Math.min(k, SIM.fireMinSpeedFactor + (1 - SIM.fireMinSpeedFactor) * Math.max(0, d) / SIM.fireAvoidBandM);
-        speed[i] = base[i]! * k;
+        speed[i] = slowBase[i]! * k;
       }
     }
     const T = exitIds.map((id) => {
@@ -180,7 +206,32 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       const seed = src.map((c, k) => (dd[k] ?? 0) / Math.max(1e-3, speed[c]!));
       return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, grid.links, seed);
     });
-    epochs.push({ t, walk, blockedExits: blocked, T });
+    // The way out of a closed zone for whoever is inside when it closes. They head for the edge from which an exit can
+    // still be reached soonest (walking distance through the zone plus the onward journey), not merely the nearest edge,
+    // which might be on the side that is now cut off.
+    let escape: Float32Array | null = null;
+    if (shut) {
+      const region = shut.slice();
+      const src: number[] = [];
+      const onward: number[] = [];
+      for (let i = 0; i < region.length; i++) {
+        if (!shut[i]) continue;
+        const c = i % cols;
+        const nb = [c > 0 ? i - 1 : -1, c < cols - 1 ? i + 1 : -1, i - cols, i + cols];
+        for (const j of nb) {
+          if (j < 0 || j >= region.length || !walk[j] || region[j]) continue;
+          region[j] = 1;
+          let best = Infinity;
+          for (const f of T) if (f[j]! < best) best = f[j]!;
+          src.push(j);
+          onward.push(best * WEIDMANN.v0); // seconds at walking speed -> metres, the unit of this field
+        }
+      }
+      const usable = src.filter((_, k) => onward[k]! < Infinity);
+      if (usable.length > 0) escape = fastMarchingFlat(region, rows, cols, usable, 1, grid.metresPerCell, grid.links, onward.filter((v) => v < Infinity));
+      else if (src.length > 0) escape = fastMarchingFlat(region, rows, cols, src, 1, grid.metresPerCell, grid.links);
+    }
+    epochs.push({ t, walk, blockedExits: blocked, T, escape, slow });
   }
   return { epochs, zones, fires, blockedExitAt };
 }
@@ -235,11 +286,18 @@ export function epochIndexAt(rt: HazardRuntime, t: number): number {
   return lo;
 }
 
-/** Is a person in `cellIdx` inside an active no-go zone or in flames at time t? (Immediately fatal.) */
+/** Is a person in `cellIdx` inside a zone that kills at once, or in flames, at time t? (Immediately fatal.) */
 export function inHazard(rt: HazardRuntime, _x: number, _y: number, cellIdx: number, t: number): boolean {
-  for (const z of rt.zones) if (t >= z.activeAt && z.mask[cellIdx]) return true;
+  for (const z of rt.zones) if (z.effect === 'lethal' && z.lethalAfterS <= 0 && t >= z.activeAt && z.mask[cellIdx]) return true;
   for (const f of rt.fires) if (t >= f.activeAt && f.flameAt[cellIdx]! <= t) return true;
   return false;
+}
+
+/** Share of a lethal dose per second from 'lethal after N seconds' zones that contain this cell now. */
+export function zoneDoseRate(rt: HazardRuntime, cellIdx: number, t: number): number {
+  let rate = 0;
+  for (const z of rt.zones) if (z.effect === 'lethal' && z.lethalAfterS > 0 && t >= z.activeAt && z.mask[cellIdx]) rate += 1 / z.lethalAfterS;
+  return rate;
 }
 
 /** Share of a lethal dose accumulated per second by someone standing in this cell now (0 if there is no smoke). */

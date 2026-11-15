@@ -262,7 +262,8 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
         ctx.lineWidth = sel ? 2 : 1;
         ctx.strokeStyle = COLOURS.vermillion;
         ctx.stroke();
-        label(g, `No-go · T+${h.activeAtSeconds}s`, polygonCentroid(h.polygonWorld), { colour: COLOURS.vermillion });
+        const what = h.effect === 'closed' ? 'Closed' : h.effect === 'slow' ? `Slow ×${(h.speedFactor ?? 0.5).toFixed(1)}` : (h.lethalAfterS ?? 0) > 0 ? `Deadly after ${h.lethalAfterS}s` : 'Deadly';
+        label(g, `${what} · T+${h.activeAtSeconds}s`, polygonCentroid(h.polygonWorld), { colour: COLOURS.vermillion });
       } else if (h.kind === 'fire_origin' && h.polygonWorld && h.polygonWorld[0]) {
         const s = g.w2s(h.polygonWorld[0]);
         ctx.strokeStyle = COLOURS.vermillion;

@@ -33,6 +33,7 @@ export interface AggMeta {
   cols: number;
   exitIds: string[];
   capacities: number[];
+  timeLimitS: number;
   clusterIds: string[];
   clusterPeople: number[];
   unreachable: string[];
@@ -45,6 +46,7 @@ export function metaOf(ctx: SimContext): AggMeta {
     cols: ctx.grid.cols,
     exitIds: [...ctx.exitIds],
     capacities: Array.from(ctx.capacity),
+    timeLimitS: ctx.timeLimitS,
     clusterIds: ctx.clusters.map((c) => c.id),
     clusterPeople: ctx.clusters.map((c) => c.people),
     unreachable: [...ctx.unreachableClusters],
@@ -61,6 +63,8 @@ export interface Tally {
   evacuated: number;
   casualties: number;
   remaining: number;
+  trapped: number;
+  notFinished: number;
   conservation: boolean;
   exitLoad: Float64Array;
   waitSum: Float64Array;
@@ -81,7 +85,7 @@ export function newTally(meta: AggMeta): Tally {
   const C = meta.clusterIds.length;
   const cells = meta.rows * meta.cols;
   return {
-    idx: [], last: [], t95: [], times: [], evacuated: 0, casualties: 0, remaining: 0, conservation: true,
+    idx: [], last: [], t95: [], times: [], evacuated: 0, casualties: 0, remaining: 0, trapped: 0, notFinished: 0, conservation: true,
     exitLoad: new Float64Array(E), waitSum: new Float64Array(E), waitCount: new Float64Array(E), waitMaxSum: new Float64Array(E),
     flowPeople: new Float64Array(E), flowSeconds: new Float64Array(E),
     heat: new Float64Array(cells), crit: new Float64Array(cells), casualtyXY: [],
@@ -98,7 +102,9 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
   tally.evacuated += r.evacuationTimes.length;
   tally.casualties += r.casualties;
   tally.remaining += r.remaining;
-  if (!r.conservationOk) tally.conservation = false;
+  tally.trapped += r.trapped;
+  tally.notFinished += r.notFinished;
+  if (!r.conservationOk || r.trapped + r.notFinished !== r.remaining) tally.conservation = false;
   meta.exitIds.forEach((id, e) => {
     const load = r.exitLoads.get(id) ?? 0;
     tally.exitLoad[e] = tally.exitLoad[e]! + load;
@@ -129,6 +135,8 @@ export function absorb(into: Tally, other: Tally): void {
   into.evacuated += other.evacuated;
   into.casualties += other.casualties;
   into.remaining += other.remaining;
+  into.trapped += other.trapped;
+  into.notFinished += other.notFinished;
   into.conservation &&= other.conservation;
   const addTo = (a: Float64Array, b: Float64Array) => { for (let i = 0; i < a.length; i++) a[i] = a[i]! + b[i]!; };
   addTo(into.exitLoad, other.exitLoad);
@@ -250,6 +258,9 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number): 
     exitFlowRates,
     exitCapacities,
     engine: APP.modelVersion,
+    trapped: tally.trapped,
+    notFinished: tally.notFinished,
+    timeLimitS: meta.timeLimitS,
   };
 }
 
@@ -266,6 +277,17 @@ export function runTrial(ctx: SimContext, masterSeed: number, index: number, opt
   const rng = new SeededRandom(deriveSeed(masterSeed, index));
   const agents = sampleAgents(ctx, rng, opts);
   return simulateRun(ctx, agents, { ...opts, trace: index === 0 && opts.trace !== false });
+}
+
+/**
+ * Any trial again, with its animation: because trial k is fully determined by (plan, seed, k), a stored result can be
+ * replayed without ever having stored the trajectories.
+ */
+export function replayTrial(planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext, masterSeed: number, index: number, opts: SimOptions = {}): { run: RunResult; trace: TraceFrame[] } {
+  const ctx = 'grid' in planOrCtx && 'hazards' in planOrCtx ? (planOrCtx as SimContext) : buildSimContext(planOrCtx);
+  const rng = new SeededRandom(deriveSeed(masterSeed, index));
+  const run = simulateRun(ctx, sampleAgents(ctx, rng, opts), { ...opts, trace: true });
+  return { run, trace: run.trace ?? [] };
 }
 
 /** The whole Monte Carlo pipeline, synchronously. The worker fallback, the tests and the what-if comparison use this. */

@@ -12,7 +12,9 @@ export type Status = 'PASS' | 'PASS WITH MODIFICATIONS' | 'CRITICAL';
 
 /** Report stamp: any critical finding, any casualty or anyone left inside => CRITICAL. */
 export function overallStatus(result: SimulationResult, findings: Finding[]): Status {
-  if (findings.some((f) => f.severity === 'critical') || result.casualties > 0 || result.remaining > 0) return 'CRITICAL';
+  const trapped = result.trapped ?? result.remaining;
+  if (findings.some((f) => f.severity === 'critical') || result.casualties > 0 || trapped > 0) return 'CRITICAL';
+  if ((result.notFinished ?? 0) > 0) return 'PASS WITH MODIFICATIONS';
   if (findings.some((f) => f.severity === 'warning')) return 'PASS WITH MODIFICATIONS';
   return 'PASS';
 }

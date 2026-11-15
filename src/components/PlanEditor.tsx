@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DEFAULT_MIX, DistanceDialog, DoorDialog, FurnitureDialog, PeopleDialog, ScenarioDialog, TimeDialog, ZoneDialog } from './Dialogs';
+import { DEFAULT_MIX, DistanceDialog, DoorDialog, FurnitureDialog, PeopleDialog, ScenarioDialog, TimeDialog, ZoneDialog, ZoneHazardDialog } from './Dialogs';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from './PlanCanvas';
 import { RESPONSE_PRESETS, SPEED_ZONES } from '../constants';
 import { COLOURS, label as drawLabel, onUnderlayLoaded, polyPath, renderPlan, scaleBar } from '../draw/render';
@@ -19,7 +19,7 @@ import type { Door, Hazard, Plan, WorldPoint, WorldPolygon } from '../types';
 import { closestOnSegment, dist, pointInPolygon, polygonArea } from '../utils/geo';
 
 export type EditorMode = 'draw' | 'mark';
-type Tool = 'wall' | 'room' | 'door' | 'furniture' | 'stairs' | 'measure' | 'erase' | 'calibrate' | 'pan' | 'exit' | 'area' | 'hotspot' | 'fire' | 'select';
+type Tool = 'wall' | 'room' | 'door' | 'furniture' | 'stairs' | 'measure' | 'erase' | 'calibrate' | 'pan' | 'exit' | 'area' | 'hotspot' | 'fire' | 'block' | 'nogo' | 'select';
 type HazardKind = Hazard['kind'];
 type AreaShape = 'rect' | 'poly' | 'room';
 
@@ -39,6 +39,7 @@ type Dlg =
   | { k: 'furniture'; poly: WorldPolygon }
   | { k: 'zoneNew'; poly: WorldPolygon }
   | { k: 'zoneEdit'; id: string }
+  | { k: 'zoneHaz'; poly?: WorldPolygon; editId?: string }
   | { k: 'scenario' }
   | null;
 
@@ -471,7 +472,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
         else if (h.type === 'slow') setDlg({ k: 'zoneEdit', id: h.id });
         else if (h.type === 'hazard') {
           const hz = cur.hazards.find((x) => x.id === h.id);
-          if (hz) setDlg({ k: 'hazTime', hk: hz.kind, editId: hz.id });
+          if (hz) setDlg(hz.kind === 'no_go_zone' ? { k: 'zoneHaz', editId: hz.id } : { k: 'hazTime', hk: hz.kind, editId: hz.id });
         }
         return;
       }
@@ -502,6 +503,25 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
             break;
           }
           edit((pl) => rebuild(addWalls(pl, rectangleWalls(start, p, () => uid('wall')))));
+          break;
+        }
+        case 'nogo': {
+          // a tap on an existing zone edits it; a drag makes a new one
+          if (Math.abs(p.x - start.x) < 0.3 || Math.abs(p.y - start.y) < 0.3) {
+            const hz = cur.hazards.find((x) => x.kind === 'no_go_zone' && x.polygonWorld && pointInPolygon(w, x.polygonWorld));
+            if (hz) setDlg({ k: 'zoneHaz', editId: hz.id });
+            else say('Drag a box over the floor that closes, slows people or becomes dangerous.');
+            break;
+          }
+          setDlg({ k: 'zoneHaz', poly: rectPoly(start, p) });
+          break;
+        }
+        case 'block': {
+          const hit = hitTest(cur, w, tol, false);
+          const d = hit?.type === 'door' ? cur.doors.find((x) => x.id === hit.id) : undefined;
+          if (!d || !d.isExit) { say('Tap a final exit to block it at a time you choose.'); break; }
+          const existing = cur.hazards.find((x) => x.kind === 'blocked_exit' && x.doorId === d.id);
+          setDlg({ k: 'hazTime', hk: 'blocked_exit', doorId: d.id, editId: existing?.id });
           break;
         }
         case 'furniture':
@@ -594,7 +614,11 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
         case 'erase': {
           const h = hitTest(cur, w, tol, mode === 'draw', mode === 'mark');
           if (!h) break;
-          if (h.type === 'door') {
+          const block = h.type === 'door' && mode === 'mark' ? cur.hazards.find((x) => x.kind === 'blocked_exit' && x.doorId === h.id) : undefined;
+          if (block) {
+            // a blocked exit: the first tap of the eraser removes the block, not the exit
+            edit((pl) => ({ ...pl, hazards: pl.hazards.filter((x) => x.id !== block.id) }));
+          } else if (h.type === 'door') {
             edit((pl) => rebuild(dropDoorRefs(pl, [h.id])));
           } else if (h.type === 'wall') {
             edit((pl) => rebuild(deleteWall(pl, h.id)));
@@ -675,7 +699,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
       }
     }
     // boxes being dragged: a room, furniture, stairs, a rectangular area
-    const boxTool = tool === 'room' || tool === 'furniture' || tool === 'stairs' || (tool === 'area' && areaShape === 'rect');
+    const boxTool = tool === 'room' || tool === 'furniture' || tool === 'stairs' || tool === 'nogo' || (tool === 'area' && areaShape === 'rect');
     if (boxTool && dragStart.current && h) {
       const a = dragStart.current;
       dashed(rectPoly(a, h), true);
@@ -943,7 +967,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
       const existing = dlg.editId ? plan.hazards.find((h) => h.id === dlg.editId) : undefined;
       const titles: Record<HazardKind, string> = { blocked_exit: 'Blocked exit', no_go_zone: 'No-go zone', fire_origin: 'Fire' };
       const helps: Record<HazardKind, string> = {
-        blocked_exit: 'The exit stops working at this time; people already inside its queue are rerouted.',
+        blocked_exit: 'The exit stops working at this time. People heading for it turn to another exit; if there is none they are counted as trapped.',
         no_go_zone: 'Nobody can enter the area from this time. Anyone caught inside is counted as a casualty.',
         fire_origin: 'A fast-growing fire starts at this point. Smoke spreads through open space and doors; people route away from it, are slowed by smoke and are overcome if they stay in it too long.',
       };
@@ -1036,8 +1060,24 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
         <ScenarioDialog
           alarmS={plan.alarmTimeSeconds}
           response={plan.response ?? 'typical'}
+          maxTimeS={plan.maxTimeS}
           onCancel={close}
-          onOk={(alarmS, response) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response })); close(); }}
+          onOk={(alarmS, response, maxTimeS) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response, maxTimeS })); close(); }}
+        />
+      );
+    }
+    if (dlg.k === 'zoneHaz') {
+      const existing = dlg.editId ? plan.hazards.find((h) => h.id === dlg.editId) : undefined;
+      return (
+        <ZoneHazardDialog
+          initial={existing ? { activeAtSeconds: existing.activeAtSeconds, effect: existing.effect ?? 'lethal', speedFactor: existing.speedFactor ?? 0.5, lethalAfterS: existing.lethalAfterS ?? 0 } : undefined}
+          onCancel={close}
+          onDelete={existing ? () => { edit((p) => ({ ...p, hazards: p.hazards.filter((h) => h.id !== existing.id) })); close(); } : undefined}
+          onOk={(v) => {
+            if (existing) edit((p) => ({ ...p, hazards: p.hazards.map((h) => (h.id === existing.id ? { ...h, ...v } : h)) }));
+            else if (dlg.poly) edit((p) => ({ ...p, hazards: [...p.hazards, { id: uid('haz'), kind: 'no_go_zone', polygonWorld: dlg.poly, ...v }] }));
+            close();
+          }}
         />
       );
     }
@@ -1062,6 +1102,8 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
     { id: 'area', text: 'Area' },
     { id: 'hotspot', text: 'Hotspot' },
     { id: 'fire', text: 'Fire' },
+    { id: 'block', text: 'Block exit' },
+    { id: 'nogo', text: 'Hazard zone' },
     { id: 'erase', text: 'Erase' },
     { id: 'select', text: 'Select' },
     { id: 'pan', text: 'Pan' },
@@ -1094,7 +1136,9 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
         : 'Tap the corners of the area, then tap the first corner again (or Finish). Edges must not cross.',
     hotspot: 'Tap a point where extra people gather, such as a food stall.',
     fire: 'Tap where the fire starts. People will avoid it.',
-    erase: mode === 'draw' ? 'Tap a door, a wall, furniture or stairs to remove it.' : 'Tap an exit, area, hotspot or fire to delete it.',
+    block: 'Tap a final exit to put it out of use from a time you choose. Tap it again to change or remove the block.',
+    nogo: 'Drag a box over floor that closes, slows people or becomes dangerous at a time you choose. Tap a zone to edit it.',
+    erase: mode === 'draw' ? 'Tap a door, a wall, furniture or stairs to remove it.' : 'Tap an exit, area, hotspot, fire or hazard zone to delete it. On a blocked exit the first tap removes the block.',
     calibrate: 'Tap two points whose real distance you know.',
     select: mode === 'draw'
       ? 'Drag a corner to reshape, a wall to move it, a door to slide it, furniture to shift it. Tap to select; Delete removes.'

@@ -1,6 +1,7 @@
 import { MAP, PRE_MOVEMENT, RESPONSE_PRESETS } from '../constants';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
 import { fmtDuration } from './templates';
+import { exitLabels } from './rules';
 
 /**
  * A situation summary written from THIS run's numbers (no language model). Each sentence is chosen by a rule that tests
@@ -28,12 +29,17 @@ function building(r: SimulationResult, findings: Finding[], plan: Plan | null): 
   const reaction95 = resp.median * Math.exp(1.645 * resp.sigma);
   const hasFire = !!plan?.hazards.some((h) => h.kind === 'fire_origin');
   const points: string[] = [];
+  // people read "Exit B", never the internal identifier of the door
+  const names = exitLabels(plan);
+  const nameOf = (id: string) => names[id] ?? 'one exit';
 
   const headline = r.casualties === 0 && r.remaining === 0
     ? `All ${fmt(total)} people get out; half are out within ${fmtDuration(r.p50)} and 95% within ${fmtDuration(r.p95)}.`
     : lost + inside < 1
       ? `Almost everyone gets out of ${fmt(total)}: in a typical trial all do, but over the ${r.runs} trials about ${few(lost + inside)} person per trial is lost or left inside. Half are out within ${fmtDuration(r.p50)}, 95% within ${fmtDuration(r.p95)}.`
-      : `Not everyone gets out: on average ${few(lost)} are lost and ${few(inside)} are still inside out of ${fmt(total)}; the people who do escape take ${fmtDuration(r.p95)} (P95).`;
+      : per(r.evacuated) < 0.5
+        ? `Nobody gets out: on average ${few(lost)} are lost and ${few(inside)} are still inside out of ${fmt(total)}.`
+        : `Not everyone gets out: on average ${few(lost)} are lost and ${few(inside)} are still inside out of ${fmt(total)}; the people who do escape take ${fmtDuration(r.p95)} (P95).`;
 
   // what limits the time: reaction, queue, or distance?
   const waits = exits.map((id) => ({ id, w: r.exitQueueTimes[id] ?? 0, share: r.exitUtilisation[id] ?? 0 }));
@@ -42,14 +48,14 @@ function building(r: SimulationResult, findings: Finding[], plan: Plan | null): 
   if (r.p95 > 0 && alarm + reaction95 >= 0.5 * r.p95 && (!worst || worst.w < 0.25 * r.p95)) {
     points.push(`Reaction time dominates: about ${fmtDuration(alarm + reaction95)} of the ${fmtDuration(r.p95)} is people noticing the alarm and deciding to move (95th-percentile reaction ${fmtDuration(reaction95)}). A faster alarm, a trained warden or a drill would save more than any wider door.`);
   } else if (worst && worst.w >= 0.25 * r.p95) {
-    points.push(`Queueing dominates: people wait about ${fmtDuration(worst.w)} on average at ${worst.id}, roughly ${pct(worst.w / r.p95)} of the P95 time. The exit, not the walk, is the limit.`);
+    points.push(`Queueing dominates: people wait about ${fmtDuration(worst.w)} on average at ${nameOf(worst.id)}, roughly ${pct(worst.w / r.p95)} of the P95 time. The exit, not the walk, is the limit.`);
   } else if (movement > 0) {
     points.push(`Distance dominates: after reacting, the slowest people spend about ${fmtDuration(Math.max(0, movement))} walking and queueing. More or better-placed exits help more than a faster alarm.`);
   }
   // balance between exits
   if (exits.length >= 2) {
     const loads = exits.map((id) => ({ id, s: r.exitUtilisation[id] ?? 0 })).sort((a, b) => b.s - a.s);
-    if (loads[0]!.s > 0.75) points.push(`${pct(loads[0]!.s)} of the crowd uses ${loads[0]!.id} although there are ${exits.length} exits: the others are barely used, so the effective capacity is far below the nominal.`);
+    if (loads[0]!.s > 0.75) points.push(`${pct(loads[0]!.s)} of the crowd uses ${nameOf(loads[0]!.id)} although there are ${exits.length} exits: the others are barely used, so the effective capacity is far below the nominal.`);
     else points.push(`The ${exits.length} exits are used fairly evenly (largest share ${pct(loads[0]!.s)}).`);
   } else if (exits.length === 1) {
     points.push(`There is a single exit. Everything depends on it: if it is blocked or reached by smoke, nobody has another way out.`);

@@ -4,7 +4,7 @@ import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import type { SeededRandom } from '../utils/seeds';
 import { doorCapacity } from './doors';
 import { cellCentre, cellOfPoint, rasterize, type Grid } from './grid';
-import { buildHazardRuntime, epochIndexAt, inHazard, smokeDoseRate, type HazardOptions, type HazardRuntime } from './hazards';
+import { buildHazardRuntime, epochIndexAt, inHazard, smokeDoseRate, zoneDoseRate, type HazardOptions, type HazardRuntime } from './hazards';
 import { moveBlocked, segmentsCross } from './geometry';
 import { peopleSources } from '../utils/sources';
 
@@ -40,6 +40,8 @@ export interface SimContext {
   clusters: ClusterInfo[];
   unreachableClusters: string[];
   totalPeople: number;
+  /** Simulated seconds after which a run stops (the plan's own value, or chosen from the building and the crowd). */
+  timeLimitS: number;
 }
 
 export interface AgentSampling {
@@ -80,6 +82,10 @@ export interface RunResult {
   conservationOk: boolean;
   casualties: number;
   remaining: number;
+  /** Of `remaining`: people with no usable way out (cut off, boxed in, or the crowd could make no further progress). */
+  trapped: number;
+  /** Of `remaining`: people still on their way when the run reached its time limit. */
+  notFinished: number;
   exitLoads: Map<string, number>;
   densityAccum: Float32Array; // per-cell PEAK local density over the run (persons/m²)
   peakDensity: number;
@@ -138,7 +144,10 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
   });
   const hazards = buildHazardRuntime(plan, grid, exitIds, hazardOpts);
   const T0 = hazards.epochs[0]!.T;
-  const walk0 = hazards.epochs[0]!.walk;
+  // People are placed on the building's floor as drawn. A zone that is already closed at t = 0 still has the people who
+  // were standing in it: they walk out by the zone's escape field (hazards.ts).
+  const walk0 = grid.walk;
+  const escape0 = hazards.epochs[0]!.escape;
 
   const clusters: ClusterInfo[] = [];
   const unreachableClusters: string[] = [];
@@ -192,6 +201,10 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
     for (let e = 0; e < exitIds.length; e++) {
       if (cells.some((i) => Number.isFinite(T0[e]![i]))) reachable.push(e);
     }
+    // standing inside a closed zone from which there is a way out: every exit that is open counts as reachable
+    if (reachable.length === 0 && escape0 && cells.some((i) => escape0[i]! < Infinity)) {
+      for (let e = 0; e < exitIds.length; e++) if (!hazards.epochs[0]!.blockedExits.has(exitIds[e]!)) reachable.push(e);
+    }
     if (reachable.length === 0) unreachableClusters.push(cl.id);
     const pref = plan.clusterExitAssignment?.[cl.id];
     clusters.push({
@@ -205,10 +218,38 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
       preferredExitIdx: pref !== undefined ? (exitIndex.get(pref) ?? -1) : -1,
     });
   }
+  const totalPeople = clusters.reduce((s, c) => s + c.people, 0);
   return {
     plan, grid, exitIds, exitIndex, capacity, exitCellFlag, exitDoor, doorCapacity: doorCap, hazards, clusters, unreachableClusters,
-    totalPeople: clusters.reduce((s, c) => s + c.people, 0),
+    totalPeople,
+    timeLimitS: plan.maxTimeS && plan.maxTimeS > 0 ? plan.maxTimeS : timeLimitFor(plan, T0, clusters, capacity, totalPeople),
   };
+}
+
+/**
+ * How long a run is allowed to take when the plan does not say. A generous hand estimate of the clearance time (alarm,
+ * the slowest reaction, the longest walk at a slow pace, the whole crowd through the exits at their lowest capacity),
+ * doubled, and never less than the 20 minutes V3 used for everything. A run that reaches the limit is reported as
+ * "not finished", never mistaken for people who are trapped.
+ */
+export function timeLimitFor(plan: Plan, T0: Float32Array[], clusters: ClusterInfo[], capacity: Float64Array, totalPeople: number): number {
+  const resp = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? PRE_MOVEMENT;
+  const slowestStart = plan.alarmTimeSeconds + resp.median * Math.exp(resp.sigma * PRE_MOVEMENT.tailZ) * UNCERTAINTY.clampHi + GROUPS.gatherS;
+  let farthest = 0;
+  for (const cl of clusters) {
+    if (cl.people <= 0) continue;
+    for (const i of cl.cells) {
+      let best = Infinity;
+      for (const T of T0) if (T[i]! < best) best = T[i]!;
+      if (best < Infinity && best > farthest) farthest = best;
+    }
+  }
+  const slowWalk = farthest * (WEIDMANN.v0 / WALKING_SPEED.wheelchairMin);
+  let cap = 0;
+  for (const c of capacity) cap += c;
+  const throughDoors = cap > 0 ? totalPeople / (cap * UNCERTAINTY.clampLo) : 0;
+  const estimate = slowestStart + slowWalk + throughDoors;
+  return Math.min(SIM.maxTimeCapS, Math.max(SIM.maxTimeS, Math.ceil((SIM.timeLimitFactor * estimate) / 60) * 60));
 }
 
 type Kind = 'adult' | 'child' | 'elderly' | 'wheelchair';
@@ -425,7 +466,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     startT[i] = opts.noPreMovement ? ctx.plan.alarmTimeSeconds : a.preMovementDelay;
     free[i] = a.freeSpeed;
     radius[i] = a.radius ?? CSM.radius.adult;
-    status[i] = a.exitIdx < 0 ? STUCK : PENDING;
+    const canEscape = a.exitIdx < 0 && E > 0 && hazards.epochs[0]!.escape !== null && hazards.epochs[0]!.escape![cell[i]!]! < Infinity;
+    if (canEscape) exitIdx[i] = 0; // no exit field reaches a closed zone; the person leaves the zone first, then chooses
+    status[i] = a.exitIdx < 0 && !canEscape ? STUCK : PENDING;
   }
 
   const exitLoad = new Float64Array(E);
@@ -479,9 +522,16 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   for (let i = 0; i < N; i++) if (status[i] === PENDING) { active++; pendingCount++; }
 
   const trace: TraceFrame[] | undefined = opts.trace ? [] : undefined;
-  const traceEvery = Math.max(1, Math.round(SIM.traceIntervalS / dt));
+  let traceEvery = Math.max(1, Math.round(SIM.traceIntervalS / dt));
   const snapshot = (t: number) => {
-    if (!trace || trace.length >= SIM.maxTraceFrames) return;
+    if (!trace) return;
+    if (trace.length >= SIM.maxTraceFrames) {
+      // a long run: keep every second frame and record half as often from here on, so the preview always reaches the end
+      let w = 0;
+      for (let k = 0; k < trace.length; k += 2) trace[w++] = trace[k]!;
+      trace.length = w;
+      traceEvery *= 2;
+    }
     const pos = new Float32Array(2 * N);
     const st = new Uint8Array(N);
     for (let i = 0; i < N; i++) { pos[2 * i] = x[i]!; pos[2 * i + 1] = y[i]!; st[i] = status[i] === MOVING && slow[i] ? 2 : status[i]!; }
@@ -504,6 +554,11 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (epoch.blockedExits.has(ctx.exitIds[e]!)) continue;
       const v = fieldAt(epoch.T[e]!, grid, cell[i]!);
       if (v < bestT) { bestT = v; best = e; }
+    }
+    if (best < 0 && epoch.escape && epoch.escape[cell[i]!]! < Infinity) {
+      // inside a zone that has just closed: no exit field reaches here, but there is a way out of the zone. Keep going.
+      exitIdx[i] = cur >= 0 ? cur : 0;
+      return;
     }
     exitIdx[i] = best;
     if (best < 0) {
@@ -655,7 +710,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   let exitsThisWindow = 0;
   const windowSteps = Math.max(1, Math.round(CSM.deadlockWindowS / 3 / dt));
 
-  const maxSteps = Math.ceil(SIM.maxTimeS / dt);
+  const maxSteps = Math.ceil(ctx.timeLimitS / dt);
+  let gaveUp = false;
   let step = 0;
   snapshot(0);
   while (active > 0 && step < maxSteps) {
@@ -677,6 +733,14 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         const s = status[i]!;
         if (s === OUT || s === DEAD) continue;
         let dead = inHazard(hazards, x[i]!, y[i]!, cell[i]!, t);
+        if (!dead && hazards.zones.length > 0) {
+          const zr = zoneDoseRate(hazards, cell[i]!, t);
+          if (zr > 0) {
+            dose[i] = dose[i]! + zr * dt;
+            if (dose[i]! >= 1) dead = true;
+            else if (s === PENDING && startT[i]! > t + FIRE.cueDelayS) startT[i] = t + FIRE.cueDelayS; // nobody waits out a countdown in a place that is killing them
+          }
+        }
         if (!dead && hazards.fires.length > 0) {
           const rate = smokeDoseRate(hazards, cell[i]!, t);
           if (rate > 0) {
@@ -790,6 +854,12 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
             haveDir = true;
           }
         }
+      }
+      if (!haveDir && !epoch.walk[ci] && epoch.escape && epoch.escape[ci]! < Infinity && descent(epoch.escape, ci)) {
+        // caught inside a closed zone: walk out of it by the shortest way
+        dirX = gX;
+        dirY = gY;
+        haveDir = true;
       }
       if (!haveDir) haveDir = routeDir(T, px, py, ci);
       if (!haveDir) {
@@ -920,7 +990,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
 
       // -- speed: never closer than the time gap to whoever is ahead --
       const inSmoke = hazards.fires.length > 0 && smokeDoseRate(hazards, ci, t) > 0;
-      const vFree = free[i]! * (inSmoke ? FIRE.smokeSpeedFactor : 1) * (grid.speedFactor ? grid.speedFactor[ci]! : 1);
+      const vFree = free[i]! * (inSmoke ? FIRE.smokeSpeedFactor : 1) * (grid.speedFactor ? grid.speedFactor[ci]! : 1) * (epoch.slow ? epoch.slow[ci]! : 1);
       let v = vFree;
       for (let k = 0; k < cnt; k++) {
         const along = nbDx[k]! * hx + nbDy[k]! * hy;
@@ -1031,7 +1101,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (exitsThisWindow === 0 && pendingCount === 0 && maxDisp < 0.5) quietWindows++;
       else quietWindows = 0;
       exitsThisWindow = 0;
-      if (quietWindows >= 3) break; // nobody can make progress any more: the rest are counted as remaining
+      if (quietWindows >= 3) { gaveUp = true; break; } // nobody can make progress any more: the rest are counted as trapped
     }
 
     if (trace && step % traceEvery === 0) snapshot(t);
@@ -1042,10 +1112,10 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   if (hazards.fires.length > 0) {
     const trapped: number[] = [];
     for (let i = 0; i < N; i++) if (status[i] === STUCK || status[i] === MOVING || status[i] === PENDING) trapped.push(i);
-    for (let tt = step * dt; trapped.length > 0 && tt < SIM.maxTimeS; tt += 1) {
+    for (let tt = step * dt; trapped.length > 0 && tt < ctx.timeLimitS; tt += 1) {
       for (let k = trapped.length - 1; k >= 0; k--) {
         const i = trapped[k]!;
-        dose[i] = dose[i]! + smokeDoseRate(hazards, cell[i]!, tt);
+        dose[i] = dose[i]! + smokeDoseRate(hazards, cell[i]!, tt) + zoneDoseRate(hazards, cell[i]!, tt);
         if (dose[i]! >= 1 || inHazard(hazards, x[i]!, y[i]!, cell[i]!, tt)) {
           status[i] = DEAD;
           casualties++;
@@ -1064,10 +1134,16 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   let outCount = 0;
   let deadCount = 0;
   let stillIn = 0;
+  let notFinished = 0;
+  const timedOut = !gaveUp && step >= maxSteps;
   for (let i = 0; i < N; i++) {
     if (status[i] === OUT) outCount++;
     else if (status[i] === DEAD) deadCount++;
-    else stillIn++;
+    else {
+      stillIn++;
+      // still waiting or walking when the clock ran out is "not finished"; everything else had no way out
+      if (timedOut && (status[i] === MOVING || status[i] === PENDING)) notFinished++;
+    }
   }
   const conservationOk = outCount === evacuated && deadCount === casualties && loadSum === evacuated && outCount + deadCount + stillIn === N;
   const sortedT = Float64Array.from(evacuationTimes).sort();
@@ -1076,6 +1152,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     evacuationTimes,
     casualties,
     remaining: stillIn,
+    trapped: stillIn - notFinished,
+    notFinished,
     conservationOk,
     exitLoads,
     densityAccum: peak,

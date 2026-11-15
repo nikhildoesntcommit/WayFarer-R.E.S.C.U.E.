@@ -57,6 +57,16 @@ export interface Hazard {
   polygonWorld?: WorldPolygon;
   doorId?: string;
   activeAtSeconds: number;
+  /**
+   * no_go_zone only (V5). What the zone does from `activeAtSeconds`:
+   *  - 'closed': nobody may enter; people already inside walk out;
+   *  - 'slow'  : passable at `speedFactor` of normal speed (debris, water on the floor);
+   *  - 'lethal': closed to entry, and anyone inside for `lethalAfterS` seconds is a casualty (0 = at once).
+   * Absent = the V3 behaviour ('lethal' at once), so that old plans give the results they always gave.
+   */
+  effect?: 'closed' | 'slow' | 'lethal';
+  speedFactor?: number;
+  lethalAfterS?: number;
 }
 
 /** Floor where people walk more slowly: stairs, a ramp, rows of fixed seats. */
@@ -121,6 +131,8 @@ export interface Plan {
   underlay?: Underlay;
   /** How a scanned plan was captured and how well the walls were supported by the data. */
   scanInfo?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
+  /** Simulated time (s) after which a run is stopped. Absent = chosen from the size of the building and the crowd (engine/context). */
+  maxTimeS?: number;
 }
 
 export interface MapScenario {
@@ -191,6 +203,14 @@ export interface SimulationResult {
   exitCapacities?: Record<string, number>;
   /** Engine that produced the result. */
   engine?: string;
+  /**
+   * The two reasons somebody is still inside (sums over runs; trapped + notFinished === remaining):
+   * trapped = no usable way out; notFinished = still on the way when the run reached its time limit.
+   */
+  trapped?: number;
+  notFinished?: number;
+  /** The time limit (s) the runs were given. */
+  timeLimitS?: number;
   /** Present for Path C results. */
   mapStats?: MapSimStats;
 }

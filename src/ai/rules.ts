@@ -194,16 +194,26 @@ function buildingFindings(result: SimulationResult, plan: Plan): Finding[] {
     const total = result.totalPeople ?? 0;
     const fire = plan.hazards.some((h) => h.kind === 'fire_origin');
     const evidence = { casualtiesPerRun: lostPerRun, stillInsidePerRun: insidePerRun, totalPeople: total, trials: result.runs };
+    const n = (v: number) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+    const trappedPerRun = result.trapped !== undefined ? result.trapped / result.runs : insidePerRun;
+    const unfinishedPerRun = result.notFinished !== undefined ? result.notFinished / result.runs : 0;
+    const limit = result.timeLimitS ? ` at ${Math.round(result.timeLimitS / 60)} min` : '';
     const parts = [
-      lostPerRun > 0 ? `${lostPerRun < 10 ? lostPerRun.toFixed(1) : Math.round(lostPerRun)} overcome by ${fire ? 'fire or smoke' : 'a hazard'}` : '',
-      insidePerRun > 0 ? `${insidePerRun < 10 ? insidePerRun.toFixed(1) : Math.round(insidePerRun)} still inside when the simulation stops` : '',
-    ].filter(Boolean).join(' and ');
+      lostPerRun > 0 ? `${n(lostPerRun)} overcome by ${fire ? 'fire or smoke' : 'a hazard'}` : '',
+      trappedPerRun > 0 ? `${n(trappedPerRun)} trapped with no usable way out` : '',
+      unfinishedPerRun > 0 ? `${n(unfinishedPerRun)} still on their way when the run stopped${limit} (not finished, not trapped)` : '',
+    ].filter(Boolean).join(', ');
+    // running out of simulated time is a property of the run, not a danger in the building: it is a warning, not a critical finding
+    const onlyUnfinished = lostPerRun === 0 && trappedPerRun === 0;
     out.push({
-      id: 'people_not_out', severity: 'critical', category: 'casualty', evidence,
+      id: 'people_not_out', severity: onlyUnfinished ? 'warning' : 'critical', category: 'casualty',
+      evidence: { ...evidence, trappedPerRun, notFinishedPerRun: unfinishedPerRun, timeLimitSeconds: result.timeLimitS },
       message: `Not everyone gets out. On average over ${result.runs} trials, of ${total} people: ${parts}.`,
       recommendation: lostPerRun > 0
         ? 'Get people moving sooner (a clearer alarm, a drill, staff directing) and make sure nobody’s only route passes the hazard. Try the "drilled" response under Alarm and response to see how much time alone saves.'
-        : 'Someone has no usable way out for the whole run: look for a blocked exit, a room whose only door is cut off, or a gap too narrow to pass.',
+        : trappedPerRun > 0
+          ? 'Someone has no usable way out: look for a blocked exit, a closed zone across the only route, a room whose only door is cut off, or a gap too narrow to pass.'
+          : 'The run stopped before the building was empty. Give it longer (More → Alarm and response → time limit); the exits are far too small for this crowd if it needs that long.',
     });
   }
 

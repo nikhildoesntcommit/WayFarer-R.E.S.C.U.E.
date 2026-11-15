@@ -58,7 +58,12 @@ export function buildReport(args: {
     { label: isMap ? 'Population at risk' : 'People modelled', value: total.toLocaleString('en-IN') },
     { label: 'Evacuated (mean per trial)', value: (result.evacuated / result.runs).toFixed(isMap ? 0 : 1) },
     { label: isMap ? 'Caught by the hazard on the way (mean per trial)' : 'Casualties (mean per trial)', value: (result.casualties / result.runs).toFixed(isMap ? 0 : 1) },
-    { label: 'Not out at the time cap (mean per trial)', value: (result.remaining / result.runs).toFixed(isMap ? 0 : 1) },
+    ...(result.trapped !== undefined && result.notFinished !== undefined
+      ? [
+          { label: 'Trapped, no usable way out (mean per trial)', value: (result.trapped / result.runs).toFixed(1) },
+          { label: `Not finished when the run stopped${result.timeLimitS ? ` at ${fmtDuration(result.timeLimitS)}` : ''} (mean per trial)`, value: (result.notFinished / result.runs).toFixed(1) },
+        ]
+      : [{ label: 'Not out at the time cap (mean per trial)', value: (result.remaining / result.runs).toFixed(isMap ? 0 : 1) }]),
     { label: 'Conservation check', value: result.conservationPass ? 'passed' : 'FAILED' },
   ];
   if (result.peakDensity !== undefined) rows.push({ label: 'Peak crowd density', value: `${result.peakDensity.toFixed(2)} persons/m²` });
