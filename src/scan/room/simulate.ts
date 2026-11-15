@@ -1,0 +1,150 @@
+/**
+ * A stand-in for a depth camera (V4): given a room that is known exactly, it produces the measurements a phone carried
+ * round that room would produce, with the kind of error a phone depth sensor has. It serves two purposes:
+ *   - tests: the reconstruction is checked against rooms whose true shape is known;
+ *   - "Practice scan" in the app: the whole scan screen can be tried on a laptop, clearly labelled as simulated.
+ * It is NOT evidence about any real phone: the noise model (error growing with the square of the distance) is a
+ * textbook assumption, not a measurement of a device.
+ */
+import type { WorldPoint, WorldPolygon } from '../../types';
+import { SeededRandom } from '../../utils/seeds';
+import { Ingest } from './evidence';
+
+export interface SimRoom {
+  /** outline, counter-clockwise, metres */
+  polygon: WorldPolygon;
+  wallHeightM: number;
+  /** door openings: edge index and the interval along it (m from the edge's first corner); 2.05 m high */
+  doors: { edge: number; from: number; to: number }[];
+  /** furniture: axis-aligned boxes standing on the floor */
+  boxes: { x0: number; y0: number; x1: number; y1: number; h: number }[];
+}
+
+export interface SimOptions {
+  seed?: number;
+  /** depth error: sigma = noise * distance² (m). 0.004 gives about 4 cm at 3 m. */
+  noise?: number;
+  /** how far from the walls the person walks (m) */
+  inset?: number;
+  /** leave the last part of the loop unwalked (0..1), to test an unfinished scan */
+  stopAt?: number;
+  raysPerFrame?: number;
+}
+
+const DOOR_H = 2.05;
+
+/** Distance along a ray (origin o, unit direction d, in 3-D with z up) to the first surface of the room, or Infinity. */
+function cast(room: SimRoom, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): number {
+  let best = Infinity;
+  const horiz = Math.hypot(dx, dy);
+  // walls
+  if (horiz > 1e-9) {
+    const P = room.polygon;
+    for (let e = 0; e < P.length; e++) {
+      const a = P[e]!, b = P[(e + 1) % P.length]!;
+      const ex = b.x - a.x, ey = b.y - a.y;
+      const det = dx * -ey + ex * dy; // solve o + t d = a + s e  (in plan)
+      if (Math.abs(det) < 1e-12) continue;
+      const rx = a.x - ox, ry = a.y - oy;
+      const t = (rx * -ey + ex * ry) / det;
+      const s = (dx * ry - dy * rx) / det;
+      if (t <= 1e-6 || s < 0 || s > 1 || t >= best) continue;
+      const z = oz + dz * t;
+      if (z < 0 || z > room.wallHeightM) continue;
+      const along = s * Math.hypot(ex, ey);
+      if (z < DOOR_H && room.doors.some((d) => d.edge === e && along > d.from && along < d.to)) continue; // through the doorway
+      best = t;
+    }
+  }
+  // floor (it carries on beyond the doorways)
+  if (dz < -1e-9) { const t = -oz / dz; if (t > 1e-6 && t < best) best = t; }
+  // furniture (slab test)
+  for (const b of room.boxes) {
+    let t0 = 0, t1 = best;
+    const slab = (o: number, d: number, lo: number, hi: number): boolean => {
+      if (Math.abs(d) < 1e-12) return o >= lo && o <= hi;
+      let a = (lo - o) / d, c = (hi - o) / d;
+      if (a > c) [a, c] = [c, a];
+      t0 = Math.max(t0, a);
+      t1 = Math.min(t1, c);
+      return t0 <= t1;
+    };
+    if (slab(ox, dx, b.x0, b.x1) && slab(oy, dy, b.y0, b.y1) && slab(oz, dz, 0, b.h) && t0 > 1e-6 && t0 < best) best = t0;
+  }
+  return best;
+}
+
+/** The loop a person walks: the outline pulled in by `inset` (corner by corner, towards the middle). */
+export function walkLoop(polygon: WorldPolygon, inset: number): WorldPoint[] {
+  const n = polygon.length;
+  return polygon.map((p, i) => {
+    const a = polygon[(i + n - 1) % n]!, b = polygon[(i + 1) % n]!;
+    const e1x = p.x - a.x, e1y = p.y - a.y, e2x = b.x - p.x, e2y = b.y - p.y;
+    const l1 = Math.hypot(e1x, e1y) || 1, l2 = Math.hypot(e2x, e2y) || 1;
+    // inward normals of the two edges (counter-clockwise outline: inside is to the left)
+    const n1x = -e1y / l1, n1y = e1x / l1, n2x = -e2y / l2, n2y = e2x / l2;
+    const bx = n1x + n2x, by = n1y + n2y;
+    const k = inset / Math.max(0.3, (bx * n1x + by * n1y));
+    return { x: p.x + bx * k, y: p.y + by * k };
+  });
+}
+
+/**
+ * Carry the simulated phone once round the room, feeding every measurement to `sink`, a few frames per call of `step`.
+ * Returns a function that advances the walk and says whether it has finished (so the app can animate it).
+ */
+export function simulateScan(room: SimRoom, ingest: Ingest, opts: SimOptions = {}): { step: (frames: number) => boolean; progress: () => number; pose: () => { x: number; y: number; heading: number } } {
+  const rng = new SeededRandom(opts.seed ?? 7);
+  const noise = opts.noise ?? 0.004;
+  const loop = walkLoop(room.polygon, opts.inset ?? 1.0);
+  const pts: WorldPoint[] = [];
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i]!, b = loop[(i + 1) % loop.length]!;
+    const steps = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 0.12));
+    for (let k = 0; k < steps; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / steps, y: a.y + ((b.y - a.y) * k) / steps });
+  }
+  const total = Math.floor(pts.length * (opts.stopAt ?? 1));
+  const rays = opts.raysPerFrame ?? 90;
+  const H = 1.4;
+  let f = 0;
+  let px = pts[0]!.x, py = pts[0]!.y, head = 0;
+  const frame = () => {
+    const p = pts[f]!;
+    const nx = pts[(f + 1) % pts.length]!;
+    px = p.x; py = p.y;
+    // the phone looks outward at the walls, sweeping left and right as the person walks
+    const walk = Math.atan2(nx.y - p.y, nx.x - p.x);
+    // ...and every few steps turns to look across the room, as someone checking the furniture would
+    head = walk - Math.PI / 2 + Math.sin(f * 0.21) * 1.25 + (f % 36 < 9 ? Math.PI : 0);
+    ingest.pose(px, -py);
+    for (let r = 0; r < rays; r++) {
+      const az = head + (rng.next() - 0.5) * 1.05; // about a 60 degree field of view
+      const el = -0.75 + rng.next() * 1.25; // from well below the horizon to above it
+      const c = Math.cos(el);
+      const dx = Math.cos(az) * c, dy = Math.sin(az) * c, dz = Math.sin(el);
+      const t = cast(room, px, py, H, dx, dy, dz);
+      if (!Number.isFinite(t) || t > 6.5) continue;
+      const tn = t + rng.normal() * noise * t * t;
+      // plan (x, y) with z up  ->  device frame (x, y up, z = -plan y)
+      ingest.point(px, H, -py, px + dx * tn, H + dz * tn, -(py + dy * tn));
+    }
+    f++;
+  };
+  return {
+    step: (frames: number) => { for (let k = 0; k < frames && f < total; k++) frame(); if (f >= total) ingest.settleFloor(); return f >= total; },
+    progress: () => (total > 0 ? f / total : 1),
+    pose: () => ({ x: px, y: py, heading: head }),
+  };
+}
+
+export const rect = (w: number, h: number): WorldPolygon => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+
+/** The room the "Practice scan" uses: an L-shaped classroom with a door, a cupboard and two tables. */
+export function practiceRoom(): SimRoom {
+  return {
+    polygon: [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 4 }, { x: 6, y: 4 }, { x: 6, y: 7 }, { x: 0, y: 7 }],
+    wallHeightM: 2.9,
+    doors: [{ edge: 0, from: 6.6, to: 7.6 }],
+    boxes: [{ x0: 1.5, y0: 2.2, x1: 3.1, y1: 3.0, h: 0.75 }, { x0: 2.0, y0: 4.6, x1: 3.6, y1: 5.4, h: 0.75 }],
+  };
+}
