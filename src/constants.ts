@@ -26,6 +26,11 @@ export const PRE_MOVEMENT = {
 
 export const MONTE_CARLO = {
   defaultRuns: 200,
+  /** Large crowds run fewer trials (each one is costly); never fewer than this. The count depends only on the plan, so results stay reproducible. */
+  minRuns: 40,
+  /** runs = clamp(agentRunBudget / people, minRuns, defaultRuns) */
+  agentRunBudget: 60_000,
+  maxWorkers: 8,
   searchRuns: 100,
   bootstrapIterations: 1000,
   progressEvery: 20, // runs between progress messages
@@ -71,8 +76,8 @@ export const SIM = {
   fireAvoidBandM: 4, // m beyond the fire front within which routes are penalised (heat, smoke, panic)
   fireMinSpeedFactor: 0.2, // effective speed factor for routing right at the fire front (1 at the edge of the band)
   fireTickS: 1, // s, how often the routing fields are recomputed while a fire grows
-  defaultMetresPerCell: 0.5, // m, simulation grid resolution
-  maxCellsPerSide: 200, // grid is coarsened if a plan would exceed this
+  defaultMetresPerCell: 0.25, // m, navigation grid resolution (V4: was 0.5; walls are no longer rasterised, see engine/geometry.ts)
+  maxCellsPerSide: 360, // grid is coarsened if a plan would exceed this (90 m at 0.25 m)
   wallThicknessM: 0.2, // m, drawn wall thickness
   perimeterMarginM: 1.0, // m, margin added around the walls when the perimeter is derived
   casualtyBinM: Math.SQRT2, // m, side of a "2 m²" casualty-clustering region
@@ -107,6 +112,68 @@ export const FIRE = {
   stepS: 0.5, // s, resolution of the front-tracking table
   maxSmokeTimeS: 900, // s, smoke is followed for at most this long
 } as const;
+
+/**
+ * Movement model (V4): the collision-free speed model of Tordeux, Chraibi & Seyfried (2016), the model behind JuPedSim.
+ * Each person walks along the quickest-route field, steers away from neighbours and walls (exponential repulsion on the
+ * DIRECTION only) and walks at  v = min(v_free, (s - l) / T)  where s is the distance to the nearest person ahead:
+ * nobody ever walks into the person in front. Starting values are the JuPedSim defaults; `timeGapS` is the one number that
+ * was calibrated here (see VALIDATION.md for what was measured).
+ */
+export const CSM = {
+  timeGapS: 1.06, // s, T: time gap kept to the person ahead (Tordeux et al. 2016 fit to bottleneck experiments)
+  neighbourStrength: 8.0, // a
+  neighbourRangeM: 0.1, // D
+  wallStrength: 5.0,
+  wallRangeM: 0.05, // JuPedSim uses 0.02 at dt = 0.01 s; widened for the 0.1 s step used here
+  cutoffM: 2.0, // m, people farther than this neither steer nor slow anyone
+  repulsionCutoffM: 0.7, // m beyond contact at which the steering term is ignored (exp(-7) < 0.001)
+  directionRelaxS: 0.3, // s, how quickly a person turns to a new heading
+  headOnBias: 0.35, // sideways steer (keep left) when two people face each other, so they pass instead of stopping
+  wallBodyRadiusM: 0.15, // m, clearance a body keeps from a wall face
+  /** Body radius (m) by kind: shoulder half-breadth (adult 0.2 m: Weidmann / Fruin body ellipse), a wheelchair is about 0.65 m wide. */
+  radius: { adult: 0.2, child: 0.15, elderly: 0.2, wheelchair: 0.3 },
+  stallWiggleAfterS: 1.5, // s without progress before a person sidesteps
+  deadlockWindowS: 90, // s: if nobody has left and nobody has moved 0.5 m in this long, the run stops and the rest count as remaining
+  queueSpeedFraction: 0.35, // walking slower than this share of one's free speed near an exit counts as queueing
+  clearanceFullM: 0.3, // m from a wall at which the route field stops preferring more clearance
+  clearanceMinFactor: 0.55, // route-speed factor right at a wall
+  exitAimM: 0.75, // m from the target door within which a person walks straight at the opening
+} as const;
+
+/**
+ * Parameter uncertainty (V4). Each trial draws its own plausible value for the inputs nobody knows exactly, so the spread
+ * of the results covers "we do not know how quickly this crowd reacts", not only the luck of who stands where.
+ * Every sigma is ASSUMED (a judgement about how well the quantity is known), applied as a multiplier with median 1.
+ */
+export const UNCERTAINTY = {
+  preMovementSigma: 0.3, // lognormal sigma of the per-trial multiplier on everyone's reaction time
+  walkingSpeedSigma: 0.07, // normal sd of the per-trial multiplier on everyone's free walking speed
+  doorFlowSigma: 0.1, // normal sd of the per-trial multiplier on door capacity
+  timeGapSigma: 0.1, // normal sd of the per-trial multiplier on the time gap T
+  clampLo: 0.7,
+  clampHi: 1.4,
+} as const;
+
+/**
+ * How quickly people start to move once the alarm sounds, as a user choice. The medians are ASSUMED scenario values of
+ * the size published engineering guidance works with; they are not measurements of any particular building.
+ */
+export const RESPONSE_PRESETS = {
+  drilled: { label: 'Drilled (regular fire drills, staff directing)', median: 25, sigma: 0.5 },
+  typical: { label: 'Typical (alarm bell, people know the building)', median: 41, sigma: 0.7 },
+  slow: { label: 'Slow (visitors, no staff, unclear alarm)', median: 90, sigma: 0.8 },
+} as const;
+export type ResponsePreset = keyof typeof RESPONSE_PRESETS;
+
+/** Stairs and other slow floor (V4). Factors are horizontal walking speed relative to level floor. */
+export const SPEED_ZONES = {
+  stairs: { label: 'Stairs', factor: 0.5 }, // Weidmann 1993: about 0.6-0.7 m/s horizontal on stairs against 1.34 m/s on the level
+  ramp: { label: 'Ramp', factor: 0.85 }, // ASSUMED
+  seating: { label: 'Fixed seating / rows', factor: 0.6 }, // ASSUMED: shuffling along rows of seats or desks
+  rough: { label: 'Rough or cluttered floor', factor: 0.7 }, // ASSUMED
+} as const;
+export type SpeedZoneKind = keyof typeof SPEED_ZONES;
 
 export const FINDINGS = {
   overloadUtilisation: 0.7,
@@ -210,8 +277,8 @@ export const CONTOUR = {
 
 export const APP = {
   name: 'WayFarer R.E.S.C.U.E.',
-  version: '3.0.0',
-  modelVersion: 'wayfarer-engine-3.0 (Weidmann 1993 / SFPE / first-order FMM / queue-aware exit choice)',
+  version: '4.0.0',
+  modelVersion: 'wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
   disclaimer: 'A planning tool, not a certified safety assessment.',
   exhibition: {
     theme: 'STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat',

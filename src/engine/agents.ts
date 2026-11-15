@@ -1,11 +1,11 @@
-import { BSI, DENSITY, FIRE, GROUPS, DOOR, PRE_MOVEMENT, ROUTE, SIM, WALKING_SPEED, WEIDMANN } from '../constants';
+import { BSI, CSM, DENSITY, FIRE, GROUPS, DOOR, PRE_MOVEMENT, RESPONSE_PRESETS, ROUTE, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
 import type { Cell, GroupMix, Plan } from '../types';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import type { SeededRandom } from '../utils/seeds';
 import { doorCapacity } from './doors';
 import { cellCentre, cellOfPoint, rasterize, type Grid } from './grid';
 import { buildHazardRuntime, epochIndexAt, inHazard, smokeDoseRate, type HazardOptions, type HazardRuntime } from './hazards';
-import { weidmannSpeed } from './speed';
+import { moveBlocked, segmentsCross } from './geometry';
 import { peopleSources } from '../utils/sources';
 
 export interface ClusterInfo {
@@ -32,6 +32,10 @@ export interface SimContext {
   capacity: Float64Array;
   /** per exit: 1 where the flat cell is one of that exit's opening cells */
   exitCellFlag: Uint8Array[];
+  /** per exit: index into grid.doorLines */
+  exitDoor: Int32Array;
+  /** persons/s per door (every door, indexed like grid.doorLines): the SFPE capacity no door may exceed */
+  doorCapacity: Float64Array;
   hazards: HazardRuntime;
   clusters: ClusterInfo[];
   unreachableClusters: string[];
@@ -52,7 +56,18 @@ export interface AgentSampling {
   perceive: number[];
   /** Keeps reconsidering the exit while walking (false for people following a manual cluster -> exit assignment). */
   replans: boolean;
+  /** body radius, m */
+  radius: number;
 }
+
+/** The per-trial draw of the inputs nobody knows exactly (constants.UNCERTAINTY). All are multipliers with median 1. */
+export interface TrialParams {
+  preMovement: number;
+  speed: number;
+  doorFlow: number;
+  timeGap: number;
+}
+export type AgentSample = AgentSampling[] & { params?: TrialParams };
 
 export interface TraceFrame {
   t: number;
@@ -80,6 +95,11 @@ export interface RunResult {
   queueCount: Float64Array;
   queueMax: Float64Array;
   wallViolations: number;
+  /** per exit: when its first and last person left (s), for the busy-time flow rate */
+  exitFirstT: Float64Array;
+  exitLastT: Float64Array;
+  /** time by which 95% of the people who got out had left */
+  t95People: number;
   trace?: TraceFrame[];
 }
 
@@ -91,6 +111,12 @@ export interface SimOptions {
   noPreMovement?: boolean;
   /** Test hook: treat every person as an individual (no companion groups). */
   noGroups?: boolean;
+  /** Validation hook: every trial uses the central parameter values (no per-trial parameter uncertainty). */
+  noParamUncertainty?: boolean;
+  /** Validation hook: doors are not held to the SFPE capacity, so the flow that emerges from the movement model can be measured. */
+  noDoorCap?: boolean;
+  /** Validation hook: time step (s) instead of SIM.dtS, for the step-size sensitivity check. */
+  dtS?: number;
 }
 
 export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): SimContext {
@@ -99,6 +125,10 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
   const exitIds = plan.doors.filter((d) => d.isExit && grid.exits.has(d.id)).map((d) => d.id);
   const exitIndex = new Map(exitIds.map((id, i) => [id, i]));
   const capacity = new Float64Array(exitIds.length);
+  const doorCap = new Float64Array(grid.doorLines.length);
+  grid.doorLines.forEach((l, k) => { doorCap[k] = doorCapacity(l.widthM, DOOR.specificFlowDefault, l.id); });
+  const exitDoor = new Int32Array(exitIds.length);
+  exitIds.forEach((id, k) => { exitDoor[k] = grid.doorLines.findIndex((l) => l.id === id); });
   const exitCellFlag = exitIds.map((id, k) => {
     const flag = new Uint8Array(grid.rows * grid.cols);
     for (const c of grid.exits.get(id)!) flag[c.row * grid.cols + c.col] = 1;
@@ -160,7 +190,7 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
     });
   }
   return {
-    plan, grid, exitIds, exitIndex, capacity, exitCellFlag, hazards, clusters, unreachableClusters,
+    plan, grid, exitIds, exitIndex, capacity, exitCellFlag, exitDoor, doorCapacity: doorCap, hazards, clusters, unreachableClusters,
     totalPeople: clusters.reduce((s, c) => s + c.people, 0),
   };
 }
@@ -204,7 +234,7 @@ function fieldAt(T: Float32Array, grid: Grid, idx: number): number {
  * Companions start together, wait for the slowest to be ready, walk at the pace of the slowest and leave by the same exit
  * (families, friends, a teacher with pupils). Draws are made in a fixed order so that paired runs stay paired.
  */
-function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPre: boolean): void {
+function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPre: boolean, ctx: SimContext): void {
   let i = start;
   while (i < out.length) {
     const u = rng.next();
@@ -224,8 +254,13 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
         a.preMovementDelay = noPre ? a.preMovementDelay : latest + GROUPS.gatherS;
         if (k > 0) {
           a.startCell = lead.startCell;
-          a.x = lead.x + (rng.next() - 0.5) * GROUPS.spreadM;
-          a.y = lead.y + (rng.next() - 0.5) * GROUPS.spreadM;
+          const gx = lead.x + (rng.next() - 0.5) * GROUPS.spreadM;
+          const gy = lead.y + (rng.next() - 0.5) * GROUPS.spreadM;
+          // companions stand together, but never on the other side of a wall from each other
+          const gc = cellOfPoint(ctx.grid, gx, gy);
+          const okSpot = gc !== null && ctx.grid.walk[gc.row * ctx.grid.cols + gc.col] === 1 && !moveBlocked(ctx.grid.solid, lead.x, lead.y, gx, gy);
+          a.x = okSpot ? gx : lead.x;
+          a.y = okSpot ? gy : lead.y;
           a.exitChoice = lead.exitChoice; a.exitIdx = lead.exitIdx; a.perceive = lead.perceive; a.replans = lead.replans;
         }
       }
@@ -234,16 +269,28 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
   }
 }
 
-export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOptions = {}): AgentSampling[] {
+const clampU = (v: number): number => Math.min(UNCERTAINTY.clampHi, Math.max(UNCERTAINTY.clampLo, v));
+
+export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOptions = {}): AgentSample {
   const { grid, plan } = ctx;
+  // the trial's own draw of the uncertain inputs comes first, so it is the same whatever else is switched on or off
+  const drawn: TrialParams = {
+    preMovement: clampU(Math.exp(UNCERTAINTY.preMovementSigma * rng.normal())),
+    speed: clampU(1 + UNCERTAINTY.walkingSpeedSigma * rng.normal()),
+    doorFlow: clampU(1 + UNCERTAINTY.doorFlowSigma * rng.normal()),
+    timeGap: clampU(1 + UNCERTAINTY.timeGapSigma * rng.normal()),
+  };
+  const params: TrialParams = opts.noParamUncertainty ? { preMovement: 1, speed: 1, doorFlow: 1, timeGap: 1 } : drawn;
+  const response = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? { median: PRE_MOVEMENT.median, sigma: PRE_MOVEMENT.sigma };
   const T0 = ctx.hazards.epochs[0]!.T;
   const m = grid.metresPerCell;
-  const out: AgentSampling[] = [];
+  const out: AgentSample = [];
+  out.params = params;
   ctx.clusters.forEach((cl, ci) => {
     const clusterStart = out.length;
     for (let k = 0; k < cl.people; k++) {
       if (cl.cells.length === 0) {
-        out.push({ clusterId: cl.id, clusterIdx: ci, startCell: { row: 0, col: 0 }, x: 0, y: 0, freeSpeed: WEIDMANN.v0, preMovementDelay: 0, exitChoice: '', exitIdx: -1, perceive: [], replans: false });
+        out.push({ clusterId: cl.id, clusterIdx: ci, startCell: { row: 0, col: 0 }, x: 0, y: 0, freeSpeed: WEIDMANN.v0, preMovementDelay: 0, exitChoice: '', exitIdx: -1, perceive: [], replans: false, radius: CSM.radius.adult });
         continue;
       }
       let pick: number;
@@ -257,12 +304,21 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
       const idx = cl.cells[pick]!;
       const row = (idx / grid.cols) | 0;
       const col = idx - row * grid.cols;
-      const x = grid.originX + (col + rng.next()) * m;
-      const y = grid.originY + (row + rng.next()) * m;
+      const cx = grid.originX + (col + 0.5) * m;
+      const cy = grid.originY + (row + 0.5) * m;
+      const ox = (rng.next() - 0.5) * m;
+      const oy = (rng.next() - 0.5) * m;
+      // a cell can straddle a wall face: nobody may start on the far side of it (or inside the wall)
+      let x = cx + ox;
+      let y = cy + oy;
+      if (moveBlocked(grid.solid, cx, cy, x, y)) {
+        x = cx - ox; y = cy - oy;
+        if (moveBlocked(grid.solid, cx, cy, x, y)) { x = cx; y = cy; }
+      }
       const kind = pickKind(cl.mix, rng.next());
       const [mean, sd, lo, hi] = SPEED_PARAMS[kind];
-      const freeSpeed = rng.truncatedNormal(mean, sd, lo, hi);
-      const delay = opts.noPreMovement ? 0 : rng.lognormal(PRE_MOVEMENT.median, PRE_MOVEMENT.sigma);
+      const freeSpeed = rng.truncatedNormal(mean, sd, lo, hi) * params.speed;
+      const delay = opts.noPreMovement ? 0 : rng.lognormal(response.median, response.sigma) * params.preMovement;
       // Always draw the same random numbers, so a static and a dynamic run of one seed are paired.
       const perceiveRaw = ctx.exitIds.map(() => rng.lognormal(1, ROUTE.perceptionSigma));
       const replanRoll = rng.next();
@@ -282,64 +338,93 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
       out.push({
         clusterId: cl.id, clusterIdx: ci, startCell: { row, col }, x, y, freeSpeed,
         preMovementDelay: plan.alarmTimeSeconds + delay,
-        exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans,
+        exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans, radius: CSM.radius[kind],
       });
     }
-    if (cl.cells.length > 0 && opts.noGroups !== true) formGroups(out, clusterStart, rng, opts.noPreMovement === true);
+    if (cl.cells.length > 0 && opts.noGroups !== true) formGroups(out, clusterStart, rng, opts.noPreMovement === true, ctx);
   });
   return out;
 }
 
 const PENDING = 0;
 const MOVING = 1;
-const QUEUED = 2;
 const OUT = 3;
 const DEAD = 4;
 const STUCK = 5;
 
-const NB_DR = [-1, -1, -1, 0, 0, 1, 1, 1];
-const NB_DC = [-1, 0, 1, -1, 1, -1, 0, 1];
+const NEUTRAL: TrialParams = { preMovement: 1, speed: 1, doorFlow: 1, timeGap: 1 };
 
-export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimOptions = {}): RunResult {
+/**
+ * One evacuation, start to finish (V4).
+ *
+ * People move in continuous space with the collision-free speed model (Tordeux, Chraibi & Seyfried 2016):
+ *   direction = quickest-route direction + exponential repulsion from neighbours and walls,
+ *   speed     = min(free speed, (distance to the person ahead - body size) / time gap).
+ * Walls are exact line segments that nobody can cross. A door lets people through no faster than its SFPE capacity
+ * (a token per person), so the handbook figure is an upper limit and crowding in front of the door can only make it worse.
+ */
+export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptions = {}): RunResult {
   const { grid, hazards } = ctx;
-  const { rows, cols } = grid;
+  const { rows, cols, links, solid } = grid;
   const m = grid.metresPerCell;
   const N = agents.length;
   const E = ctx.exitIds.length;
-  const dt = SIM.dtS;
+  const dt = opts.dtS ?? SIM.dtS;
+  const params = agents.params ?? NEUTRAL;
+  const Tgap = CSM.timeGapS * params.timeGap;
   const rad = DENSITY.neighbourhoodRadiusM;
   const rad2 = rad * rad;
   const area = Math.PI * rad2;
-  const sepM = SIM.separationM;
-  const sep2 = sepM * sepM;
+  const CUT = CSM.cutoffM;
+  const CUT2 = CUT * CUT;
+  const relax = Math.min(1, dt / CSM.directionRelaxS);
+  const rw = CSM.wallBodyRadiusM;
+  const SE = solid.edges;
+  const doorLines = grid.doorLines;
+  const nDoors = doorLines.length;
 
   const x = new Float64Array(N);
   const y = new Float64Array(N);
+  const ex = new Float64Array(N);
+  const ey = new Float64Array(N);
   const cell = new Int32Array(N);
   const status = new Uint8Array(N);
+  const slow = new Uint8Array(N); // 1 while queueing (shown in the preview, counted as waiting at the exit)
   const exitIdx = new Int32Array(N);
-  const arrival = new Float64Array(N);
-  const evacT = new Float64Array(N).fill(NaN);
   const startT = new Float64Array(N);
   const free = new Float64Array(N);
+  const radius = new Float64Array(N);
+  const stall = new Float32Array(N);
+  const queueT = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const a = agents[i]!;
     x[i] = a.x;
     y[i] = a.y;
-    cell[i] = a.startCell.row * cols + a.startCell.col;
+    const c0 = cellOfPoint(grid, a.x, a.y);
+    cell[i] = c0 ? c0.row * cols + c0.col : a.startCell.row * cols + a.startCell.col;
     exitIdx[i] = a.exitIdx;
     startT[i] = opts.noPreMovement ? ctx.plan.alarmTimeSeconds : a.preMovementDelay;
     free[i] = a.freeSpeed;
+    radius[i] = a.radius ?? CSM.radius.adult;
     status[i] = a.exitIdx < 0 ? STUCK : PENDING;
   }
 
-  const queues: number[][] = Array.from({ length: E }, () => []);
-  const qHead = new Int32Array(E);
-  const nextFree = new Float64Array(E);
   const exitLoad = new Float64Array(E);
   const queueWaitSum = new Float64Array(E);
   const queueCount = new Float64Array(E);
   const queueMax = new Float64Array(E);
+  const exitFirstT = new Float64Array(E).fill(NaN);
+  const exitLastT = new Float64Array(E).fill(NaN);
+  const exitOfDoor = new Int32Array(nDoors).fill(-1);
+  for (let e = 0; e < E; e++) if (ctx.exitDoor[e]! >= 0) exitOfDoor[ctx.exitDoor[e]!] = e;
+  const tokens = new Float64Array(nDoors).fill(1);
+  const tokenRate = new Float64Array(nDoors);
+  const tokenMax = new Float64Array(nDoors);
+  for (let d = 0; d < nDoors; d++) {
+    tokenRate[d] = opts.noDoorCap ? 1e9 : ctx.doorCapacity[d]! * params.doorFlow;
+    tokenMax[d] = 1 + tokenRate[d]! * dt; // the remainder carries over, so the long-run rate is exactly the capacity
+  }
+  const doorShut = new Uint8Array(nDoors);
   const nCl = ctx.clusters.length;
   const clusterTimeSum = new Float64Array(nCl);
   const clusterTimeCount = new Float64Array(nCl);
@@ -356,31 +441,39 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
   let peakDensity = 0;
   let peakCell = 0;
 
-  // spatial hash
-  const nbx = Math.ceil((cols * m) / rad) + 2;
-  const nby = Math.ceil((rows * m) / rad) + 2;
+  // spatial hash of everyone who is walking
+  const nbx = Math.ceil((cols * m) / CUT) + 2;
+  const nby = Math.ceil((rows * m) / CUT) + 2;
   const head = new Int32Array(nbx * nby).fill(-1);
   const headStamp = new Int32Array(nbx * nby).fill(-1);
   const nextInBucket = new Int32Array(N);
-  const bucketOf = (px: number, py: number) => {
-    const bx = Math.min(nbx - 1, Math.max(0, Math.floor((px - grid.originX) / rad) + 1));
-    const by = Math.min(nby - 1, Math.max(0, Math.floor((py - grid.originY) / rad) + 1));
-    return { bx, by };
-  };
+  // per-person scratch: the neighbours found in the first pass, reused to find the person ahead
+  const nbDx = new Float64Array(256);
+  const nbDy = new Float64Array(256);
+  const nbD = new Float64Array(256);
+  const nbL = new Float64Array(256);
 
   let epochI = 0;
   let epoch = hazards.epochs[0]!;
   let active = 0;
-  for (let i = 0; i < N; i++) if (status[i] === PENDING) active++;
+  let pendingCount = 0;
+  for (let i = 0; i < N; i++) if (status[i] === PENDING) { active++; pendingCount++; }
 
   const trace: TraceFrame[] | undefined = opts.trace ? [] : undefined;
   const traceEvery = Math.max(1, Math.round(SIM.traceIntervalS / dt));
   const snapshot = (t: number) => {
     if (!trace || trace.length >= SIM.maxTraceFrames) return;
     const pos = new Float32Array(2 * N);
-    for (let i = 0; i < N; i++) { pos[2 * i] = x[i]!; pos[2 * i + 1] = y[i]!; }
-    trace.push({ t, pos, status: status.slice() });
+    const st = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { pos[2 * i] = x[i]!; pos[2 * i + 1] = y[i]!; st[i] = status[i] === MOVING && slow[i] ? 2 : status[i]!; }
+    trace.push({ t, pos, status: st });
   };
+
+  const setShut = () => {
+    doorShut.fill(0);
+    for (let e = 0; e < E; e++) if (epoch.blockedExits.has(ctx.exitIds[e]!) && ctx.exitDoor[e]! >= 0) doorShut[ctx.exitDoor[e]!] = 1;
+  };
+  setShut();
 
   /** Pick (or keep) an exit for agent i under the current epoch; mark it stuck if none can be reached. */
   const reroute = (i: number): void => {
@@ -395,26 +488,25 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
     }
     exitIdx[i] = best;
     if (best < 0) {
-      if (status[i] === MOVING || status[i] === PENDING || status[i] === QUEUED) active--;
+      if (status[i] === MOVING || status[i] === PENDING) active--;
+      if (status[i] === PENDING) pendingCount--;
       status[i] = STUCK;
-    } else if (status[i] === QUEUED) status[i] = MOVING;
+    }
   };
 
   // ---- bounded-rational re-routing (V2) ----
-  // Re-planners periodically compare "walking time + the queue I can see" for every exit and switch when another one
-  // is clearly quicker. Hysteresis (margin, minimum gain, a turning-round penalty, a cap on changes of mind and a
-  // commitment zone near the door) stops the whole crowd flip-flopping between exits.
   const dynamic = !opts.staticRouting && E > 1;
   const nextThink = new Float64Array(N);
   const switches = new Uint8Array(N);
-  const queueEst = new Float64Array(E); // expected wait (s) at each exit as people currently in view would see it
+  const queueEst = new Float64Array(E);
   const enRoute = new Float64Array(E);
+  const waiting = new Float64Array(E);
   let lastTick = -Infinity;
   for (let i = 0; i < N; i++) nextThink[i] = startT[i]! + ((i * 0.6180339887) % 1) * ROUTE.thinkIntervalS;
   const considerSwitch = (i: number): number => {
     const cur = exitIdx[i]!;
     const c = cell[i]!;
-    if (!(fieldAt(epoch.T[cur]!, grid, c) > ROUTE.commitTimeS)) return cur; // close to the door (or no path): committed
+    if (!(fieldAt(epoch.T[cur]!, grid, c) > ROUTE.commitTimeS)) return cur;
     const per = agents[i]!.perceive;
     const cost = (e: number): number => {
       const tt = fieldAt(epoch.T[e]!, grid, c);
@@ -432,28 +524,131 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
     return best !== cur && bestV < here * (1 - ROUTE.switchMargin) && here - bestV >= ROUTE.switchMinGainS ? best : cur;
   };
 
+  // ---- route direction ----
+  let gX = 0;
+  let gY = 0;
+  /** Downhill direction of the route field at one cell, using only neighbours that are not behind a wall. False at a flat spot. */
+  const descent = (T: Float32Array, c: number): boolean => {
+    const tc = T[c]!;
+    if (!(tc < Infinity)) return false;
+    const col = c % cols;
+    const l = links[c]!;
+    const te = col < cols - 1 && !(l & 1) ? T[c + 1]! : Infinity;
+    const tw = col > 0 && !(links[c - 1]! & 1) ? T[c - 1]! : Infinity;
+    const tn = c + cols < rows * cols && !(l & 2) ? T[c + cols]! : Infinity;
+    const ts = c >= cols && !(links[c - cols]! & 2) ? T[c - cols]! : Infinity;
+    let dx: number;
+    let dy: number;
+    if (te < Infinity && tw < Infinity) dx = (tw - te) / 2;
+    else if (te < Infinity) dx = Math.max(0, tc - te);
+    else if (tw < Infinity) dx = Math.min(0, tw - tc);
+    else dx = 0;
+    if (tn < Infinity && ts < Infinity) dy = (ts - tn) / 2;
+    else if (tn < Infinity) dy = Math.max(0, tc - tn);
+    else if (ts < Infinity) dy = Math.min(0, ts - tc);
+    else dy = 0;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) return false;
+    gX = dx / len;
+    gY = dy / len;
+    return true;
+  };
+  let dirX = 0;
+  let dirY = 0;
+  /** Route direction at a point: the downhill directions of the four nearest cell centres, blended (never across a wall). */
+  const routeDir = (T: Float32Array, px: number, py: number, c: number): boolean => {
+    const row = (c / cols) | 0;
+    const col = c - row * cols;
+    const fx = (px - grid.originX) / m - (col + 0.5);
+    const fy = (py - grid.originY) / m - (row + 0.5);
+    const sc = fx >= 0 ? 1 : -1;
+    const sr = fy >= 0 ? 1 : -1;
+    const wx = Math.abs(fx);
+    const wy = Math.abs(fy);
+    let sx = 0;
+    let sy = 0;
+    let got = false;
+    if (epoch.walk[c] && descent(T, c)) { const w = (1 - wx) * (1 - wy); sx += gX * w; sy += gY * w; got = true; }
+    const c2 = col + sc;
+    const r2 = row + sr;
+    const hOk = c2 >= 0 && c2 < cols && !(links[sc > 0 ? c : c - 1]! & 1);
+    const vOk = r2 >= 0 && r2 < rows && !(links[sr > 0 ? c : c - cols]! & 2);
+    const ch = c + sc;
+    const cv = c + sr * cols;
+    if (hOk && epoch.walk[ch] && descent(T, ch)) { const w = wx * (1 - wy); sx += gX * w; sy += gY * w; got = true; }
+    if (vOk && epoch.walk[cv] && descent(T, cv)) { const w = (1 - wx) * wy; sx += gX * w; sy += gY * w; got = true; }
+    if (hOk && vOk) {
+      const cd = cv + sc;
+      const viaH = !(links[sr > 0 ? ch : ch - cols]! & 2);
+      const viaV = !(links[sc > 0 ? cv : cv - 1]! & 1);
+      if ((viaH || viaV) && epoch.walk[cd] && descent(T, cd)) { const w = wx * wy; sx += gX * w; sy += gY * w; got = true; }
+    }
+    if (got) {
+      const len = Math.hypot(sx, sy);
+      if (len > 1e-6) { dirX = sx / len; dirY = sy / len; return true; }
+    }
+    // flat spot, or standing in a cell the field does not cover (the sliver of a cell beside a wall): head for the best cell nearby
+    let best = -1;
+    let bt = Infinity;
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const rr = row + dr;
+        const cc = col + dc;
+        if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+        const nb = rr * cols + cc;
+        if (!epoch.walk[nb] || !(T[nb]! < bt)) continue;
+        if (moveBlocked(solid, px, py, grid.originX + (cc + 0.5) * m, grid.originY + (rr + 0.5) * m)) continue;
+        bt = T[nb]!;
+        best = nb;
+      }
+    if (best < 0 || !(bt < (T[c]! < Infinity && epoch.walk[c] ? T[c]! : Infinity))) return false;
+    const tx = grid.originX + ((best % cols) + 0.5) * m - px;
+    const ty = grid.originY + (((best / cols) | 0) + 0.5) * m - py;
+    const len = Math.hypot(tx, ty) || 1;
+    dirX = tx / len;
+    dirY = ty / len;
+    return true;
+  };
+
+  const leave = (i: number, e: number, when: number): void => {
+    status[i] = OUT;
+    active--;
+    evacuationTimes.push(when);
+    if (when > lastCompletion) lastCompletion = when;
+    exitLoad[e] = exitLoad[e]! + 1;
+    if (!(exitFirstT[e]! <= when)) exitFirstT[e] = when;
+    if (!(exitLastT[e]! >= when)) exitLastT[e] = when;
+    const wait = queueT[i]!;
+    queueWaitSum[e] = queueWaitSum[e]! + wait;
+    queueCount[e] = queueCount[e]! + 1;
+    if (wait > queueMax[e]!) queueMax[e] = wait;
+    const ci = agents[i]!.clusterIdx;
+    clusterTimeSum[ci] = clusterTimeSum[ci]! + when;
+    clusterTimeCount[ci] = clusterTimeCount[ci]! + 1;
+    clusterExitCounts[ci]![e] = clusterExitCounts[ci]![e]! + 1;
+  };
+
+  // deadlock watchdog
+  const refX = new Float64Array(N);
+  const refY = new Float64Array(N);
+  let quietWindows = 0;
+  let exitsThisWindow = 0;
+  const windowSteps = Math.max(1, Math.round(CSM.deadlockWindowS / 3 / dt));
+
+  const maxSteps = Math.ceil(SIM.maxTimeS / dt);
   let step = 0;
   snapshot(0);
-  while (active > 0 && step * dt < SIM.maxTimeS) {
+  while (active > 0 && step < maxSteps) {
     step++;
     const t = step * dt;
 
-    // ---- epoch change: re-route walkers, release queues at exits that just became unusable ----
+    // ---- epoch change: re-route walkers ----
     const ei = epochIndexAt(hazards, t);
     if (ei !== epochI) {
-      const prevBlocked = epoch.blockedExits;
       epochI = ei;
       epoch = hazards.epochs[ei]!;
-      for (let e = 0; e < E; e++) {
-        if (epoch.blockedExits.has(ctx.exitIds[e]!) && !prevBlocked.has(ctx.exitIds[e]!)) {
-          const q = queues[e]!;
-          for (let k = qHead[e]!; k < q.length; k++) {
-            const a = q[k]!;
-            if (status[a] === QUEUED) status[a] = MOVING; // not served yet: back to walking, will re-route below
-          }
-          qHead[e] = q.length;
-        }
-      }
+      setShut();
       for (let i = 0; i < N; i++) if (status[i] === MOVING) reroute(i);
     }
 
@@ -464,7 +659,6 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
         if (s === OUT || s === DEAD) continue;
         let dead = inHazard(hazards, x[i]!, y[i]!, cell[i]!, t);
         if (!dead && hazards.fires.length > 0) {
-          // smoke: slows people, makes those still waiting leave, and harms by exposure time
           const rate = smokeDoseRate(hazards, cell[i]!, t);
           if (rate > 0) {
             dose[i] = dose[i]! + rate * dt;
@@ -473,7 +667,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
           }
         }
         if (dead) {
-          if (s === PENDING || s === MOVING || s === QUEUED) active--;
+          if (s === PENDING || s === MOVING) active--;
+          if (s === PENDING) pendingCount--;
           status[i] = DEAD;
           casualties++;
           casualtyCells.push({ x: x[i]!, y: y[i]! });
@@ -481,11 +676,16 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
       }
     }
 
-    // ---- release agents whose pre-movement time has elapsed ----
-    for (let i = 0; i < N; i++) {
-      if (status[i] === PENDING && startT[i]! <= t) {
-        status[i] = MOVING;
-        reroute(i);
+    // ---- release people whose pre-movement time has elapsed ----
+    if (pendingCount > 0) {
+      for (let i = 0; i < N; i++) {
+        if (status[i] === PENDING && startT[i]! <= t) {
+          status[i] = MOVING;
+          pendingCount--;
+          ex[i] = 0;
+          ey[i] = 0;
+          reroute(i);
+        }
       }
     }
 
@@ -493,39 +693,98 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
     if (dynamic && t - lastTick >= 1) {
       lastTick = t;
       enRoute.fill(0);
+      waiting.fill(0);
       for (let i = 0; i < N; i++) {
         if (status[i] !== MOVING) continue;
         const e = exitIdx[i]!;
-        if (e >= 0 && fieldAt(epoch.T[e]!, grid, cell[i]!) <= ROUTE.viewTimeS) enRoute[e] = enRoute[e]! + 1;
+        if (e < 0) continue;
+        if (slow[i]) waiting[e] = waiting[e]! + 1;
+        else if (fieldAt(epoch.T[e]!, grid, cell[i]!) <= ROUTE.viewTimeS) enRoute[e] = enRoute[e]! + 1;
       }
-      for (let e = 0; e < E; e++) {
-        const q = queues[e]!;
-        let waiting = 0;
-        for (let k = qHead[e]!; k < q.length; k++) if (status[q[k]!] === QUEUED) waiting++;
-        queueEst[e] = (waiting + ROUTE.enRouteWeight * enRoute[e]!) / ctx.capacity[e]!;
-      }
+      for (let e = 0; e < E; e++) queueEst[e] = (waiting[e]! + ROUTE.enRouteWeight * enRoute[e]!) / ctx.capacity[e]!;
     }
 
-    // ---- spatial hash of everyone on the floor (walking + queueing) ----
+    // ---- door capacity: one token per person, refilled at the SFPE rate ----
+    for (let d = 0; d < nDoors; d++) tokens[d] = Math.min(tokenMax[d]!, tokens[d]! + tokenRate[d]! * dt);
+
+    // ---- spatial hash ----
     for (let i = 0; i < N; i++) {
-      const s = status[i]!;
-      if (s !== MOVING && s !== QUEUED) continue;
-      const { bx, by } = bucketOf(x[i]!, y[i]!);
+      if (status[i] !== MOVING) continue;
+      const bx = Math.min(nbx - 1, Math.max(0, Math.floor((x[i]! - grid.originX) / CUT) + 1));
+      const by = Math.min(nby - 1, Math.max(0, Math.floor((y[i]! - grid.originY) / CUT) + 1));
       const b = by * nbx + bx;
       if (headStamp[b] !== step) { headStamp[b] = step; head[b] = -1; }
       nextInBucket[i] = head[b]!;
       head[b] = i;
     }
 
-    // ---- density statistics + walking ----
-    for (let i = 0; i < N; i++) {
-      const s = status[i]!;
-      if (s !== MOVING && s !== QUEUED) continue;
+    // ---- move everyone who is walking (in a rotating order, so nobody is always served first at a door) ----
+    const rot = N > 0 ? (step * 7919) % N : 0;
+    for (let n0 = 0; n0 < N; n0++) {
+      const i = n0 + rot < N ? n0 + rot : n0 + rot - N;
+      if (status[i] !== MOVING) continue;
       const px = x[i]!;
       const py = y[i]!;
-      const { bx, by } = bucketOf(px, py);
+      const ci = cell[i]!;
+      const ri = radius[i]!;
+
+      let e = exitIdx[i]!;
+      if (dynamic && agents[i]!.replans && e >= 0 && t >= nextThink[i]! && switches[i]! < ROUTE.maxSwitches) {
+        nextThink[i] = t + ROUTE.thinkIntervalS;
+        const ne = considerSwitch(i);
+        if (ne !== e) { exitIdx[i] = ne; switches[i] = switches[i]! + 1; e = ne; }
+      }
+      if (e < 0) { reroute(i); continue; }
+      const T = epoch.T[e]!;
+
+      // -- where do I want to go? --
+      let haveDir = false;
+      const dl = doorLines[ctx.exitDoor[e]!];
+      if (dl) {
+        // close to my exit: walk straight at the opening and on through it
+        const ux = dl.bx - dl.ax;
+        const uy = dl.by - dl.ay;
+        const len = Math.hypot(ux, uy) || 1e-9;
+        const along = ((px - dl.ax) * ux + (py - dl.ay) * uy) / len;
+        const perp = (px - dl.ax) * dl.nx + (py - dl.ay) * dl.ny; // negative = inside the building
+        if (perp <= 0.05 && perp > -CSM.exitAimM && along > -CSM.exitAimM && along < len + CSM.exitAimM) {
+          const inset = Math.min(ri + 0.05, len / 2 - 0.02);
+          const a2 = Math.min(len - inset, Math.max(inset, along));
+          const qx = dl.ax + (ux / len) * a2;
+          const qy = dl.ay + (uy / len) * a2;
+          if (!moveBlocked(solid, px, py, qx - dl.nx * 0.01, qy - dl.ny * 0.01)) {
+            const tx = qx + dl.nx * 0.4 - px;
+            const ty = qy + dl.ny * 0.4 - py;
+            const tl = Math.hypot(tx, ty) || 1;
+            dirX = tx / tl;
+            dirY = ty / tl;
+            haveDir = true;
+          }
+        }
+      }
+      if (!haveDir) haveDir = routeDir(T, px, py, ci);
+      if (!haveDir) {
+        // no way forward from here right now
+        stall[i] = stall[i]! + dt;
+        if (stall[i]! > 5) {
+          const before = exitIdx[i]!;
+          exitIdx[i] = -1;
+          reroute(i);
+          if (status[i] === MOVING && exitIdx[i] === before && !(fieldAt(epoch.T[before]!, grid, ci) < Infinity)) { status[i] = STUCK; active--; }
+          stall[i] = 0;
+        }
+        continue;
+      }
+      const d0x = dirX;
+      const d0y = dirY;
+
+      // -- neighbours: steer away, count density, remember them for the spacing rule --
+      const bx = Math.min(nbx - 1, Math.max(0, Math.floor((px - grid.originX) / CUT) + 1));
+      const by = Math.min(nby - 1, Math.max(0, Math.floor((py - grid.originY) / CUT) + 1));
       let nAll = 0;
-      let nMoving = 0;
+      let cnt = 0;
+      let repX = 0;
+      let repY = 0;
       let pushX = 0;
       let pushY = 0;
       for (let oy = -1; oy <= 1; oy++)
@@ -536,134 +795,201 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
           const b = yy * nbx + xx;
           if (headStamp[b] !== step) continue;
           for (let j = head[b]!; j >= 0; j = nextInBucket[j]!) {
-            if (j === i) continue;
-            const dx = x[j]! - px;
-            const dy = y[j]! - py;
-            const d2 = dx * dx + dy * dy;
-            if (d2 <= rad2) {
-              nAll++;
-              if (status[j] === MOVING) nMoving++;
-              if (d2 < sep2) {
-                // bodies cannot overlap: push apart (half each; the neighbour pushes back when it is processed)
-                const d = Math.sqrt(d2);
-                const mag = (sepM - d) * 0.5;
-                if (d > 1e-6) { pushX -= (dx / d) * mag; pushY -= (dy / d) * mag; }
-                else { const a = i * 2.399963; pushX += Math.cos(a) * mag; pushY += Math.sin(a) * mag; }
+            if (j === i || status[j] !== MOVING) continue;
+            const ddx = x[j]! - px;
+            const ddy = y[j]! - py;
+            const d2 = ddx * ddx + ddy * ddy;
+            if (d2 > CUT2) continue;
+            if (d2 <= rad2) nAll++;
+            const d = Math.sqrt(d2);
+            const lij = ri + radius[j]!;
+            const gap = d - lij;
+            if (gap < CSM.repulsionCutoffM) {
+              let ux: number;
+              let uy: number;
+              if (d > 1e-6) { ux = ddx / d; uy = ddy / d; }
+              else { const a = i * 2.399963; ux = Math.cos(a); uy = Math.sin(a); }
+              const w = CSM.neighbourStrength * Math.exp(-Math.max(gap, -0.2) / CSM.neighbourRangeM);
+              repX -= w * ux;
+              repY -= w * uy;
+              // two people face to face would both stop: each steers to their own left and they pass
+              if (ex[j]! * d0x + ey[j]! * d0y < -0.3 && ux * d0x + uy * d0y > 0.5) {
+                repX += w * CSM.headOnBias * -d0y;
+                repY += w * CSM.headOnBias * d0x;
               }
+              if (gap < 0) { pushX -= ux * -gap * 0.5; pushY -= uy * -gap * 0.5; }
             }
+            if (cnt < 256) { nbDx[cnt] = ddx; nbDy[cnt] = ddy; nbD[cnt] = d; nbL[cnt] = lij; cnt++; }
           }
         }
-      if (sepM > 0 && (pushX !== 0 || pushY !== 0)) {
-        const nx = px + pushX;
-        const ny = py + pushY;
-        const nc = cellOfPoint(grid, nx, ny);
-        if (nc && epoch.walk[nc.row * cols + nc.col]) { x[i] = nx; y[i] = ny; cell[i] = nc.row * cols + nc.col; }
-      }
-      const dStat = Math.min(WEIDMANN.rhoMax, nAll / area);
-      const ci = cell[i]!;
+
+      // -- density statistics --
+      const dStat = Math.min(WEIDMANN.rhoMax, (nAll + 1) / area);
       if (dStat > peak[ci]!) peak[ci] = dStat;
       if (dStat > peakDensity) { peakDensity = dStat; peakCell = ci; }
       if (dStat > BSI.rhoCritical && critStamp[ci] !== step) { critStamp[ci] = step; crit[ci] = crit[ci]! + dt; }
-      if (s !== MOVING) continue;
 
-      let e = exitIdx[i]!;
-      if (dynamic && agents[i]!.replans && e >= 0 && t >= nextThink[i]! && switches[i]! < ROUTE.maxSwitches) {
-        nextThink[i] = t + ROUTE.thinkIntervalS;
-        const ne = considerSwitch(i);
-        if (ne !== e) { exitIdx[i] = ne; switches[i] = switches[i]! + 1; e = ne; }
+      // -- walls: steer away from the faces that are close --
+      const sb = Math.floor((py - solid.by0) / solid.bsize) * solid.bcols + Math.floor((px - solid.bx0) / solid.bsize);
+      const k0 = sb >= 0 && sb < solid.bcols * solid.brows ? solid.start[sb]! : 0;
+      const k1 = sb >= 0 && sb < solid.bcols * solid.brows ? solid.start[sb + 1]! : 0;
+      let wallAheadV = Infinity;
+      for (let k = k0; k < k1; k++) {
+        const q = 4 * solid.items[k]!;
+        const x0 = SE[q]!;
+        const y0 = SE[q + 1]!;
+        const sx = SE[q + 2]! - x0;
+        const sy = SE[q + 3]! - y0;
+        const l2 = sx * sx + sy * sy;
+        let tt = l2 > 0 ? ((px - x0) * sx + (py - y0) * sy) / l2 : 0;
+        tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+        const wx = x0 + tt * sx - px;
+        const wy = y0 + tt * sy - py;
+        const dw = Math.hypot(wx, wy);
+        if (dw > rw + 0.45) continue;
+        const ux = dw > 1e-6 ? wx / dw : 0;
+        const uy = dw > 1e-6 ? wy / dw : 0;
+        const w = CSM.wallStrength * Math.exp(-Math.max(dw - rw, -0.1) / CSM.wallRangeM);
+        repX -= w * ux;
+        repY -= w * uy;
       }
-      // arrived at the exit's opening?
-      if (ctx.exitCellFlag[e]![ci]) {
-        status[i] = QUEUED;
-        arrival[i] = t;
-        queues[e]!.push(i);
+
+      // -- heading: route direction plus steering, turned towards gradually --
+      let tx = d0x + repX;
+      let ty = d0y + repY;
+      let tl = Math.hypot(tx, ty);
+      if (tl < 1e-6) { tx = d0x; ty = d0y; tl = 1; }
+      tx /= tl;
+      ty /= tl;
+      if (stall[i]! > CSM.stallWiggleAfterS) {
+        // boxed in for a while: try a step to one side (the side alternates)
+        const sgn = ((i + Math.floor(t / 2)) & 1) === 0 ? 1 : -1;
+        const c = Math.cos(0.9 * sgn);
+        const s = Math.sin(0.9 * sgn);
+        const rx = tx * c - ty * s;
+        ty = tx * s + ty * c;
+        tx = rx;
+      }
+      let hx = ex[i]!;
+      let hy = ey[i]!;
+      if (hx === 0 && hy === 0) { hx = tx; hy = ty; }
+      else {
+        hx += relax * (tx - hx);
+        hy += relax * (ty - hy);
+        const hl = Math.hypot(hx, hy);
+        if (hl < 1e-6) { hx = tx; hy = ty; } else { hx /= hl; hy /= hl; }
+      }
+      ex[i] = hx;
+      ey[i] = hy;
+
+      // -- speed: never closer than the time gap to whoever is ahead --
+      const inSmoke = hazards.fires.length > 0 && smokeDoseRate(hazards, ci, t) > 0;
+      const vFree = free[i]! * (inSmoke ? FIRE.smokeSpeedFactor : 1) * (grid.speedFactor ? grid.speedFactor[ci]! : 1);
+      let v = vFree;
+      for (let k = 0; k < cnt; k++) {
+        const along = nbDx[k]! * hx + nbDy[k]! * hy;
+        if (along <= 0) continue;
+        const lat = Math.abs(nbDy[k]! * hx - nbDx[k]! * hy);
+        if (lat > nbL[k]!) continue;
+        const vv = (nbD[k]! - nbL[k]!) / Tgap;
+        if (vv < v) v = vv;
+      }
+      for (let k = k0; k < k1; k++) {
+        const q = 4 * solid.items[k]!;
+        const x0 = SE[q]!;
+        const y0 = SE[q + 1]!;
+        const sx = SE[q + 2]! - x0;
+        const sy = SE[q + 3]! - y0;
+        const l2 = sx * sx + sy * sy;
+        let tt = l2 > 0 ? ((px - x0) * sx + (py - y0) * sy) / l2 : 0;
+        tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+        const wx = x0 + tt * sx - px;
+        const wy = y0 + tt * sy - py;
+        const along = wx * hx + wy * hy;
+        if (along <= 0) continue;
+        if (Math.abs(wy * hx - wx * hy) > rw) continue;
+        const vv = (Math.hypot(wx, wy) - rw) / Tgap;
+        if (vv < wallAheadV) wallAheadV = vv;
+      }
+      if (wallAheadV < v) v = wallAheadV;
+      if (v < 0) v = 0;
+
+      // -- step --
+      let nx = px + hx * v * dt;
+      let ny = py + hy * v * dt;
+      if (pushX !== 0 || pushY !== 0) {
+        const pl = Math.hypot(pushX, pushY);
+        const cap = pl > 0.05 ? 0.05 / pl : 1;
+        nx += pushX * cap;
+        ny += pushY * cap;
+      }
+      let moved = true;
+      if (moveBlocked(solid, px, py, nx, ny)) {
+        // slide along whichever axis is free
+        if (!moveBlocked(solid, px, py, nx, py)) ny = py;
+        else if (!moveBlocked(solid, px, py, px, ny)) nx = px;
+        else moved = false;
+      }
+      let outVia = -1;
+      let outFrac = 1;
+      if (moved && nDoors > 0) {
+        const db = Math.floor((py - grid.doorIndex.by0) / grid.doorIndex.bsize) * grid.doorIndex.bcols + Math.floor((px - grid.doorIndex.bx0) / grid.doorIndex.bsize);
+        if (db >= 0 && db < grid.doorIndex.bcols * grid.doorIndex.brows) {
+          for (let k = grid.doorIndex.start[db]!; k < grid.doorIndex.start[db + 1]!; k++) {
+            const d = grid.doorIndex.items[k]!;
+            const L = doorLines[d]!;
+            if (!segmentsCross(px, py, nx, ny, L.ax, L.ay, L.bx, L.by)) continue;
+            if (doorShut[d] || tokens[d]! < 1) { moved = false; break; }
+            tokens[d] = tokens[d]! - 1;
+            const xe = exitOfDoor[d]!;
+            if (xe >= 0) {
+              const s0 = (px - L.ax) * L.nx + (py - L.ay) * L.ny;
+              const s1 = (nx - L.ax) * L.nx + (ny - L.ay) * L.ny;
+              if (s1 > s0) { outVia = xe; outFrac = s1 - s0 > 1e-9 ? Math.min(1, Math.max(0, -s0 / (s1 - s0))) : 1; }
+            }
+            break;
+          }
+        }
+      }
+      if (outVia >= 0) {
+        x[i] = nx;
+        y[i] = ny;
+        exitIdx[i] = outVia;
+        leave(i, outVia, t - dt + outFrac * dt);
+        exitsThisWindow++;
         continue;
       }
-      const inSmoke = hazards.fires.length > 0 && smokeDoseRate(hazards, ci, t) > 0;
-      const speed = Math.max(SIM.minSpeedMS, weidmannSpeed(nMoving / area) * (free[i]! / WEIDMANN.v0) * (inSmoke ? FIRE.smokeSpeedFactor : 1));
-      let remaining = speed * dt;
-      const T = epoch.T[e]!;
-      for (let iter = 0; iter < 4 && remaining > 1e-9; iter++) {
-        const c = cell[i]!;
-        if (ctx.exitCellFlag[e]![c]) break;
-        const r = (c / cols) | 0;
-        const col = c - r * cols;
-        let bestN = -1;
-        let bestT = Number.isFinite(T[c]!) ? T[c]! : Infinity;
-        let found = false;
-        for (let k = 0; k < 8; k++) {
-          const rr = r + NB_DR[k]!;
-          const cc = col + NB_DC[k]!;
-          if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
-          const nb = rr * cols + cc;
-          if (!epoch.walk[nb]) continue;
-          if (NB_DR[k] !== 0 && NB_DC[k] !== 0) {
-            // no corner cutting: both cardinal cells must be open
-            if (!epoch.walk[r * cols + cc] || !epoch.walk[rr * cols + col]) continue;
-          }
-          const v = T[nb]!;
-          if (v < bestT || (!found && Number.isFinite(v) && !Number.isFinite(T[c]!))) {
-            bestT = v; bestN = nb; found = true;
-          }
-        }
-        if (bestN < 0) {
-          // local minimum that is not an exit, or fully boxed in: no path
-          status[i] = STUCK;
-          active--;
-          break;
-        }
-        const tc = cellCentre(grid, bestN);
-        const dx = tc.x - x[i]!;
-        const dy = tc.y - y[i]!;
-        const d = Math.hypot(dx, dy);
-        if (d <= remaining) {
-          x[i] = tc.x;
-          y[i] = tc.y;
-          cell[i] = bestN;
-          remaining -= d;
-        } else {
-          x[i] = x[i]! + (dx / d) * remaining;
-          y[i] = y[i]! + (dy / d) * remaining;
-          remaining = 0;
-          const nc = cellOfPoint(grid, x[i]!, y[i]!);
-          if (nc) cell[i] = nc.row * cols + nc.col;
-        }
-        if (!grid.walk[cell[i]!]) wallViolations++;
+      if (moved) {
+        const nc = cellOfPoint(grid, nx, ny);
+        const nci = nc ? nc.row * cols + nc.col : -1;
+        // stepping onto a cell that is not floor (flames, an obstacle, off the plan) is refused unless that is where one already is
+        if (nci < 0 || (!epoch.walk[nci] && epoch.walk[ci] && !grid.wallBlocked[nci])) moved = false;
+        else if (!epoch.walk[nci] && !grid.walk[nci] && !grid.wallBlocked[nci] && grid.walk[ci]) moved = false;
+        else { x[i] = nx; y[i] = ny; cell[i] = nci; }
       }
-      if (status[i] === MOVING && ctx.exitCellFlag[e]![cell[i]!]) {
-        status[i] = QUEUED;
-        arrival[i] = t;
-        queues[e]!.push(i);
-      }
+      const stepLen = moved ? Math.hypot(nx - px, ny - py) : 0;
+      if (stepLen < 0.02 * dt) stall[i] = stall[i]! + dt;
+      else if (stepLen > 0.3 * dt) stall[i] = 0;
+      const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dt && T[ci]! <= ROUTE.viewTimeS;
+      slow[i] = isSlow ? 1 : 0;
+      if (isSlow) queueT[i] = queueT[i]! + dt;
+      if (moved && moveBlocked(solid, px, py, x[i]!, y[i]!)) wallViolations++; // independent of the slide logic above: must stay 0
     }
 
-    // ---- exits: FIFO service at 1/capacity seconds per person ----
-    for (let e = 0; e < E; e++) {
-      const q = queues[e]!;
-      const service = 1 / ctx.capacity[e]!;
-      while (qHead[e]! < q.length) {
-        const a = q[qHead[e]!]!;
-        if (status[a] !== QUEUED) { qHead[e] = qHead[e]! + 1; continue; }
-        const start = Math.max(arrival[a]!, nextFree[e]!);
-        const end = start + service;
-        if (end > t) break;
-        nextFree[e] = end;
-        qHead[e] = qHead[e]! + 1;
-        status[a] = OUT;
-        active--;
-        evacT[a] = end;
-        evacuationTimes.push(end);
-        lastCompletion = Math.max(lastCompletion, end);
-        exitLoad[e] = exitLoad[e]! + 1;
-        const wait = start - arrival[a]!;
-        queueWaitSum[e] = queueWaitSum[e]! + wait;
-        queueCount[e] = queueCount[e]! + 1;
-        if (wait > queueMax[e]!) queueMax[e] = wait;
-        const ci = agents[a]!.clusterIdx;
-        clusterTimeSum[ci] = clusterTimeSum[ci]! + end;
-        clusterTimeCount[ci] = clusterTimeCount[ci]! + 1;
-        clusterExitCounts[ci]![e] = clusterExitCounts[ci]![e]! + 1;
+    // ---- deadlock watchdog ----
+    if (step % windowSteps === 0) {
+      let maxDisp = 0;
+      for (let i = 0; i < N; i++) {
+        if (status[i] !== MOVING) continue;
+        const d = Math.hypot(x[i]! - refX[i]!, y[i]! - refY[i]!);
+        if (d > maxDisp) maxDisp = d;
+        refX[i] = x[i]!;
+        refY[i] = y[i]!;
       }
+      if (exitsThisWindow === 0 && pendingCount === 0 && maxDisp < 0.5) quietWindows++;
+      else quietWindows = 0;
+      exitsThisWindow = 0;
+      if (quietWindows >= 3) break; // nobody can make progress any more: the rest are counted as remaining
     }
 
     if (trace && step % traceEvery === 0) snapshot(t);
@@ -673,7 +999,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
   // People who could not get out stay where they are while the smoke keeps thickening; follow their exposure to the end (1 s steps).
   if (hazards.fires.length > 0) {
     const trapped: number[] = [];
-    for (let i = 0; i < N; i++) if (status[i] === STUCK) trapped.push(i);
+    for (let i = 0; i < N; i++) if (status[i] === STUCK || status[i] === MOVING || status[i] === PENDING) trapped.push(i);
     for (let tt = step * dt; trapped.length > 0 && tt < SIM.maxTimeS; tt += 1) {
       for (let k = trapped.length - 1; k >= 0; k--) {
         const i = trapped[k]!;
@@ -702,6 +1028,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
     else stillIn++;
   }
   const conservationOk = outCount === evacuated && deadCount === casualties && loadSum === evacuated && outCount + deadCount + stillIn === N;
+  const sortedT = Float64Array.from(evacuationTimes).sort();
+  const t95People = sortedT.length > 0 ? sortedT[Math.min(sortedT.length - 1, Math.floor(0.95 * (sortedT.length - 1) + 0.5))]! : NaN;
   return {
     evacuationTimes,
     casualties,
@@ -721,7 +1049,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSampling[], opts: SimO
     queueCount,
     queueMax,
     wallViolations,
+    exitFirstT,
+    exitLastT,
+    t95People,
     trace,
   };
 }
-

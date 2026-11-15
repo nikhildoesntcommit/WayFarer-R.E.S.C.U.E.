@@ -68,6 +68,10 @@ export function fastMarchingFlat(
   sources: number[],
   speed: number | Float32Array | Float64Array,
   h: number,
+  /** Optional blocked links between neighbouring cells (bit 1: to the east neighbour, bit 2: to the north neighbour). */
+  links?: Uint8Array,
+  /** Optional starting value per source (seconds), for sources that are not exactly on the target. */
+  seedT?: ArrayLike<number>,
 ): Float32Array {
   const n = rows * cols;
   const T = new Float32Array(n).fill(Infinity);
@@ -80,10 +84,10 @@ export function fastMarchingFlat(
     const c = idx - r * cols;
     let a = Infinity; // best known along the column axis (up/down)
     let b = Infinity; // best known along the row axis (left/right)
-    if (r > 0 && state[idx - cols] === KNOWN) a = Math.min(a, T[idx - cols]!);
-    if (r < rows - 1 && state[idx + cols] === KNOWN) a = Math.min(a, T[idx + cols]!);
-    if (c > 0 && state[idx - 1] === KNOWN) b = Math.min(b, T[idx - 1]!);
-    if (c < cols - 1 && state[idx + 1] === KNOWN) b = Math.min(b, T[idx + 1]!);
+    if (r > 0 && state[idx - cols] === KNOWN && !(links && links[idx - cols]! & 2)) a = Math.min(a, T[idx - cols]!);
+    if (r < rows - 1 && state[idx + cols] === KNOWN && !(links && links[idx]! & 2)) a = Math.min(a, T[idx + cols]!);
+    if (c > 0 && state[idx - 1] === KNOWN && !(links && links[idx - 1]! & 1)) b = Math.min(b, T[idx - 1]!);
+    if (c < cols - 1 && state[idx + 1] === KNOWN && !(links && links[idx]! & 1)) b = Math.min(b, T[idx + 1]!);
     const cc = h / spd(idx);
     if (a === Infinity && b === Infinity) return Infinity;
     if (a === Infinity) return b + cc;
@@ -106,18 +110,28 @@ export function fastMarchingFlat(
   const neighbours = (idx: number): void => {
     const r = (idx / cols) | 0;
     const c = idx - r * cols;
-    if (r > 0) relax(idx - cols);
-    if (r < rows - 1) relax(idx + cols);
-    if (c > 0) relax(idx - 1);
-    if (c < cols - 1) relax(idx + 1);
+    if (r > 0 && !(links && links[idx - cols]! & 2)) relax(idx - cols);
+    if (r < rows - 1 && !(links && links[idx]! & 2)) relax(idx + cols);
+    if (c > 0 && !(links && links[idx - 1]! & 1)) relax(idx - 1);
+    if (c < cols - 1 && !(links && links[idx]! & 1)) relax(idx + 1);
   };
 
-  for (const s of sources) {
-    if (s < 0 || s >= n || !walk[s]) continue;
-    T[s] = 0;
-    state[s] = KNOWN;
+  if (seedT) {
+    // seeded sources enter the queue with their own value and are settled in order like any other cell
+    for (let k = 0; k < sources.length; k++) {
+      const s = sources[k]!;
+      if (s < 0 || s >= n || !walk[s]) continue;
+      const t = Math.fround(seedT[k]!);
+      if (t < T[s]!) { T[s] = t; state[s] = TRIAL; heap.push(t, s); }
+    }
+  } else {
+    for (const s of sources) {
+      if (s < 0 || s >= n || !walk[s]) continue;
+      T[s] = 0;
+      state[s] = KNOWN;
+    }
+    for (const s of sources) if (s >= 0 && s < n && walk[s]) neighbours(s);
   }
-  for (const s of sources) if (s >= 0 && s < n && walk[s]) neighbours(s);
 
   while (heap.size > 0) {
     const { key, val } = heap.pop();

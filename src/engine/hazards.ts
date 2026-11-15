@@ -1,4 +1,4 @@
-import { FIRE, SIM, WEIDMANN } from '../constants';
+import { CSM, FIRE, SIM, WEIDMANN } from '../constants';
 import type { Hazard, Plan, WorldPoint } from '../types';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import { cellCentre, type Grid } from './grid';
@@ -84,6 +84,22 @@ function fireOrigin(h: Hazard): WorldPoint {
   return p.length === 0 ? { x: 0, y: 0 } : p.length === 1 ? p[0]! : polygonCentroid(p);
 }
 
+/**
+ * Route speed on open floor: full walking speed, a little less right beside a wall (so routes keep a body's clearance
+ * instead of scraping corners) and the zone factor on stairs, ramps and seating.
+ */
+export function baseSpeedField(grid: Grid): Float32Array {
+  const n = grid.rows * grid.cols;
+  const out = new Float32Array(n);
+  const lo = CSM.clearanceMinFactor;
+  for (let i = 0; i < n; i++) {
+    if (!grid.walk[i]) continue;
+    const c = lo + (1 - lo) * Math.min(1, grid.wallDist[i]! / CSM.clearanceFullM);
+    out[i] = WEIDMANN.v0 * c * (grid.speedFactor ? grid.speedFactor[i]! : 1);
+  }
+  return out;
+}
+
 export interface HazardOptions {
   /** Penalise routes that pass close to a fire (default true). false = the V1 behaviour: only the burning cells are blocked. */
   fireAvoidance?: boolean;
@@ -124,6 +140,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     for (let t = f.activeAt + tick; t <= f.activeAt + duration + tick; t += tick) times.add(Math.round(t * 1000) / 1000);
   }
   const sorted = [...times].filter((t) => t >= 0).sort((a, b) => a - b);
+  const base = baseSpeedField(grid);
 
   const epochs: FieldEpoch[] = [];
   for (const t of sorted) {
@@ -135,16 +152,13 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     }
     const blocked = new Set<string>();
     for (const [id, at] of blockedExitAt) {
-      if (t >= at) {
-        blocked.add(id);
-        for (const cell of grid.exits.get(id) ?? []) walk[cell.row * cols + cell.col] = 0;
-      }
+      if (t >= at) blocked.add(id); // the door line itself becomes solid for walkers (engine/agents.ts)
     }
     // Routing speed: full walking speed; slower in smoke and in a band around the flames so that routes bend away from them.
-    let speed: Float32Array | undefined;
+    let speed = base;
     const burning = fires.filter((f) => t >= f.activeAt);
     if (avoid && burning.length > 0) {
-      speed = new Float32Array(rows * cols).fill(WEIDMANN.v0);
+      speed = base.slice();
       for (let i = 0; i < speed.length; i++) {
         if (!walk[i]) continue;
         let k = 1;
@@ -154,13 +168,15 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
           d = Math.min(d, f.dist[i]! - flameRadius(t - f.activeAt));
         }
         if (d < SIM.fireAvoidBandM) k = Math.min(k, SIM.fireMinSpeedFactor + (1 - SIM.fireMinSpeedFactor) * Math.max(0, d) / SIM.fireAvoidBandM);
-        speed[i] = WEIDMANN.v0 * k;
+        speed[i] = base[i]! * k;
       }
     }
     const T = exitIds.map((id) => {
       if (blocked.has(id)) return new Float32Array(rows * cols).fill(Infinity);
       const src = (grid.exits.get(id) ?? []).map((c) => c.row * cols + c.col);
-      return fastMarchingFlat(walk, rows, cols, src, speed ?? WEIDMANN.v0, grid.metresPerCell);
+      const dd = grid.doorDist.get(id) ?? [];
+      const seed = src.map((c, k) => (dd[k] ?? 0) / Math.max(1e-3, speed[c]!));
+      return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, grid.links, seed);
     });
     epochs.push({ t, walk, blockedExits: blocked, T });
   }
@@ -184,7 +200,7 @@ function buildFire(grid: Grid, activeAt: number, o: WorldPoint, smokeTable: Floa
   const flameAt = new Float32Array(n).fill(Infinity);
   const smokeAt = new Float32Array(n).fill(Infinity);
   if (src >= 0) {
-    const g = fastMarchingFlat(grid.walk, rows, cols, [src], 1, grid.metresPerCell); // speed 1 m/s: seconds are metres
+    const g = fastMarchingFlat(grid.walk, rows, cols, [src], 1, grid.metresPerCell, grid.links); // speed 1 m/s: seconds are metres
     const flame = new Float32Array(Math.ceil(FIRE.maxSmokeTimeS / FIRE.stepS) + 1);
     for (let k = 0; k < flame.length; k++) flame[k] = flameRadius(k * FIRE.stepS);
     for (let i = 0; i < n; i++) {

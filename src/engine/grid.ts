@@ -1,6 +1,20 @@
 import { SIM } from '../constants';
 import type { Cell, Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
+import { buildSolidIndex, moveBlocked, nearestSolid, solidEdges, type SolidIndex } from './geometry';
+
+export interface DoorLine {
+  id: string;
+  isExit: boolean;
+  widthM: number;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  /** unit normal; for a final exit it points OUT of the building */
+  nx: number;
+  ny: number;
+}
 
 export interface Grid {
   rows: number;
@@ -13,17 +27,30 @@ export interface Grid {
   walkable: boolean[][];
   /** Same information, flat and typed (row-major) for the hot loops. */
   walk: Uint8Array;
-  /** Cells blocked by a wall polygon (before door openings were cleared). */
+  /** Cells whose centre lies inside a wall (before door openings were cleared). */
   wallBlocked: Uint8Array;
-  /** Every door's opening cells. */
+  /** Every door's opening cells (the cells straight in front of and inside the opening). */
   doors: Map<string, Cell[]>;
   /** Opening cells of exit doors only. */
   exits: Map<string, Cell[]>;
+  /** Distance (m) from each opening cell's centre to the door line, parallel to `doors`. */
+  doorDist: Map<string, number[]>;
+  /** Blocked links between neighbouring cells: bit 1 = to the east neighbour, bit 2 = to the north neighbour. */
+  links: Uint8Array;
+  /** Exact wall faces, door jambs and obstacle outlines. */
+  solid: SolidIndex;
+  /** Door centre-lines, indexed like `doorIndex`. */
+  doorLines: DoorLine[];
+  doorIndex: SolidIndex;
+  /** Distance (m) from each cell centre to the nearest solid edge, capped at the index reach. */
+  wallDist: Float32Array;
+  /** Walking-speed factor per cell (stairs, ramps, seating); null when the whole floor is level and open. */
+  speedFactor: Float32Array | null;
 }
 
 export const cellIndex = (g: Pick<Grid, 'cols'>, row: number, col: number): number => row * g.cols + col;
 
-export function cellOfPoint(g: Grid, x: number, y: number): Cell | null {
+export function cellOfPoint(g: Pick<Grid, 'originX' | 'originY' | 'metresPerCell' | 'rows' | 'cols'>, x: number, y: number): Cell | null {
   const col = Math.floor((x - g.originX) / g.metresPerCell);
   const row = Math.floor((y - g.originY) / g.metresPerCell);
   if (row < 0 || col < 0 || row >= g.rows || col >= g.cols) return null;
@@ -62,102 +89,160 @@ export function polygonTouchesRect(poly: WorldPolygon, x0: number, y0: number, x
   return false;
 }
 
+/** Is the link between two neighbouring cells open? (i and j must be 4-neighbours.) */
+export function linkOpen(g: Pick<Grid, 'links' | 'cols'>, i: number, j: number): boolean {
+  const lo = i < j ? i : j;
+  return !(g.links[lo]! & (i - j === 1 || j - i === 1 ? 1 : 2));
+}
+
 /**
- * Plan -> grid (spec §6.2).
- *  - cells whose centre lies inside the perimeter are walkable (even-odd);
- *  - wall polygons block every cell they touch (conservative, so a 0.2 m wall cannot leak between 0.5 m cells);
- *  - obstacles block cells whose centre they contain;
- *  - each door clears the wall cells across its opening and records them (exit doors also feed `exits`).
+ * Plan -> navigation grid (V4).
+ *  - a cell is floor when its centre is inside the outline and not inside a wall or an obstacle;
+ *  - walls do NOT eat cells: each wall face is an exact solid edge (engine/geometry.ts) and a link between two neighbouring
+ *    cells is closed when a solid edge passes between their centres, so a thin wall can never leak and a door keeps its
+ *    true width at any grid resolution;
+ *  - each door records the floor cells in its opening (exit doors also feed `exits`).
  */
 export function rasterize(plan: Plan): Grid {
   const m = plan.metresPerCell;
   const per = plan.buildingPerimeterWorld;
   if (per.length < 3) throw new Error('The plan has no closed perimeter.');
   const bb = boundingBox(per);
-  const rows = Math.max(1, Math.ceil((bb.maxY - bb.minY) / m));
-  const cols = Math.max(1, Math.ceil((bb.maxX - bb.minX) / m));
-  const walk = new Uint8Array(rows * cols);
-  const wallBlocked = new Uint8Array(rows * cols);
-  const g: Grid = {
-    rows, cols, metresPerCell: m, originX: bb.minX, originY: bb.minY,
-    walkable: [], walk, wallBlocked, doors: new Map(), exits: new Map(),
-  };
+  const rows = Math.max(1, Math.ceil((bb.maxY - bb.minY) / m - 1e-9));
+  const cols = Math.max(1, Math.ceil((bb.maxX - bb.minX) / m - 1e-9));
+  const n = rows * cols;
+  const walk = new Uint8Array(n);
+  const wallBlocked = new Uint8Array(n);
+  const originX = bb.minX;
+  const originY = bb.minY;
+  const base = { originX, originY, metresPerCell: m, cols, rows };
 
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) {
-      const ctr = cellCentre(g, r * cols + c);
-      if (pointInPolygon(ctr, per)) walk[r * cols + c] = 1;
-    }
+  for (let i = 0; i < n; i++) if (pointInPolygon(cellCentre(base, i), per)) walk[i] = 1;
 
-  const forPolygonCells = (poly: WorldPolygon, fn: (idx: number, r: number, c: number) => void, conservative: boolean) => {
+  const forPolygonCells = (poly: WorldPolygon, fn: (idx: number) => void) => {
+    if (poly.length < 3) return;
     const pb = boundingBox(poly);
-    const c0 = Math.max(0, Math.floor((pb.minX - g.originX) / m));
-    const c1 = Math.min(cols - 1, Math.floor((pb.maxX - g.originX) / m));
-    const r0 = Math.max(0, Math.floor((pb.minY - g.originY) / m));
-    const r1 = Math.min(rows - 1, Math.floor((pb.maxY - g.originY) / m));
+    const c0 = Math.max(0, Math.floor((pb.minX - originX) / m));
+    const c1 = Math.min(cols - 1, Math.floor((pb.maxX - originX) / m));
+    const r0 = Math.max(0, Math.floor((pb.minY - originY) / m));
+    const r1 = Math.min(rows - 1, Math.floor((pb.maxY - originY) / m));
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
-        const x0 = g.originX + c * m;
-        const y0 = g.originY + r * m;
-        const hit = conservative
-          ? polygonTouchesRect(poly, x0, y0, x0 + m, y0 + m)
-          : pointInPolygon({ x: x0 + m / 2, y: y0 + m / 2 }, poly);
-        if (hit) fn(r * cols + c, r, c);
+        if (pointInPolygon({ x: originX + (c + 0.5) * m, y: originY + (r + 0.5) * m }, poly)) fn(r * cols + c);
       }
   };
+  for (const w of plan.wallsWorld) forPolygonCells(w, (i) => { walk[i] = 0; wallBlocked[i] = 1; });
+  for (const o of plan.obstaclesWorld) forPolygonCells(o, (i) => { walk[i] = 0; });
 
-  for (const w of plan.wallsWorld) {
-    forPolygonCells(w, (i) => { walk[i] = 0; wallBlocked[i] = 1; }, true);
-  }
-  for (const o of plan.obstaclesWorld) {
-    forPolygonCells(o, (i) => { walk[i] = 0; }, false);
-  }
+  const edges = solidEdges(plan);
+  const solid = buildSolidIndex(edges, bb.minX, bb.minY, bb.maxX, bb.maxY, Math.max(0.8, m * 1.5));
 
+  // ---- doors ----
+  const doors = new Map<string, Cell[]>();
+  const exits = new Map<string, Cell[]>();
+  const doorDist = new Map<string, number[]>();
+  const doorLines: DoorLine[] = [];
+  const half = SIM.wallThicknessM / 2;
   for (const d of plan.doors) {
     const dx = d.endWorld.x - d.startWorld.x;
     const dy = d.endWorld.y - d.startWorld.y;
     const len = Math.hypot(dx, dy) || 1e-9;
     const ux = dx / len;
     const uy = dy / len;
-    const tol = SIM.doorEndToleranceCells * m;
-    const maxPerp = SIM.wallThicknessM / 2 + SIM.doorBandCells * m;
-    const minX = Math.min(d.startWorld.x, d.endWorld.x) - maxPerp - m;
-    const maxX = Math.max(d.startWorld.x, d.endWorld.x) + maxPerp + m;
-    const minY = Math.min(d.startWorld.y, d.endWorld.y) - maxPerp - m;
-    const maxY = Math.max(d.startWorld.y, d.endWorld.y) + maxPerp + m;
-    const c0 = Math.max(0, Math.floor((minX - g.originX) / m));
-    const c1 = Math.min(cols - 1, Math.floor((maxX - g.originX) / m));
-    const r0 = Math.max(0, Math.floor((minY - g.originY) / m));
-    const r1 = Math.min(rows - 1, Math.floor((maxY - g.originY) / m));
-    const band: Cell[] = [];
-    const loose: Cell[] = [];
+    let nx = -uy;
+    let ny = ux;
+    const reach = half + m;
+    const c0 = Math.max(0, Math.floor((Math.min(d.startWorld.x, d.endWorld.x) - reach - originX) / m));
+    const c1 = Math.min(cols - 1, Math.floor((Math.max(d.startWorld.x, d.endWorld.x) + reach - originX) / m));
+    const r0 = Math.max(0, Math.floor((Math.min(d.startWorld.y, d.endWorld.y) - reach - originY) / m));
+    const r1 = Math.min(rows - 1, Math.floor((Math.max(d.startWorld.y, d.endWorld.y) + reach - originY) / m));
+    // 1. the wall cells inside the opening become floor
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
-        const ctr = cellCentre(g, r * cols + c);
-        const px = ctr.x - d.startWorld.x;
-        const py = ctr.y - d.startWorld.y;
+        const px = originX + (c + 0.5) * m - d.startWorld.x;
+        const py = originY + (r + 0.5) * m - d.startWorld.y;
         const along = px * ux + py * uy;
         const perp = Math.abs(-px * uy + py * ux);
-        if (along < -tol || along > len + tol) continue;
-        if (perp <= maxPerp && wallBlocked[r * cols + c]) band.push({ row: r, col: c });
-        else if (perp <= m * 0.75) loose.push({ row: r, col: c });
+        if (along >= 0 && along <= len && perp <= half + 1e-6 && wallBlocked[r * cols + c]) {
+          walk[r * cols + c] = 1;
+          wallBlocked[r * cols + c] = 0;
+        }
       }
-    let cells = band;
-    if (cells.length === 0) cells = loose; // door drawn where no wall cell exists: open the cells under it
+    // 2. opening cells: floor cells straight in front of (or inside) the opening
+    const cells: Cell[] = [];
+    const dists: number[] = [];
+    const maxPerp = half + m * 0.75;
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        if (!walk[r * cols + c]) continue;
+        const px = originX + (c + 0.5) * m - d.startWorld.x;
+        const py = originY + (r + 0.5) * m - d.startWorld.y;
+        const along = px * ux + py * uy;
+        const perp = Math.abs(-px * uy + py * ux);
+        if (along >= 0 && along <= len && perp <= maxPerp) { cells.push({ row: r, col: c }); dists.push(perp); }
+      }
     if (cells.length === 0) {
-      const mid = { x: (d.startWorld.x + d.endWorld.x) / 2, y: (d.startWorld.y + d.endWorld.y) / 2 };
-      const cell = cellOfPoint(g, mid.x, mid.y);
-      if (cell) cells = [cell];
+      // a door narrower than the grid, or drawn off the floor: use the floor cell nearest to its middle
+      const mx = (d.startWorld.x + d.endWorld.x) / 2;
+      const my = (d.startWorld.y + d.endWorld.y) / 2;
+      let best = -1;
+      let bd = Infinity;
+      for (let r = r0; r <= r1; r++)
+        for (let c = c0; c <= c1; c++) {
+          if (!walk[r * cols + c]) continue;
+          const dd = Math.hypot(originX + (c + 0.5) * m - mx, originY + (r + 0.5) * m - my);
+          if (dd < bd) { bd = dd; best = r * cols + c; }
+        }
+      if (best < 0) {
+        const cell = cellOfPoint(base, mx, my);
+        if (cell) { best = cell.row * cols + cell.col; walk[best] = 1; wallBlocked[best] = 0; bd = 0; }
+      }
+      if (best >= 0) { cells.push({ row: (best / cols) | 0, col: best % cols }); dists.push(bd); }
     }
-    for (const cell of cells) {
-      const i = cell.row * cols + cell.col;
-      walk[i] = 1;
-      wallBlocked[i] = 0;
+    doors.set(d.id, cells);
+    doorDist.set(d.id, dists);
+    if (d.isExit) {
+      exits.set(d.id, cells);
+      // the normal of an exit points away from the building
+      const mx = (d.startWorld.x + d.endWorld.x) / 2;
+      const my = (d.startWorld.y + d.endWorld.y) / 2;
+      const off = half + 0.3;
+      const inA = pointInPolygon({ x: mx + nx * off, y: my + ny * off }, per);
+      const inB = pointInPolygon({ x: mx - nx * off, y: my - ny * off }, per);
+      if (inA && !inB) { nx = -nx; ny = -ny; }
     }
-    g.doors.set(d.id, cells);
-    if (d.isExit) g.exits.set(d.id, cells);
+    doorLines.push({ id: d.id, isExit: d.isExit, widthM: d.widthM, ax: d.startWorld.x, ay: d.startWorld.y, bx: d.endWorld.x, by: d.endWorld.y, nx, ny });
+  }
+  const doorEdges = new Float64Array(doorLines.length * 4);
+  doorLines.forEach((l, i) => doorEdges.set([l.ax, l.ay, l.bx, l.by], 4 * i));
+  const doorIndex = buildSolidIndex(doorEdges, bb.minX, bb.minY, bb.maxX, bb.maxY, 0.6);
+
+  // ---- links and wall distance ----
+  const links = new Uint8Array(n);
+  const wallDist = new Float32Array(n);
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      const x = originX + (c + 0.5) * m;
+      const y = originY + (r + 0.5) * m;
+      let bits = 0;
+      if (c === cols - 1 || !walk[i] || !walk[i + 1] || moveBlocked(solid, x, y, x + m, y)) bits |= 1;
+      if (r === rows - 1 || !walk[i] || !walk[i + cols] || moveBlocked(solid, x, y, x, y + m)) bits |= 2;
+      links[i] = bits;
+      wallDist[i] = walk[i] ? Math.min(solid.reachM, nearestSolid(solid, x, y)) : 0;
+    }
+
+  let speedFactor: Float32Array | null = null;
+  for (const z of plan.zones ?? []) {
+    if (z.polygonWorld.length < 3 || !(z.speedFactor > 0) || z.speedFactor >= 1) continue;
+    speedFactor ??= new Float32Array(n).fill(1);
+    const sf = speedFactor;
+    forPolygonCells(z.polygonWorld, (i) => { sf[i] = Math.min(sf[i]!, Math.max(0.2, z.speedFactor)); });
   }
 
-  g.walkable = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => walk[r * cols + c] === 1));
-  return g;
+  return {
+    rows, cols, metresPerCell: m, originX, originY,
+    walkable: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => walk[r * cols + c] === 1)),
+    walk, wallBlocked, doors, exits, doorDist, links, solid, doorLines, doorIndex, wallDist, speedFactor,
+  };
 }

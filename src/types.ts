@@ -59,6 +59,27 @@ export interface Hazard {
   activeAtSeconds: number;
 }
 
+/** Floor where people walk more slowly: stairs, a ramp, rows of fixed seats. */
+export interface SpeedZone {
+  id: string;
+  kind: 'stairs' | 'ramp' | 'seating' | 'rough';
+  label: string;
+  polygonWorld: WorldPolygon;
+  /** walking speed here relative to open level floor (0.2 .. 1) */
+  speedFactor: number;
+}
+
+/** A picture (a photographed or scanned floor plan) shown under the drawing so it can be traced. Stored with the plan, offline. */
+export interface Underlay {
+  dataUrl: string;
+  /** world position of the image's lower-left corner and its size in metres */
+  x: number;
+  y: number;
+  widthM: number;
+  heightM: number;
+  opacity: number;
+}
+
 /** A drawn wall centre-line. wallsWorld polygons are derived from these. */
 export interface WallSegment {
   id: string;
@@ -90,6 +111,16 @@ export interface Plan {
   wallSegments?: WallSegment[];
   /** Per-cluster exit override. Required for the "reassign cluster to Exit B" what-if. */
   clusterExitAssignment?: Record<string, string>;
+  // ---- V4 ----
+  /** Stairs, ramps and other slow floor. */
+  zones?: SpeedZone[];
+  /** How quickly people react to the alarm (constants.RESPONSE_PRESETS). Absent = 'typical'. */
+  response?: 'drilled' | 'typical' | 'slow';
+  /** Labels for obstacles, parallel to obstaclesWorld (furniture, pillars, a stage). */
+  obstacleLabels?: string[];
+  underlay?: Underlay;
+  /** How a scanned plan was captured and how well the walls were supported by the data. */
+  scanInfo?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
 }
 
 export interface MapScenario {
@@ -151,6 +182,15 @@ export interface SimulationResult {
   clusterMeanTimes?: Record<string, number>;
   clusterExitShare?: Record<string, Record<string, number>>;
   clusterPeople?: Record<string, number>;
+  /** 5th and 95th percentile of the time the last person leaves, across trials (the spread a planner should expect). */
+  p05?: number;
+  /** Median over trials of the time by which 95% of the people who got out had left. */
+  t95People?: number;
+  /** Mean flow (persons/s) through each exit while it was busy, and the handbook (SFPE) capacity it is limited to. */
+  exitFlowRates?: Record<string, number>;
+  exitCapacities?: Record<string, number>;
+  /** Engine that produced the result. */
+  engine?: string;
   /** Present for Path C results. */
   mapStats?: MapSimStats;
 }
