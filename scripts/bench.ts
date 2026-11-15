@@ -13,7 +13,7 @@ const record = {
   rows: rows.map((r) => ({ people: r.people, setupMs: Math.round(r.setupMs), trialMs: Math.round(r.trialMs), simulatedS: Math.round(r.simulatedS) })),
 };
 mkdirSync('docs/bench', { recursive: true });
-const file = `docs/bench/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+const file = `docs/bench/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.json`;
 writeFileSync(file, `${JSON.stringify(record, null, 1)}\n`);
 console.log(file);
 console.table(record.rows);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { APP, MONTE_CARLO } from './constants';
+import { INTENDED_USE } from './intendedUse';
 
 type Tab = 'project' | 'guide' | 'build';
 const TABS: { id: Tab; label: string }[] = [
@@ -157,7 +158,10 @@ function Build() {
         <li><strong>Assumed, not measured:</strong> shelter capacity (10 % of a town’s population), the share of people ordered to leave, the smoke dose times, group sizes and how long companions wait for each other. Behaviour is not yet calibrated against recorded drills.</li>
         <li><strong>“Caught on the way”</strong> on the map path means exposed to the hazard on a road when it arrived. It is not a death count.</li>
       </ul>
-      <p className="callout">{APP.disclaimer}</p>
+      <h2>{INTENDED_USE.title}</h2>
+      <div className="callout" data-testid="help-intended-use">
+        {INTENDED_USE.paragraphs.map((p) => <p key={p} style={{ margin: '4px 0' }}>{p}</p>)}
+      </div>
     </div>
   );
 }

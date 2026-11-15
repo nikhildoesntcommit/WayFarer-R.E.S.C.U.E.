@@ -1,3 +1,4 @@
+import { INTENDED_USE } from '../intendedUse';
 import { fmtRange } from '../utils/stats';
 import { peopleSources } from '../utils/sources';
 import { exitLabels } from '../ai/rules';
@@ -88,7 +89,7 @@ export function buildReport(args: {
       seed,
       runs: result.runs,
       generated: (args.now ?? new Date()).toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
-      disclaimer: APP.disclaimer,
+      disclaimer: `${INTENDED_USE.paragraphs[0]} ${INTENDED_USE.paragraphs[1]} ${INTENDED_USE.paragraphs[2]} ${INTENDED_USE.paragraphs[3]}`,
       dataTier: args.dataTier,
       version: APP.version,
     },

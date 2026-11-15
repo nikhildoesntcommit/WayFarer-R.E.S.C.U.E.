@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
+    // tests run as someone who has already read the first-run notice; e2e/firstrun.spec.ts tests the notice itself
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'wayfarer.intendedUse.v', value: '1' }] }] },
     // serviceWorkers allowed: the offline test depends on them
   },
   webServer: {

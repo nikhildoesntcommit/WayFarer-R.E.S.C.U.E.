@@ -4,13 +4,13 @@
  */
 import { writeFileSync } from 'node:fs';
 import { APP, CSM, PRE_MOVEMENT, SIM } from '../src/constants';
-import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, sensitivity, timing } from '../src/engine/__tests__/cases';
+import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, sensitivity } from '../src/engine/__tests__/cases';
 
 const f = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : 'n/a');
 const pct = (a: number, b: number) => `${(((a - b) / b) * 100).toFixed(1)}%`;
 const L: string[] = [];
 L.push(`# What was measured: ${APP.modelVersion}`, '');
-L.push('This file is written by `npm run validate`. Every number below was produced by running the simulator in this repository;');
+L.push('This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;');
 L.push('nothing here is copied from a paper or estimated. The same cases are asserted in `src/engine/__tests__/validation.test.ts`.', '');
 L.push('**What this is not.** These are checks of the model against itself, against hand calculations and against published');
 L.push('reference values. The model has **not** been compared with a filmed evacuation of a real building, and no figure here');
@@ -56,10 +56,9 @@ L.push('## 5. Walls, interior doors and corners', '');
 L.push(`- 120 people in a room whose only way out is through a 0.9 m interior door into the next room: flow through the building ${f(id.flow)} p/s (SFPE capacity of that door ${f(id.sfpe)} p/s), ${id.out} out, ${id.remaining} left inside, ${id.wallCrossings} wall crossings.`);
 L.push(`- 20 people round the corner of an L-shaped corridor 2 m wide: ${ct.out} out, ${ct.wallCrossings} wall crossings, last out at ${f(ct.lastS, 1)} s.`, '');
 
-L.push('## 6. Cost of one trial on the machine that wrote this file', '');
-L.push('| People | Set-up (ms) | One trial (ms) |', '|---|---|---|');
-for (const n of [100, 500, 1200, 3000]) { const t = timing(n); L.push(`| ${t.people} | ${t.setupMs.toFixed(0)} | ${t.trialMs.toFixed(0)} |`); }
-L.push('', 'Timings are from one desktop computer (Node.js) and will be several times longer on a phone. They are not a promise about any other device.', '');
+L.push('## 6. Cost of a trial', '');
+L.push('Timings depend on the machine, so they are not in this file (which must come out the same wherever it is generated).');
+L.push('They are recorded per device in `docs/bench/` by `npm run bench` and by Diagnostics -> Measure this device in the app.', '');
 
 L.push('## Model settings in force', '');
 L.push(`- time gap T = ${CSM.timeGapS} s, body radius adult ${CSM.radius.adult} m, neighbour repulsion ${CSM.neighbourStrength} / ${CSM.neighbourRangeM} m, wall repulsion ${CSM.wallStrength} / ${CSM.wallRangeM} m`);
