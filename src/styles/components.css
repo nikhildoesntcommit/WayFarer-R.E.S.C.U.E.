@@ -345,3 +345,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .room-mini { position: fixed; right: 10px; top: 10px; width: min(46vw, 230px); height: min(46vw, 230px); border: 2px solid var(--ink); border-radius: var(--radius); z-index: 4; background: var(--paper); }
 .room-mini.big { position: absolute; left: 50%; top: 10px; right: auto; transform: translateX(-50%); width: min(92vw, 62vh); height: min(92vw, 62vh); }
 .warnings li { margin: 1px 0; }
+
+/* storage failure banner (PLAT-02) */
+.save-notice { position: sticky; top: 0; z-index: 20; padding: 8px 12px; background: var(--vermillion); color: #fff; font-size: 0.92rem; }
+.save-notice .btn { background: #fff; color: var(--ink); margin-left: 6px; }

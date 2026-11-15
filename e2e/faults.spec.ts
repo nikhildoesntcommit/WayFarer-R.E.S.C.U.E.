@@ -1,0 +1,58 @@
+import { expect, test, type Page } from '@playwright/test';
+import { buildRoom } from './helpers';
+
+/** Switch a named fault on for this tab (see src/diagnostics/faults.ts). */
+const fault = (page: Page, name: string | null) => page.evaluate((n) => (n ? sessionStorage.setItem('wayfarer.fault', n) : sessionStorage.removeItem('wayfarer.fault')), name);
+
+test('a screen that throws while rendering shows a recovery screen, the plan survives, and the problem is logged', async ({ page }) => {
+  await buildRoom(page);
+  await page.waitForTimeout(800); // let the autosave (500 ms) write the plan
+  await fault(page, 'render');
+  await page.reload();
+  await expect(page.getByTestId('error-boundary')).toContainText('has not been lost');
+  // the fault is still on: trying again fails again, and the recovery screen is still there (no blank page)
+  await page.getByTestId('error-retry').click();
+  await expect(page.getByTestId('error-boundary')).toBeVisible();
+  await fault(page, null);
+  await page.getByTestId('error-retry').click();
+  // back on the marking screen with the plan intact: two exits and the people area drawn by buildRoom
+  await expect(page.getByTestId('plan-canvas')).toBeVisible();
+  await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
+  await expect(page.getByTestId('next')).toBeEnabled();
+  await page.goto('/diagnostics');
+  await expect(page.getByTestId('diag-log')).toContainText('Injected fault: render');
+});
+
+test('a simulation worker that dies part-way is replaced and the run still completes with every trial', async ({ page }) => {
+  await buildRoom(page);
+  await fault(page, 'worker-once');
+  await page.getByTestId('next').click();
+  await page.waitForURL('**/simulate');
+  await page.getByTestId('view-results').click({ timeout: 120_000 }).catch(() => undefined);
+  await page.waitForURL('**/results', { timeout: 120_000 });
+  // 200 trials, none lost and none counted twice; 40 people out in each
+  await expect(page.getByRole('row', { name: /Trials/ })).toContainText('200');
+  await expect(page.getByRole('row', { name: /^Evacuated/ })).toContainText('40.0');
+  await page.goto('/diagnostics');
+  await expect(page.getByTestId('diag-log')).toContainText(/Simulation worker \d+ failed/);
+});
+
+test('if every worker keeps dying the run stops with a message a person can act on', async ({ page }) => {
+  await buildRoom(page);
+  await fault(page, 'worker-always');
+  await page.getByTestId('next').click();
+  await page.waitForURL('**/simulate');
+  await expect(page.getByRole('alert')).toContainText(/background worker failed/, { timeout: 60_000 });
+  await expect(page.getByRole('button', { name: /Back to marking/ })).toBeVisible();
+});
+
+test('when the device refuses to store the plan the user is told and can take the plan out as a file', async ({ page }) => {
+  await page.goto('/');
+  await fault(page, 'storage');
+  await buildRoom(page);
+  await expect(page.getByTestId('save-notice')).toContainText('Not saved to this device', { timeout: 10_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-notice-export').click()]);
+  expect(download.suggestedFilename()).toMatch(/\.wayfarer\.json$/);
+  // the plan is still usable in the tab
+  await expect(page.getByTestId('next')).toBeEnabled();
+});

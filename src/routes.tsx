@@ -16,6 +16,7 @@ import { MarkingStage } from './marking/MarkingStage';
 import { SimulationStage } from './simulation/SimulationStage';
 import { ResultsStage } from './results/ResultsStage';
 import { ReportStage } from './report/ReportStage';
+import { DiagnosticsPage } from './diagnostics/DiagnosticsPage';
 
 export function AppRoutes() {
   return (
@@ -40,6 +41,7 @@ export function AppRoutes() {
       <Route path="/results" element={<ResultsStage />} />
       <Route path="/whatif" element={<ResultsStage whatIfOpen />} />
       <Route path="/report" element={<ReportStage />} />
+      <Route path="/diagnostics" element={<DiagnosticsPage />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

@@ -34,6 +34,8 @@ export const MONTE_CARLO = {
   /** runs = clamp(agentRunBudget / people, minRuns, defaultRuns) */
   agentRunBudget: 240_000,
   maxWorkers: 8,
+  workerBatch: 10, // trials a worker finishes before handing them back (what is lost at most if it dies)
+  workerRetries: 2, // replacements started for a worker that dies before the run is given up
   searchRuns: 100,
   bootstrapIterations: 1000,
   progressEvery: 20, // runs between progress messages

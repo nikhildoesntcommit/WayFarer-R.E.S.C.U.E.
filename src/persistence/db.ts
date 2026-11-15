@@ -2,6 +2,8 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { MapScenario, Plan } from '../types';
 import { useApp } from '../store';
 import { migratePlan } from '../utils/migrate';
+import { faultOn } from '../diagnostics/faults';
+import { logEvent } from '../diagnostics/log';
 
 interface WayfarerDB extends DBSchema {
   plans: { key: string; value: Plan; indexes: { 'by-updated': number } };
@@ -29,7 +31,16 @@ function db(): Promise<IDBPDatabase<WayfarerDB>> {
 }
 
 export async function savePlan(plan: Plan): Promise<void> {
+  if (faultOn('storage')) throw new DOMException('Injected fault: storage', 'QuotaExceededError');
   await (await db()).put('plans', plan);
+}
+
+/** A storage failure in words a person can act on. */
+export function describeSaveError(e: unknown): string {
+  const name = e instanceof DOMException || e instanceof Error ? e.name : '';
+  if (name === 'QuotaExceededError') return 'The storage this browser allows the app is full.';
+  if (name === 'SecurityError' || name === 'InvalidStateError') return 'This browser is not letting the app store anything (private browsing, or storage is blocked).';
+  return 'The browser could not write to its storage.';
 }
 
 export async function loadLastPlan(): Promise<Plan | null> {
@@ -120,7 +131,13 @@ export async function initPersistence(): Promise<void> {
       if (cur.plan) jobs.push(savePlan(cur.plan));
       if (cur.scenario) jobs.push(saveScenario(cur.scenario));
       jobs.push(setSetting('analystName', cur.analystName), setSetting('mentorName', cur.mentorName));
-      Promise.all(jobs).catch((e) => console.warn('Autosave failed.', e));
+      Promise.all(jobs)
+        .then(() => { if (store.getState().saveError) store.setState({ saveError: null }); })
+        .catch((e: unknown) => {
+          // never silent: the user is told, and offered the plan as a file (App.tsx)
+          logEvent('storage', 'Autosave failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+          store.setState({ saveError: describeSaveError(e) });
+        });
     }, AUTOSAVE_DEBOUNCE_MS);
   });
 }

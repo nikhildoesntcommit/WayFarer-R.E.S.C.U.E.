@@ -310,8 +310,12 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
     setTool(t);
   };
 
-  const validation = checked && checked.plan === plan ? checked.v : null;
-  const lastValidation = checked?.v ?? null;
+  // Until the first (deferred) check has landed, the bar is filled by one synchronous check, so that it is on screen in
+  // the same paint as the canvas: a bar that appears a moment later resizes the canvas under the user's finger.
+  const firstCheck = useRef<{ plan: Plan; v: Validation } | null>(null);
+  if (plan && !checked && firstCheck.current?.plan !== plan) firstCheck.current = { plan, v: validatePlan(plan) };
+  const validation = checked && checked.plan === plan ? checked.v : !checked && firstCheck.current?.plan === plan ? firstCheck.current.v : null;
+  const lastValidation = checked?.v ?? firstCheck.current?.v ?? null;
 
   /** Where the pointer lands: corners, wall middles, walls, round angles, alignment, grid (draw/model.ts). */
   const doSnap = (p: WorldPoint, from?: WorldPoint | null, ignorePoint?: WorldPoint | null, ignore?: Set<string>): WorldPoint => {

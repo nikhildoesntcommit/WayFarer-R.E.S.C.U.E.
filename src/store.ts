@@ -15,6 +15,8 @@ interface AppState {
   analystName: string;
   mentorName: string;
   hydrated: boolean;
+  /** Why the last attempt to save to the device failed (null = saving works). */
+  saveError: string | null;
 
   setSource: (s: Source | null) => void;
   setPlan: (p: Plan | null) => void;
@@ -40,6 +42,7 @@ export const useApp = create<AppState>((set, get) => ({
   analystName: '',
   mentorName: '',
   hydrated: false,
+  saveError: null,
 
   setSource: (source) => set({ source }),
   setPlan: (plan) => set({ plan, result: null, findings: [] }),

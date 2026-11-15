@@ -12,8 +12,16 @@ import './styles/global.css';
 import './styles/components.css';
 import { App } from './App';
 import { initSettings } from './settings';
+import { installGlobalHandlers, logEvent } from './diagnostics/log';
+import { faultOn } from './diagnostics/faults';
+import { setEngineHooks } from './engine/hooks';
 
 initSettings();
+installGlobalHandlers();
+setEngineHooks({
+  log: (message, detail) => logEvent('worker', message, detail),
+  workerFailAfter: (attempt) => (faultOn('worker-always') ? 2 : faultOn('worker-once') && attempt === 0 ? 3 : undefined),
+});
 
 registerSW({ immediate: true });
 

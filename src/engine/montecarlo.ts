@@ -4,6 +4,7 @@ import { percentileSorted } from '../utils/stats';
 import type { TraceFrame } from './agents';
 import { InvalidDoorError } from './doors';
 import { absorb, finalizeTally, runMonteCarloSync, type AggMeta, type ProgressInfo, type Tally } from './pipeline';
+import { engineHooks } from './hooks';
 
 export interface MonteCarloOutput {
   result: SimulationResult;
@@ -65,37 +66,60 @@ export function startMonteCarlo(
       stopAll();
       reject(err);
     };
-    for (let k = 0; k < n; k++) {
+    const report = () => {
+      const s = Float64Array.from(lasts).sort();
+      onProgress?.({ completed, total: runs, p50: percentileSorted(s, 50), p95: percentileSorted(s, 95) });
+    };
+    const every = Math.max(1, Math.min(MONTE_CARLO.progressEvery, Math.ceil(runs / 20)));
+    /** Start (or restart) the worker that owns trial indices k, k + n, k + 2n, ... from index `from` on. */
+    const spawn = (k: number, from: number, attempt: number) => {
       const worker = new Worker(new URL('./montecarlo.worker.ts', import.meta.url), { type: 'module' });
       workers.push(worker);
+      let next = from; // first trial index of this share that has not been handed back yet
+      let pending = 0; // trials counted in the progress bar but not yet handed back
+      const pendingLasts: number[] = [];
+      const crashed = (message: string) => {
+        if (settled) return;
+        worker.terminate();
+        engineHooks().log?.(`Simulation worker ${k} failed (attempt ${attempt + 1})`, message);
+        // forget the trials it had run but never delivered, then let a replacement do the rest of its share
+        completed -= pending;
+        for (const v of pendingLasts) { const i = lasts.lastIndexOf(v); if (i >= 0) lasts.splice(i, 1); }
+        if (attempt < MONTE_CARLO.workerRetries) spawn(k, next, attempt + 1);
+        else fail(new SimulationError(`The simulation stopped: a background worker failed ${attempt + 1} times (${message}). Close other tabs or apps to free memory and run it again.`));
+      };
       worker.onmessage = (ev: MessageEvent) => {
         const msg = ev.data as { type: string } & Record<string, unknown>;
         if (msg.type === 'run') {
           completed++;
+          pending++;
           const last = msg.last as number;
-          if (Number.isFinite(last)) lasts.push(last);
-          if (completed % Math.max(1, Math.min(MONTE_CARLO.progressEvery, Math.ceil(runs / 20))) === 0 || completed === runs) {
-            const s = Float64Array.from(lasts).sort();
-            onProgress?.({ completed, total: runs, p50: percentileSorted(s, 50), p95: percentileSorted(s, 95) });
-          }
+          if (Number.isFinite(last)) { lasts.push(last); pendingLasts.push(last); }
+          if (completed % every === 0 || completed === runs) report();
         } else if (msg.type === 'trace') onTrace?.(msg.trace as TraceFrame[]);
-        else if (msg.type === 'done') {
+        else if (msg.type === 'batch' || msg.type === 'done') {
           const t = msg.tally as Tally;
           meta = msg.meta as AggMeta;
           if (!total) total = t;
           else absorb(total, t);
+          pending = 0;
+          pendingLasts.length = 0;
+          if (msg.type === 'batch') { next = msg.next as number; return; }
           worker.terminate();
           if (++finished === n && !settled) {
             settled = true;
             resolve({ result: finalizeTally(total, meta, masterSeed) });
           }
-        } else if (msg.type === 'error') {
+        } else if (msg.type === 'crash') crashed(String(msg.message));
+        else if (msg.type === 'error') {
           fail(Object.assign(new SimulationError(String(msg.message)), { doorId: msg.doorId as string | undefined, widthM: msg.widthM as number | undefined }));
         }
       };
-      worker.onerror = (ev) => fail(new SimulationError(ev.message || 'The simulation worker failed.'));
-      worker.postMessage({ plan, runs, masterSeed, first: k, stride: n });
-    }
+      worker.onerror = (ev) => crashed(ev.message || 'the worker could not be started');
+      const failAfter = engineHooks().workerFailAfter?.(attempt);
+      worker.postMessage({ plan, runs, masterSeed, first: k, stride: n, from, failAfter });
+    };
+    for (let k = 0; k < n; k++) spawn(k, 0, 0);
   });
   return {
     promise,
