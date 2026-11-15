@@ -275,6 +275,19 @@ export function addWalls(plan: Plan, walls: WallSegment[]): Plan {
 // Shapes
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** Add obstacles, keeping labels and ids in step with the polygons (three parallel lists until obstacles become objects). */
+export function addObstacles(plan: Plan, polys: WorldPolygon[], label: string, newId: () => string): Plan {
+  const n = plan.obstaclesWorld.length;
+  const labels = Array.from({ length: n }, (_, k) => plan.obstacleLabels?.[k] ?? '');
+  const ids = Array.from({ length: n }, (_, k) => plan.obstacleIds?.[k] ?? `obstacle-${k + 1}`);
+  return { ...plan, obstaclesWorld: [...plan.obstaclesWorld, ...polys], obstacleLabels: [...labels, ...polys.map(() => label)], obstacleIds: [...ids, ...polys.map(() => newId())] };
+}
+
+export function removeObstacle(plan: Plan, index: number): Plan {
+  const keep = <T,>(a: T[] | undefined): T[] | undefined => (a ? a.filter((_, i) => i !== index) : a);
+  return { ...plan, obstaclesWorld: plan.obstaclesWorld.filter((_, i) => i !== index), obstacleLabels: keep(plan.obstacleLabels), obstacleIds: keep(plan.obstacleIds) };
+}
+
 export const rectPoly = (a: WorldPoint, b: WorldPoint): WorldPolygon => {
   const x0 = Math.min(a.x, b.x);
   const x1 = Math.max(a.x, b.x);

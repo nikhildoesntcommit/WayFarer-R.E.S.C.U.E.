@@ -1,0 +1,172 @@
+{
+ "version": 1,
+ "id": "plan one",
+ "name": "Old hall (v1)",
+ "source": "draw",
+ "metresPerCell": 0.5,
+ "buildingPerimeterWorld": [],
+ "wallsWorld": [],
+ "obstaclesWorld": [],
+ "wallSegments": [
+  {
+   "id": "w 1",
+   "a": {
+    "x": 0,
+    "y": 0
+   },
+   "b": {
+    "x": 12,
+    "y": 0
+   }
+  },
+  {
+   "id": "w 2",
+   "a": {
+    "x": 12,
+    "y": 0
+   },
+   "b": {
+    "x": 12,
+    "y": 8
+   }
+  },
+  {
+   "id": "w 3",
+   "a": {
+    "x": 12,
+    "y": 8
+   },
+   "b": {
+    "x": 0,
+    "y": 8
+   }
+  },
+  {
+   "id": "w 4",
+   "a": {
+    "x": 0,
+    "y": 8
+   },
+   "b": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "w 5",
+   "a": {
+    "x": 6,
+    "y": 0
+   },
+   "b": {
+    "x": 6,
+    "y": 8
+   }
+  }
+ ],
+ "doors": [
+  {
+   "id": "d1",
+   "wallId": "w 1",
+   "startWorld": {
+    "x": 2,
+    "y": 0
+   },
+   "endWorld": {
+    "x": 3.2,
+    "y": 0
+   },
+   "widthM": 1.2,
+   "isExit": true
+  },
+  {
+   "id": "d2",
+   "wallId": "w 5",
+   "startWorld": {
+    "x": 6,
+    "y": 3
+   },
+   "endWorld": {
+    "x": 6,
+    "y": 4
+   },
+   "widthM": 1.0,
+   "isExit": true
+  }
+ ],
+ "zones": [
+  {
+   "id": "z1",
+   "label": "Left",
+   "polygonWorld": [
+    {
+     "x": 1,
+     "y": 1
+    },
+    {
+     "x": 5,
+     "y": 1
+    },
+    {
+     "x": 5,
+     "y": 7
+    },
+    {
+     "x": 1,
+     "y": 7
+    }
+   ],
+   "people": 25,
+   "groupMix": {
+    "adult": 80,
+    "child": 20,
+    "elderly": 0,
+    "wheelchair": 0
+   }
+  },
+  {
+   "id": "z2",
+   "label": "Right",
+   "polygonWorld": [
+    {
+     "x": 7,
+     "y": 1
+    },
+    {
+     "x": 11,
+     "y": 1
+    },
+    {
+     "x": 11,
+     "y": 7
+    },
+    {
+     "x": 7,
+     "y": 7
+    }
+   ],
+   "people": 15,
+   "groupMix": {
+    "adult": 1,
+    "child": 0,
+    "elderly": 0,
+    "wheelchair": 0
+   }
+  }
+ ],
+ "hazards": [
+  {
+   "id": "h1",
+   "kind": "blocked_exit",
+   "doorId": "d1",
+   "activeAtSeconds": 90
+  }
+ ],
+ "alarmTimeSeconds": 10,
+ "masterSeed": 7,
+ "createdAt": 1700000000000,
+ "updatedAt": 1700000100000,
+ "clusterExitAssignment": {
+  "z2": "d1"
+ }
+}

@@ -6,7 +6,7 @@ import { RESPONSE_PRESETS, SPEED_ZONES } from '../constants';
 import { COLOURS, label as drawLabel, onUnderlayLoaded, polyPath, renderPlan, scaleBar } from '../draw/render';
 import { emptyPlan, newCluster, newHotspot, nearestSegment, placeDoor, quickGeometry, rebuildPlan, scalePlan, uid } from '../draw/tools';
 import {
-  addWalls, deleteWall, furnitureGrid, movePoly, moveVertex, moveWall, rectangleWalls, rectPoly, roomAt, setWallLength, slideDoor, snapPoint, splitWall,
+  addObstacles, addWalls, deleteWall, furnitureGrid, movePoly, moveVertex, moveWall, rectangleWalls, rectPoly, removeObstacle, roomAt, setWallLength, slideDoor, snapPoint, splitWall,
   type SnapResult,
 } from '../draw/model';
 import { estimatePlan, type Estimate } from '../ai/surrogate';
@@ -269,7 +269,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
     setSelectedId(null);
     if (id.startsWith('obstacle-')) {
       const k = Number(id.slice(9));
-      edit((p) => ({ ...p, obstaclesWorld: p.obstaclesWorld.filter((_, i) => i !== k), obstacleLabels: (p.obstacleLabels ?? []).filter((_, i) => i !== k) }));
+      edit((p) => removeObstacle(p, k));
     } else if ((cur.wallSegments ?? []).some((s) => s.id === id)) edit((p) => rebuild(deleteWall(p, id)));
     else if (cur.doors.some((d) => d.id === id)) edit((p) => rebuild(dropDoorRefs(p, [id])));
     else if ((cur.zones ?? []).some((z) => z.id === id)) edit((p) => ({ ...p, zones: (p.zones ?? []).filter((z) => z.id !== id) }));
@@ -628,7 +628,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
             edit((pl) => rebuild(deleteWall(pl, h.id)));
           } else if (h.type === 'obstacle') {
             const k = Number(h.id.slice(9));
-            edit((pl) => ({ ...pl, obstaclesWorld: pl.obstaclesWorld.filter((_, i) => i !== k), obstacleLabels: (pl.obstacleLabels ?? []).filter((_, i) => i !== k) }));
+            edit((pl) => removeObstacle(pl, k));
           } else if (h.type === 'slow') {
             edit((pl) => ({ ...pl, zones: (pl.zones ?? []).filter((z) => z.id !== h.id) }));
           } else if (h.type === 'zone' || h.type === 'hotspot') {
@@ -837,7 +837,8 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
       setPlan({ ...p, updatedAt: Date.now() });
       window.setTimeout(fitPlan, 50);
     } catch (e) {
-      say((e as Error).message || 'That file could not be opened.');
+      const problems = (e as { problems?: string[] }).problems ?? [];
+      say(`${(e as Error).message || 'That file could not be opened.'}${problems.length ? ` First problem: ${problems[0]}` : ''}`);
     }
   };
   const saveFile = () => {
@@ -1021,11 +1022,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
             const pieces = rows === 1 && cols === 1 ? [dlg.poly] : furnitureGrid(dlg.poly, rows, cols, itemW, itemD);
             if (pieces.length === 0) say('Those pieces do not fit in the box with room to walk between them.');
             else {
-              edit((p) => {
-                const labels = [...(p.obstacleLabels ?? [])];
-                while (labels.length < p.obstaclesWorld.length) labels.push('');
-                return { ...p, obstaclesWorld: [...p.obstaclesWorld, ...pieces], obstacleLabels: [...labels, ...pieces.map(() => label)] };
-              });
+              edit((p) => addObstacles(p, pieces, label, () => uid('obstacle')));
             }
             close();
           }}
@@ -1253,11 +1250,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
             ) : null}
             {selObstacle >= 0 && plan.obstaclesWorld[selObstacle] ? (
               <span className="seg">
-                <button className="btn small" onClick={() => edit((p) => {
-                  const labels = [...(p.obstacleLabels ?? [])];
-                  while (labels.length < p.obstaclesWorld.length) labels.push('');
-                  return { ...p, obstaclesWorld: [...p.obstaclesWorld, movePoly(p.obstaclesWorld[selObstacle]!, 0.5, -0.5)], obstacleLabels: [...labels, labels[selObstacle] ?? ''] };
-                })}>Duplicate</button>
+                <button className="btn small" onClick={() => edit((p) => addObstacles(p, [movePoly(p.obstaclesWorld[selObstacle]!, 0.5, -0.5)], p.obstacleLabels?.[selObstacle] ?? '', () => uid('obstacle')))}>Duplicate</button>
                 <button className="btn small danger" onClick={deleteSelected}>Delete</button>
               </span>
             ) : null}

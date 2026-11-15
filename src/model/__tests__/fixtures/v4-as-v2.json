@@ -1,0 +1,244 @@
+{
+ "version": 2,
+ "id": "plan-v4xyz",
+ "name": "Classroom (V4 file that says version 2)",
+ "source": "draw",
+ "metresPerCell": 0.5,
+ "buildingPerimeterWorld": [],
+ "wallsWorld": [],
+ "obstaclesWorld": [
+  [
+   {
+    "x": 2,
+    "y": 2
+   },
+   {
+    "x": 3.2,
+    "y": 2
+   },
+   {
+    "x": 3.2,
+    "y": 2.6
+   },
+   {
+    "x": 2,
+    "y": 2.6
+   }
+  ],
+  [
+   {
+    "x": 4,
+    "y": 2
+   },
+   {
+    "x": 5.2,
+    "y": 2
+   },
+   {
+    "x": 5.2,
+    "y": 2.6
+   },
+   {
+    "x": 4,
+    "y": 2.6
+   }
+  ]
+ ],
+ "wallSegments": [
+  {
+   "id": "wall-0",
+   "a": {
+    "x": 0,
+    "y": 0
+   },
+   "b": {
+    "x": 9,
+    "y": 0
+   }
+  },
+  {
+   "id": "wall-1",
+   "a": {
+    "x": 9,
+    "y": 0
+   },
+   "b": {
+    "x": 9,
+    "y": 6
+   }
+  },
+  {
+   "id": "wall-2",
+   "a": {
+    "x": 9,
+    "y": 6
+   },
+   "b": {
+    "x": 0,
+    "y": 6
+   }
+  },
+  {
+   "id": "wall-3",
+   "a": {
+    "x": 0,
+    "y": 6
+   },
+   "b": {
+    "x": 0,
+    "y": 0
+   }
+  }
+ ],
+ "doors": [
+  {
+   "id": "door-a1b2c3",
+   "wallId": "wall-0",
+   "startWorld": {
+    "x": 7,
+    "y": 0
+   },
+   "endWorld": {
+    "x": 7.9,
+    "y": 0
+   },
+   "widthM": 0.9,
+   "isExit": true
+  }
+ ],
+ "clusters": [
+  {
+   "id": "area-q1w2e3",
+   "label": "Desks",
+   "polygonWorld": [
+    {
+     "x": 1,
+     "y": 1
+    },
+    {
+     "x": 8,
+     "y": 1
+    },
+    {
+     "x": 8,
+     "y": 5
+    },
+    {
+     "x": 1,
+     "y": 5
+    }
+   ],
+   "people": 30,
+   "groupMix": {
+    "adult": 0.1,
+    "child": 0.9,
+    "elderly": 0,
+    "wheelchair": 0
+   }
+  }
+ ],
+ "hotspots": [
+  {
+   "id": "hotspot-z9",
+   "label": "Teacher",
+   "at": {
+    "x": 4.5,
+    "y": 5.4
+   },
+   "people": 1,
+   "radiusM": 0.6,
+   "groupMix": {
+    "adult": 1,
+    "child": 0,
+    "elderly": 0,
+    "wheelchair": 0
+   }
+  }
+ ],
+ "hazards": [
+  {
+   "id": "haz-f1",
+   "kind": "fire_origin",
+   "polygonWorld": [
+    {
+     "x": 1.5,
+     "y": 5
+    }
+   ],
+   "activeAtSeconds": 20
+  },
+  {
+   "id": "haz-n1",
+   "kind": "no_go_zone",
+   "polygonWorld": [
+    {
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "x": 2,
+     "y": 0.5
+    },
+    {
+     "x": 2,
+     "y": 2
+    },
+    {
+     "x": 0.5,
+     "y": 2
+    }
+   ],
+   "activeAtSeconds": 60
+  }
+ ],
+ "alarmTimeSeconds": 0,
+ "masterSeed": 42,
+ "createdAt": 1760000000000,
+ "updatedAt": 1760000300000,
+ "clusterExitAssignment": {},
+ "obstacleLabels": [
+  "Desk",
+  "Desk"
+ ],
+ "zones": [
+  {
+   "id": "slow-s1",
+   "kind": "stairs",
+   "label": "Stairs",
+   "polygonWorld": [
+    {
+     "x": 0.3,
+     "y": 4
+    },
+    {
+     "x": 1,
+     "y": 4
+    },
+    {
+     "x": 1,
+     "y": 5.7
+    },
+    {
+     "x": 0.3,
+     "y": 5.7
+    }
+   ],
+   "speedFactor": 0.5
+  }
+ ],
+ "response": "drilled",
+ "underlay": {
+  "dataUrl": "data:image/png;base64,iVBORw0KGgo=",
+  "x": 0,
+  "y": 0,
+  "widthM": 9,
+  "heightM": 6,
+  "opacity": 0.5
+ },
+ "scanInfo": {
+  "method": "AR room scan",
+  "capturedAt": 1760000000000,
+  "wallSupport": 0.93,
+  "rmsM": 0.014
+ }
+}

@@ -11,7 +11,7 @@ export function uid(prefix: string): string {
 export function emptyPlan(name: string, source: 'camera' | 'draw'): Plan {
   const now = Date.now();
   return {
-    version: 2,
+    version: 3,
     id: uid('plan'),
     name,
     source,

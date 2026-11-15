@@ -1,0 +1,147 @@
+/**
+ * The WayFarer project file, format version 3 (MODEL-01). This description is the single source of truth: the loader
+ * validates against it, docs/format/plan-v3.schema.json is generated from it, and docs/format/plan-v3.md explains it.
+ *
+ * Shape: project -> buildings -> levels. Version 3 holds exactly one building with one level (the app is single-storey
+ * until the multi-storey work lands); the nesting is there so that later versions add levels without moving anything.
+ * Only what the user made is stored. Everything that can be derived (thick wall polygons, which doors are final exits,
+ * the traced outline of closed walls) is rebuilt on load, so a file can never disagree with itself.
+ */
+import { arr, exactly, int, json, map, num, obj, oneOf, str, type Desc } from './schema';
+
+export const FORMAT_NAME = 'wayfarer-project';
+export const FORMAT_VERSION = 3;
+
+/** Limits. Generous for real buildings, small enough that no file can exhaust the device. */
+export const LIMITS = {
+  coordM: 50_000, // plan coordinates, metres from the origin
+  walls: 20_000,
+  openings: 5_000,
+  obstacles: 5_000,
+  zones: 2_000,
+  areas: 2_000,
+  hotspots: 2_000,
+  hazards: 500,
+  polygonPoints: 2_000,
+  peoplePerSource: 100_000,
+  name: 200,
+  label: 120,
+  underlayBytes: 8 * 1024 * 1024,
+  extrasBytes: 64 * 1024,
+  fileBytes: 40 * 1024 * 1024,
+} as const;
+
+const ID = '^[A-Za-z0-9_.:-]{1,64}$';
+const id = (doc?: string) => str(64, doc, ID);
+const coord = num(-LIMITS.coordM, LIMITS.coordM);
+const point = obj({ x: coord, y: coord });
+const polygon = (doc?: string) => arr(point, LIMITS.polygonPoints, doc, 3);
+const mix = obj({ adult: num(0, 1), child: num(0, 1), elderly: num(0, 1), wheelchair: num(0, 1) }, [], 'Shares of each kind of person; normalised when used.');
+const time = (doc: string) => num(0, 86_400, doc);
+
+const wall = obj({ id: id(), a: point, b: point }, [], 'A wall centre-line. Walls are 0.2 m thick in this version.');
+const opening = obj({
+  id: id(), wallId: id('The wall this opening is cut into.'), a: point, b: point,
+  widthM: num(0.1, 100, 'Clear width. Below 0.4 m the engine refuses to simulate.'),
+}, [], 'A door or other opening. Whether it is a final exit is worked out from where it sits, never stored.');
+const obstacle = obj({ id: id(), label: str(LIMITS.label), polygon: polygon() }, [], 'Furniture or a fixed object that people walk round.');
+const slowZone = obj({
+  id: id(), kind: oneOf(['stairs', 'ramp', 'seating', 'rough']), label: str(LIMITS.label), polygon: polygon(),
+  speedFactor: num(0.2, 1, 'Walking speed here as a share of open level floor.'),
+});
+const peopleArea = obj({
+  id: id(), label: str(LIMITS.label), polygon: polygon(), people: int(0, LIMITS.peoplePerSource), mix,
+}, [], 'Floor over which a number of people are spread when the alarm sounds.');
+const hotspot = obj({
+  id: id(), label: str(LIMITS.label), at: point, people: int(0, LIMITS.peoplePerSource), radiusM: num(0.1, 100), mix,
+}, [], 'A point around which extra people are gathered.');
+const hazard = obj({
+  id: id(),
+  kind: oneOf(['fire_origin', 'blocked_exit', 'no_go_zone']),
+  activeAtS: time('Seconds after the start at which the hazard begins.'),
+  at: point,
+  polygon: polygon(),
+  openingId: id('blocked_exit: the exit that goes out of use.'),
+  effect: oneOf(['closed', 'slow', 'lethal'], 'no_go_zone: what the zone does. Absent means lethal at once (files made before this field existed).'),
+  speedFactor: num(0.1, 1),
+  lethalAfterS: num(0, 3600),
+}, ['at', 'polygon', 'openingId', 'effect', 'speedFactor', 'lethalAfterS'], 'fire_origin needs `at`; no_go_zone needs `polygon`; blocked_exit needs `openingId`.');
+const underlay = obj({
+  dataUrl: str(LIMITS.underlayBytes, 'A PNG or JPEG as a data URL. Nothing else is accepted.', '^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]*$'),
+  x: coord, y: coord, widthM: num(0.01, 2 * LIMITS.coordM), heightM: num(0.01, 2 * LIMITS.coordM), opacity: num(0, 1),
+}, [], 'A picture shown under the drawing so that it can be traced.');
+const scan = obj({
+  method: str(LIMITS.label), capturedAt: num(0, 4e12), wallSupport: num(0, 1), rmsM: num(0, 10), note: str(500),
+}, ['wallSupport', 'rmsM', 'note'], 'How a scanned level was captured and how well the walls were supported by the data.');
+
+export const levelSchema: Desc = obj({
+  id: id(),
+  name: str(LIMITS.name),
+  elevationM: num(-1000, 10_000, 'Height of this floor above the building datum.'),
+  heightM: num(1.5, 100, 'Floor-to-ceiling height.'),
+  origin: oneOf(['drawn', 'scan', 'typed', 'imported'], 'How the level came to be.'),
+  metresPerCell: num(0.05, 100, 'Navigation grid size. Recomputed from the size of the building when walls change.'),
+  outline: arr(point, LIMITS.polygonPoints, 'The outline to use while the walls do not close (a scan keeps its measured outline). Empty for a drawn plan.'),
+  walls: arr(wall, LIMITS.walls),
+  wallPolygons: arr(polygon(), LIMITS.walls, 'Only in files converted from version 1 plans that had no wall centre-lines.'),
+  openings: arr(opening, LIMITS.openings),
+  obstacles: arr(obstacle, LIMITS.obstacles),
+  slowZones: arr(slowZone, LIMITS.zones),
+  peopleAreas: arr(peopleArea, LIMITS.areas),
+  hotspots: arr(hotspot, LIMITS.hotspots),
+  hazards: arr(hazard, LIMITS.hazards),
+  underlay,
+  scan,
+  extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
+}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras']);
+
+export const projectSchema: Desc = obj({
+  format: exactly(FORMAT_NAME),
+  formatVersion: exactly(FORMAT_VERSION),
+  app: obj({ name: str(80), version: str(40) }, [], 'The program that wrote the file.'),
+  project: obj({ id: id(), name: str(LIMITS.name), createdAt: num(0, 4e12), updatedAt: num(0, 4e12) }),
+  buildings: arr(obj({
+    id: id(), name: str(LIMITS.name),
+    levels: arr(levelSchema, 1, 'Exactly one level in format version 3.', 1),
+  }), 1, 'Exactly one building in format version 3.', 1),
+  scenario: obj({
+    alarmTimeS: time('Seconds after the start at which the alarm sounds.'),
+    response: oneOf(['drilled', 'typical', 'slow'], 'How quickly people start to move.'),
+    maxTimeS: num(60, 8 * 3600, 'Stop each run after this long. Absent: chosen from the building and the crowd.'),
+    masterSeed: int(0, 4294967295, 'Seed of the random numbers: the same seed gives the same result.'),
+    exitAssignment: map(id(), LIMITS.areas + LIMITS.hotspots, 'People area or hotspot id -> the exit its people are told to use.', ID),
+  }, ['maxTimeS']),
+  extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
+}, ['extras'], 'A WayFarer R.E.S.C.U.E. project, format version 3.');
+
+// ---- the same shape as TypeScript types ----
+export interface FilePoint { x: number; y: number }
+export interface FileMix { adult: number; child: number; elderly: number; wheelchair: number }
+export interface FileHazard {
+  id: string; kind: 'fire_origin' | 'blocked_exit' | 'no_go_zone'; activeAtS: number;
+  at?: FilePoint; polygon?: FilePoint[]; openingId?: string; effect?: 'closed' | 'slow' | 'lethal'; speedFactor?: number; lethalAfterS?: number;
+}
+export interface FileLevel {
+  id: string; name: string; elevationM: number; heightM?: number; origin: 'drawn' | 'scan' | 'typed' | 'imported'; metresPerCell?: number;
+  outline: FilePoint[];
+  walls: { id: string; a: FilePoint; b: FilePoint }[];
+  wallPolygons?: FilePoint[][];
+  openings: { id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number }[];
+  obstacles: { id: string; label: string; polygon: FilePoint[] }[];
+  slowZones: { id: string; kind: 'stairs' | 'ramp' | 'seating' | 'rough'; label: string; polygon: FilePoint[]; speedFactor: number }[];
+  peopleAreas: { id: string; label: string; polygon: FilePoint[]; people: number; mix: FileMix }[];
+  hotspots: { id: string; label: string; at: FilePoint; people: number; radiusM: number; mix: FileMix }[];
+  hazards: FileHazard[];
+  underlay?: { dataUrl: string; x: number; y: number; widthM: number; heightM: number; opacity: number };
+  scan?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
+  extras?: unknown;
+}
+export interface ProjectFile {
+  format: typeof FORMAT_NAME;
+  formatVersion: typeof FORMAT_VERSION;
+  app: { name: string; version: string };
+  project: { id: string; name: string; createdAt: number; updatedAt: number };
+  buildings: { id: string; name: string; levels: FileLevel[] }[];
+  scenario: { alarmTimeS: number; response: 'drilled' | 'typical' | 'slow'; maxTimeS?: number; masterSeed: number; exitAssignment: Record<string, string> };
+  extras?: unknown;
+}

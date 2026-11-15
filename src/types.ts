@@ -98,8 +98,11 @@ export interface WallSegment {
 }
 
 export interface Plan {
-  /** 2 = people areas + hotspots, exits derived from the outer wall. Version-1 plans are migrated on load. */
-  version: 2;
+  /**
+   * 3 = the validated model of format version 3 (src/model/format.ts). Plans are held in memory in this shape; files and
+   * stored plans of versions 1 and 2 are converted on load (src/model/load.ts), and every load path validates.
+   */
+  version: 3;
   id: string;
   name: string;
   source: 'camera' | 'draw';
@@ -131,6 +134,14 @@ export interface Plan {
   underlay?: Underlay;
   /** How a scanned plan was captured and how well the walls were supported by the data. */
   scanInfo?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
+  /** How the plan came to be, as the file format names it. `source` (draw / camera) only says whether the outline is traced from the walls. */
+  origin?: 'drawn' | 'scan' | 'typed' | 'imported';
+  /** Stable ids of the obstacles, parallel to obstaclesWorld. */
+  obstacleIds?: string[];
+  /** Where this level sits in its project file (kept so that a file is written back as it was read). */
+  container?: { buildingId: string; buildingName: string; levelId: string; levelName: string; elevationM: number; heightM?: number };
+  /** Data a later version of the format stored in the file; kept and written back, never interpreted. */
+  extras?: { project?: unknown; level?: unknown };
   /** Simulated time (s) after which a run is stopped. Absent = chosen from the size of the building and the crowd (engine/context). */
   maxTimeS?: number;
 }

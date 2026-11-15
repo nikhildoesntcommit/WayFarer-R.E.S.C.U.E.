@@ -1,0 +1,860 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wayfarer-rescue.example/format/plan-v3.schema.json",
+  "title": "WayFarer R.E.S.C.U.E. project, format version 3",
+  "description": "A WayFarer R.E.S.C.U.E. project, format version 3.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "wayfarer-project"
+    },
+    "formatVersion": {
+      "const": 3
+    },
+    "app": {
+      "description": "The program that wrote the file.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ]
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4000000000000
+        },
+        "updatedAt": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4000000000000
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "buildings": {
+      "description": "Exactly one building in format version 3.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "levels": {
+            "description": "Exactly one level in format version 3.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "elevationM": {
+                  "description": "Height of this floor above the building datum.",
+                  "type": "number",
+                  "minimum": -1000,
+                  "maximum": 10000
+                },
+                "heightM": {
+                  "description": "Floor-to-ceiling height.",
+                  "type": "number",
+                  "minimum": 1.5,
+                  "maximum": 100
+                },
+                "origin": {
+                  "description": "How the level came to be.",
+                  "enum": [
+                    "drawn",
+                    "scan",
+                    "typed",
+                    "imported"
+                  ]
+                },
+                "metresPerCell": {
+                  "description": "Navigation grid size. Recomputed from the size of the building when walls change.",
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 100
+                },
+                "outline": {
+                  "description": "The outline to use while the walls do not close (a scan keeps its measured outline). Empty for a drawn plan.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": -50000,
+                        "maximum": 50000
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -50000,
+                        "maximum": 50000
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ]
+                  },
+                  "maxItems": 2000
+                },
+                "walls": {
+                  "type": "array",
+                  "items": {
+                    "description": "A wall centre-line. Walls are 0.2 m thick in this version.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "a": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "b": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "a",
+                      "b"
+                    ]
+                  },
+                  "maxItems": 20000
+                },
+                "wallPolygons": {
+                  "description": "Only in files converted from version 1 plans that had no wall centre-lines.",
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "minimum": -50000,
+                          "maximum": 50000
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": -50000,
+                          "maximum": 50000
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ]
+                    },
+                    "maxItems": 2000,
+                    "minItems": 3
+                  },
+                  "maxItems": 20000
+                },
+                "openings": {
+                  "type": "array",
+                  "items": {
+                    "description": "A door or other opening. Whether it is a final exit is worked out from where it sits, never stored.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "wallId": {
+                        "description": "The wall this opening is cut into.",
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "a": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "b": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "widthM": {
+                        "description": "Clear width. Below 0.4 m the engine refuses to simulate.",
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "wallId",
+                      "a",
+                      "b",
+                      "widthM"
+                    ]
+                  },
+                  "maxItems": 5000
+                },
+                "obstacles": {
+                  "type": "array",
+                  "items": {
+                    "description": "Furniture or a fixed object that people walk round.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "polygon": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        },
+                        "maxItems": 2000,
+                        "minItems": 3
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "polygon"
+                    ]
+                  },
+                  "maxItems": 5000
+                },
+                "slowZones": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "kind": {
+                        "enum": [
+                          "stairs",
+                          "ramp",
+                          "seating",
+                          "rough"
+                        ]
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "polygon": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        },
+                        "maxItems": 2000,
+                        "minItems": 3
+                      },
+                      "speedFactor": {
+                        "description": "Walking speed here as a share of open level floor.",
+                        "type": "number",
+                        "minimum": 0.2,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "label",
+                      "polygon",
+                      "speedFactor"
+                    ]
+                  },
+                  "maxItems": 2000
+                },
+                "peopleAreas": {
+                  "type": "array",
+                  "items": {
+                    "description": "Floor over which a number of people are spread when the alarm sounds.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "polygon": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        },
+                        "maxItems": 2000,
+                        "minItems": 3
+                      },
+                      "people": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "mix": {
+                        "description": "Shares of each kind of person; normalised when used.",
+                        "type": "object",
+                        "properties": {
+                          "adult": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "child": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "elderly": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "wheelchair": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "adult",
+                          "child",
+                          "elderly",
+                          "wheelchair"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "polygon",
+                      "people",
+                      "mix"
+                    ]
+                  },
+                  "maxItems": 2000
+                },
+                "hotspots": {
+                  "type": "array",
+                  "items": {
+                    "description": "A point around which extra people are gathered.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "at": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "people": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "radiusM": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 100
+                      },
+                      "mix": {
+                        "description": "Shares of each kind of person; normalised when used.",
+                        "type": "object",
+                        "properties": {
+                          "adult": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "child": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "elderly": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "wheelchair": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "adult",
+                          "child",
+                          "elderly",
+                          "wheelchair"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "at",
+                      "people",
+                      "radiusM",
+                      "mix"
+                    ]
+                  },
+                  "maxItems": 2000
+                },
+                "hazards": {
+                  "type": "array",
+                  "items": {
+                    "description": "fire_origin needs `at`; no_go_zone needs `polygon`; blocked_exit needs `openingId`.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "kind": {
+                        "enum": [
+                          "fire_origin",
+                          "blocked_exit",
+                          "no_go_zone"
+                        ]
+                      },
+                      "activeAtS": {
+                        "description": "Seconds after the start at which the hazard begins.",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 86400
+                      },
+                      "at": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "polygon": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        },
+                        "maxItems": 2000,
+                        "minItems": 3
+                      },
+                      "openingId": {
+                        "description": "blocked_exit: the exit that goes out of use.",
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "effect": {
+                        "description": "no_go_zone: what the zone does. Absent means lethal at once (files made before this field existed).",
+                        "enum": [
+                          "closed",
+                          "slow",
+                          "lethal"
+                        ]
+                      },
+                      "speedFactor": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 1
+                      },
+                      "lethalAfterS": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 3600
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "activeAtS"
+                    ]
+                  },
+                  "maxItems": 500
+                },
+                "underlay": {
+                  "description": "A picture shown under the drawing so that it can be traced.",
+                  "type": "object",
+                  "properties": {
+                    "dataUrl": {
+                      "description": "A PNG or JPEG as a data URL. Nothing else is accepted.",
+                      "type": "string",
+                      "maxLength": 8388608,
+                      "pattern": "^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]*$"
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": -50000,
+                      "maximum": 50000
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": -50000,
+                      "maximum": 50000
+                    },
+                    "widthM": {
+                      "type": "number",
+                      "minimum": 0.01,
+                      "maximum": 100000
+                    },
+                    "heightM": {
+                      "type": "number",
+                      "minimum": 0.01,
+                      "maximum": 100000
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "dataUrl",
+                    "x",
+                    "y",
+                    "widthM",
+                    "heightM",
+                    "opacity"
+                  ]
+                },
+                "scan": {
+                  "description": "How a scanned level was captured and how well the walls were supported by the data.",
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "capturedAt": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 4000000000000
+                    },
+                    "wallSupport": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "rmsM": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10
+                    },
+                    "note": {
+                      "type": "string",
+                      "maxLength": 500
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "capturedAt"
+                  ]
+                },
+                "extras": {
+                  "description": "Anything a later version stored here. Kept, never interpreted."
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "elevationM",
+                "origin",
+                "outline",
+                "walls",
+                "openings",
+                "obstacles",
+                "slowZones",
+                "peopleAreas",
+                "hotspots",
+                "hazards"
+              ]
+            },
+            "maxItems": 1,
+            "minItems": 1
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "levels"
+        ]
+      },
+      "maxItems": 1,
+      "minItems": 1
+    },
+    "scenario": {
+      "type": "object",
+      "properties": {
+        "alarmTimeS": {
+          "description": "Seconds after the start at which the alarm sounds.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "response": {
+          "description": "How quickly people start to move.",
+          "enum": [
+            "drilled",
+            "typical",
+            "slow"
+          ]
+        },
+        "maxTimeS": {
+          "description": "Stop each run after this long. Absent: chosen from the building and the crowd.",
+          "type": "number",
+          "minimum": 60,
+          "maximum": 28800
+        },
+        "masterSeed": {
+          "description": "Seed of the random numbers: the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "exitAssignment": {
+          "description": "People area or hotspot id -> the exit its people are told to use.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+          },
+          "maxProperties": 4000,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+          }
+        }
+      },
+      "required": [
+        "alarmTimeS",
+        "response",
+        "masterSeed",
+        "exitAssignment"
+      ]
+    },
+    "extras": {
+      "description": "Anything a later version stored here. Kept, never interpreted."
+    }
+  },
+  "required": [
+    "format",
+    "formatVersion",
+    "app",
+    "project",
+    "buildings",
+    "scenario"
+  ]
+}

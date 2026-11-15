@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { MapScenario, Plan } from '../types';
 import { useApp } from '../store';
-import { migratePlan } from '../utils/migrate';
+import { loadPlan, parsePlanFile, planFileText } from '../model/load';
 import { faultOn } from '../diagnostics/faults';
 import { logEvent } from '../diagnostics/log';
 
@@ -78,17 +78,14 @@ export async function setSetting(name: string, value: unknown): Promise<void> {
   await (await db()).put('settings', { name, value });
 }
 
-/** Plain-JSON snapshot of a plan. Results are not persisted: they are cheap to regenerate from the seed. */
+/** The plan as a project file (format version 3, see src/model/format.ts). Results are not in it: they are regenerated from the seed. */
 export function exportPlanJSON(plan: Plan): string {
-  return JSON.stringify(plan, null, 2);
+  return planFileText(plan);
 }
 
+/** A plan file of any version -> a validated plan. Throws PlanFormatError (with the reasons) if the file is not acceptable. */
 export function importPlanJSON(text: string): Plan {
-  const parsed = JSON.parse(text) as Partial<Plan>;
-  if ((![1, 2].includes(parsed.version as number)) || !Array.isArray(parsed.doors) || !Array.isArray(parsed.clusters)) {
-    throw new Error('Not a WayFarer plan file (expected a plan with doors and people areas).');
-  }
-  return migratePlan(parsed as Plan);
+  return parsePlanFile(text).plan;
 }
 
 /**
@@ -104,7 +101,16 @@ export async function initPersistence(): Promise<void> {
       getSetting<string>('analystName'),
       getSetting<string>('mentorName'),
     ]);
-    if (plan) store.setState({ plan: migratePlan(plan), source: plan.source });
+    if (plan) {
+      try {
+        // a stored plan is checked as strictly as an opened file: storage can hold a plan from any earlier version
+        const loaded = loadPlan(plan);
+        store.setState({ plan: loaded.plan, source: loaded.plan.source });
+      } catch (e) {
+        // it stays in storage untouched (a later version may read it); the app starts without it
+        logEvent('storage', 'The plan saved on this device could not be read and was not opened', e instanceof Error ? `${e.message} ${(e as { problems?: string[] }).problems?.join('; ') ?? ''}` : String(e));
+      }
+    }
     if (scenario) store.setState({ scenario });
     if (analyst || mentor) store.setState({ analystName: analyst ?? '', mentorName: mentor ?? '' });
   } catch (e) {

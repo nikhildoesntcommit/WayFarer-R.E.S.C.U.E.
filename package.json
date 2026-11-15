@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "prepare-data": "node scripts/prepare-data.mjs",
     "lint": "eslint .",
-    "validate": "vite-node scripts/validate.ts"
+    "validate": "vite-node scripts/validate.ts",
+    "gen:schema": "vite-node scripts/gen-schema.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

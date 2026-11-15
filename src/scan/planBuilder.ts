@@ -43,6 +43,7 @@ export function buildScannedPlan(scan: ScanResult, o: { doors: boolean[]; furnit
     doors,
     obstaclesWorld: obstacles,
     obstacleLabels: obstacles.map(() => 'Scanned'),
+    obstacleIds: obstacles.map((_, k) => `scan-obstacle-${k + 1}`),
     scanInfo: { method: o.method, capturedAt: Date.now(), wallSupport: scan.quality.measuredShare, rmsM: Number.isFinite(scan.quality.rmsM) ? scan.quality.rmsM : undefined },
   });
   return plan;
