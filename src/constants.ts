@@ -22,6 +22,9 @@ export const WALKING_SPEED = {
 export const PRE_MOVEMENT = {
   median: 41, // s, calibrated so P(≤40s)≈49%, P(≤100s)≈90%
   sigma: 0.7, // lognormal sigma
+  /** V4: the distribution is cut at its 99th percentile. An unbounded tail makes the last person out later and later as the
+   *  crowd grows, for no physical reason; engineering guidance describes pre-movement by its 1st and 99th percentiles. */
+  tailZ: 2.326,
 } as const;
 
 export const MONTE_CARLO = {
@@ -29,7 +32,7 @@ export const MONTE_CARLO = {
   /** Large crowds run fewer trials (each one is costly); never fewer than this. The count depends only on the plan, so results stay reproducible. */
   minRuns: 40,
   /** runs = clamp(agentRunBudget / people, minRuns, defaultRuns) */
-  agentRunBudget: 60_000,
+  agentRunBudget: 240_000,
   maxWorkers: 8,
   searchRuns: 100,
   bootstrapIterations: 1000,
@@ -117,15 +120,19 @@ export const FIRE = {
  * Movement model (V4): the collision-free speed model of Tordeux, Chraibi & Seyfried (2016), the model behind JuPedSim.
  * Each person walks along the quickest-route field, steers away from neighbours and walls (exponential repulsion on the
  * DIRECTION only) and walks at  v = min(v_free, (s - l) / T)  where s is the distance to the nearest person ahead:
- * nobody ever walks into the person in front. Starting values are the JuPedSim defaults; `timeGapS` is the one number that
- * was calibrated here (see VALIDATION.md for what was measured).
+ * nobody ever walks into the person in front. Starting values are the JuPedSim defaults. Two numbers were calibrated here,
+ * `timeGapS` and `aheadWidthFactor`, so that the speed the model produces in a steady crowd follows the Weidmann (1993)
+ * speed-density curve that fire-safety handbooks use (VALIDATION.md section 3 lists what was measured: within about 15%
+ * between 1 and 3.5 persons/m²). With the published single-file value T = 1.06 s and factor 1 the model walked 20-40% slower
+ * than that curve in a dense corridor.
  */
 export const CSM = {
-  timeGapS: 1.06, // s, T: time gap kept to the person ahead (Tordeux et al. 2016 fit to bottleneck experiments)
+  timeGapS: 0.9, // s, T: time gap kept to the person ahead (CALIBRATED, see above; the published single-file fit is 1.06 s)
   neighbourStrength: 8.0, // a
   neighbourRangeM: 0.1, // D
   wallStrength: 5.0,
   wallRangeM: 0.05, // JuPedSim uses 0.02 at dt = 0.01 s; widened for the 0.1 s step used here
+  aheadWidthFactor: 0.75, // CALIBRATED: a person counts as 'ahead' when their centre is within this share of the two body radii of one's path
   cutoffM: 2.0, // m, people farther than this neither steer nor slow anyone
   repulsionCutoffM: 0.7, // m beyond contact at which the steering term is ignored (exp(-7) < 0.001)
   directionRelaxS: 0.3, // s, how quickly a person turns to a new heading
@@ -138,6 +145,8 @@ export const CSM = {
   queueSpeedFraction: 0.35, // walking slower than this share of one's free speed near an exit counts as queueing
   clearanceFullM: 0.3, // m from a wall at which the route field stops preferring more clearance
   clearanceMinFactor: 0.55, // route-speed factor right at a wall
+  crawlSpeedMS: 0.3, // m/s: below this, inside a crowd, a person re-decides every `crawlSteps` steps
+  crawlSteps: 3,
   exitAimM: 0.75, // m from the target door within which a person walks straight at the opening
 } as const;
 

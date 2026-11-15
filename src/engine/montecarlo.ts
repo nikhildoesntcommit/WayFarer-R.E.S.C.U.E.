@@ -1,7 +1,9 @@
+import { MONTE_CARLO } from '../constants';
 import type { Plan, SimulationResult } from '../types';
+import { percentileSorted } from '../utils/stats';
 import type { TraceFrame } from './agents';
 import { InvalidDoorError } from './doors';
-import { runMonteCarloSync, type ProgressInfo } from './pipeline';
+import { absorb, finalizeTally, runMonteCarloSync, type AggMeta, type ProgressInfo, type Tally } from './pipeline';
 
 export interface MonteCarloOutput {
   result: SimulationResult;
@@ -18,9 +20,16 @@ export interface MonteCarloHandle {
   cancel: () => void;
 }
 
+/** Threads to use: one is left for the interface; never more threads than there are a few trials each for. */
+export function workerCount(runs: number): number {
+  const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 2;
+  return Math.max(1, Math.min(MONTE_CARLO.maxWorkers, cores - 1, Math.ceil(runs / 4)));
+}
+
 /**
- * Main-thread API (spec §6.6). Runs in a Web Worker so the UI stays responsive; if workers are unavailable the same
- * pipeline runs inline (slower, but identical numbers).
+ * Main-thread API (spec §6.6). The trials are shared out over several Web Workers (V4), so the interface stays responsive
+ * and a large crowd finishes several times sooner. Trial k is the same on whichever thread it runs, so the result does
+ * not depend on how many threads the device has. Without workers the same pipeline runs inline.
  */
 export function startMonteCarlo(
   plan: Plan,
@@ -29,8 +38,10 @@ export function startMonteCarlo(
   onProgress?: (p: ProgressInfo) => void,
   onTrace?: (t: TraceFrame[]) => void,
 ): MonteCarloHandle {
-  let worker: Worker | null = null;
+  const workers: Worker[] = [];
   let rejectFn: ((e: Error) => void) | null = null;
+  let settled = false;
+  const stopAll = () => { for (const w of workers) w.terminate(); };
   const promise = new Promise<MonteCarloOutput>((resolve, reject) => {
     rejectFn = reject;
     if (typeof Worker === 'undefined') {
@@ -42,29 +53,56 @@ export function startMonteCarlo(
       }
       return;
     }
-    worker = new Worker(new URL('./montecarlo.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (ev: MessageEvent) => {
-      const m = ev.data as { type: string } & Record<string, unknown>;
-      if (m.type === 'progress') onProgress?.(m as unknown as ProgressInfo);
-      else if (m.type === 'trace') onTrace?.(m.trace as TraceFrame[]);
-      else if (m.type === 'result') {
-        resolve({ result: m.result as SimulationResult });
-        worker?.terminate();
-      } else if (m.type === 'error') {
-        reject(Object.assign(new SimulationError(String(m.message)), { doorId: m.doorId as string | undefined, widthM: m.widthM as number | undefined }));
-        worker?.terminate();
-      }
+    const n = workerCount(runs);
+    let total: Tally | null = null;
+    let meta: AggMeta | null = null;
+    let finished = 0;
+    let completed = 0;
+    const lasts: number[] = [];
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      stopAll();
+      reject(err);
     };
-    worker.onerror = (ev) => {
-      reject(new SimulationError(ev.message || 'The simulation worker failed.'));
-      worker?.terminate();
-    };
-    worker.postMessage({ plan, runs, masterSeed });
+    for (let k = 0; k < n; k++) {
+      const worker = new Worker(new URL('./montecarlo.worker.ts', import.meta.url), { type: 'module' });
+      workers.push(worker);
+      worker.onmessage = (ev: MessageEvent) => {
+        const msg = ev.data as { type: string } & Record<string, unknown>;
+        if (msg.type === 'run') {
+          completed++;
+          const last = msg.last as number;
+          if (Number.isFinite(last)) lasts.push(last);
+          if (completed % Math.max(1, Math.min(MONTE_CARLO.progressEvery, Math.ceil(runs / 20))) === 0 || completed === runs) {
+            const s = Float64Array.from(lasts).sort();
+            onProgress?.({ completed, total: runs, p50: percentileSorted(s, 50), p95: percentileSorted(s, 95) });
+          }
+        } else if (msg.type === 'trace') onTrace?.(msg.trace as TraceFrame[]);
+        else if (msg.type === 'done') {
+          const t = msg.tally as Tally;
+          meta = msg.meta as AggMeta;
+          if (!total) total = t;
+          else absorb(total, t);
+          worker.terminate();
+          if (++finished === n && !settled) {
+            settled = true;
+            resolve({ result: finalizeTally(total, meta, masterSeed) });
+          }
+        } else if (msg.type === 'error') {
+          fail(Object.assign(new SimulationError(String(msg.message)), { doorId: msg.doorId as string | undefined, widthM: msg.widthM as number | undefined }));
+        }
+      };
+      worker.onerror = (ev) => fail(new SimulationError(ev.message || 'The simulation worker failed.'));
+      worker.postMessage({ plan, runs, masterSeed, first: k, stride: n });
+    }
   });
   return {
     promise,
     cancel: () => {
-      worker?.terminate();
+      if (settled) return;
+      settled = true;
+      stopAll();
       rejectFn?.(new SimulationError('Cancelled'));
     },
   };

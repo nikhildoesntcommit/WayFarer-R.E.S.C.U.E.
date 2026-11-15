@@ -318,7 +318,7 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
       const kind = pickKind(cl.mix, rng.next());
       const [mean, sd, lo, hi] = SPEED_PARAMS[kind];
       const freeSpeed = rng.truncatedNormal(mean, sd, lo, hi) * params.speed;
-      const delay = opts.noPreMovement ? 0 : rng.lognormal(response.median, response.sigma) * params.preMovement;
+      const delay = opts.noPreMovement ? 0 : rng.lognormalCapped(response.median, response.sigma, PRE_MOVEMENT.tailZ) * params.preMovement;
       // Always draw the same random numbers, so a static and a dynamic run of one seed are paired.
       const perceiveRaw = ctx.exitIds.map(() => rng.lognormal(1, ROUTE.perceptionSigma));
       const replanRoll = rng.next();
@@ -395,6 +395,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const free = new Float64Array(N);
   const radius = new Float64Array(N);
   const stall = new Float32Array(N);
+  const nextStep = new Int32Array(N);
+  const lastStep = new Int32Array(N);
   const queueT = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const a = agents[i]!;
@@ -682,6 +684,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         if (status[i] === PENDING && startT[i]! <= t) {
           status[i] = MOVING;
           pendingCount--;
+          lastStep[i] = step - 1;
+          nextStep[i] = step;
           ex[i] = 0;
           ey[i] = 0;
           reroute(i);
@@ -723,6 +727,14 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     for (let n0 = 0; n0 < N; n0++) {
       const i = n0 + rot < N ? n0 + rot : n0 + rot - N;
       if (status[i] !== MOVING) continue;
+      // someone crawling along inside a queue re-decides three times a second instead of ten (a human reaction time, and
+      // most of the cost of a very large crowd). They are still an obstacle to others and still count as waiting.
+      if (nextStep[i]! > step) {
+        if (slow[i]) queueT[i] = queueT[i]! + dt;
+        continue;
+      }
+      const dti = (step - lastStep[i]!) * dt;
+      lastStep[i] = step;
       const px = x[i]!;
       const py = y[i]!;
       const ci = cell[i]!;
@@ -765,7 +777,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (!haveDir) haveDir = routeDir(T, px, py, ci);
       if (!haveDir) {
         // no way forward from here right now
-        stall[i] = stall[i]! + dt;
+        stall[i] = stall[i]! + dti;
         if (stall[i]! > 5) {
           const before = exitIdx[i]!;
           exitIdx[i] = -1;
@@ -890,7 +902,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         const along = nbDx[k]! * hx + nbDy[k]! * hy;
         if (along <= 0) continue;
         const lat = Math.abs(nbDy[k]! * hx - nbDx[k]! * hy);
-        if (lat > nbL[k]!) continue;
+        if (lat > nbL[k]! * CSM.aheadWidthFactor) continue;
         const vv = (nbD[k]! - nbL[k]!) / Tgap;
         if (vv < v) v = vv;
       }
@@ -915,8 +927,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (v < 0) v = 0;
 
       // -- step --
-      let nx = px + hx * v * dt;
-      let ny = py + hy * v * dt;
+      let nx = px + hx * v * dti;
+      let ny = py + hy * v * dti;
       if (pushX !== 0 || pushY !== 0) {
         const pl = Math.hypot(pushX, pushY);
         const cap = pl > 0.05 ? 0.05 / pl : 1;
@@ -932,9 +944,12 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       }
       let outVia = -1;
       let outFrac = 1;
-      if (moved && nDoors > 0) {
+      let nearDoor = false;
+      if (nDoors > 0) {
         const db = Math.floor((py - grid.doorIndex.by0) / grid.doorIndex.bsize) * grid.doorIndex.bcols + Math.floor((px - grid.doorIndex.bx0) / grid.doorIndex.bsize);
         if (db >= 0 && db < grid.doorIndex.bcols * grid.doorIndex.brows) {
+          nearDoor = grid.doorIndex.start[db + 1]! > grid.doorIndex.start[db]!;
+          if (moved)
           for (let k = grid.doorIndex.start[db]!; k < grid.doorIndex.start[db + 1]!; k++) {
             const d = grid.doorIndex.items[k]!;
             const L = doorLines[d]!;
@@ -955,7 +970,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         x[i] = nx;
         y[i] = ny;
         exitIdx[i] = outVia;
-        leave(i, outVia, t - dt + outFrac * dt);
+        leave(i, outVia, t - dti + outFrac * dti);
         exitsThisWindow++;
         continue;
       }
@@ -968,11 +983,13 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         else { x[i] = nx; y[i] = ny; cell[i] = nci; }
       }
       const stepLen = moved ? Math.hypot(nx - px, ny - py) : 0;
-      if (stepLen < 0.02 * dt) stall[i] = stall[i]! + dt;
-      else if (stepLen > 0.3 * dt) stall[i] = 0;
-      const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dt && T[ci]! <= ROUTE.viewTimeS;
+      if (stepLen < 0.02 * dti) stall[i] = stall[i]! + dti;
+      else if (stepLen > 0.3 * dti) stall[i] = 0;
+      const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dti && T[ci]! <= ROUTE.viewTimeS;
       slow[i] = isSlow ? 1 : 0;
       if (isSlow) queueT[i] = queueT[i]! + dt;
+      // crawling and not at a door (where every step counts for the capacity): next decision in 0.3 s
+      nextStep[i] = step + (!nearDoor && nAll >= 6 && stepLen < CSM.crawlSpeedMS * dti ? CSM.crawlSteps : 1);
       if (moved && moveBlocked(solid, px, py, x[i]!, y[i]!)) wallViolations++; // independent of the slide logic above: must stay 0
     }
 

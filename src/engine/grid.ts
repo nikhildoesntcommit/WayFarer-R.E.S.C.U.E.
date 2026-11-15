@@ -156,17 +156,19 @@ export function rasterize(plan: Plan): Grid {
     const c1 = Math.min(cols - 1, Math.floor((Math.max(d.startWorld.x, d.endWorld.x) + reach - originX) / m));
     const r0 = Math.max(0, Math.floor((Math.min(d.startWorld.y, d.endWorld.y) - reach - originY) / m));
     const r1 = Math.min(rows - 1, Math.floor((Math.max(d.startWorld.y, d.endWorld.y) + reach - originY) / m));
-    // 1. the wall cells inside the opening become floor
+    // 1. every cell the opening passes through becomes floor (on a coarse grid the cell centre may lie in the wall or
+    //    just outside the outline; the solid edges, not the cells, are what keep people inside)
+    const doorRect = [
+      { x: d.startWorld.x + nx * half, y: d.startWorld.y + ny * half }, { x: d.endWorld.x + nx * half, y: d.endWorld.y + ny * half },
+      { x: d.endWorld.x - nx * half, y: d.endWorld.y - ny * half }, { x: d.startWorld.x - nx * half, y: d.startWorld.y - ny * half },
+    ];
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
-        const px = originX + (c + 0.5) * m - d.startWorld.x;
-        const py = originY + (r + 0.5) * m - d.startWorld.y;
-        const along = px * ux + py * uy;
-        const perp = Math.abs(-px * uy + py * ux);
-        if (along >= 0 && along <= len && perp <= half + 1e-6 && wallBlocked[r * cols + c]) {
-          walk[r * cols + c] = 1;
-          wallBlocked[r * cols + c] = 0;
-        }
+        const i = r * cols + c;
+        if (walk[i]) continue;
+        const x0 = originX + c * m;
+        const y0 = originY + r * m;
+        if (polygonTouchesRect(doorRect, x0, y0, x0 + m, y0 + m)) { walk[i] = 1; wallBlocked[i] = 0; }
       }
     // 2. opening cells: floor cells straight in front of (or inside) the opening
     const cells: Cell[] = [];

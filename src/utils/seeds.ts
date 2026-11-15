@@ -45,6 +45,11 @@ export class SeededRandom {
     return Math.min(max, Math.max(min, mean));
   }
 
+  /** Lognormal whose upper tail is cut at `zMax` standard deviations (the value at zMax is the largest it returns). */
+  lognormalCapped(median: number, sigma: number, zMax: number): number {
+    return median * Math.exp(sigma * Math.min(zMax, this.normal()));
+  }
+
   /** Lognormal parameterised by its median and sigma of the underlying normal. */
   lognormal(median: number, sigma: number): number {
     return median * Math.exp(sigma * this.normal());

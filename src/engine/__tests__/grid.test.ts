@@ -5,7 +5,7 @@ import { makeRoomPlan } from './helpers';
 
 describe('rasterize', () => {
   it('a bare 10 m × 10 m perimeter at 0.5 m/cell is a 20×20 grid, all walkable', () => {
-    const plan = emptyPlan('bare', 'draw');
+    const plan = { ...emptyPlan('bare', 'draw'), metresPerCell: 0.5 };
     plan.buildingPerimeterWorld = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
     const g = rasterize(plan);
     expect(g.rows).toBe(20);

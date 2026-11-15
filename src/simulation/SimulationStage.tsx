@@ -7,7 +7,7 @@ import { MONTE_CARLO } from '../constants';
 import { renderPlan, scaleBar } from '../draw/render';
 import type { TraceFrame } from '../engine/agents';
 import { startMonteCarlo, type SimulationError } from '../engine/montecarlo';
-import type { ProgressInfo } from '../engine/pipeline';
+import { plannedRuns, type ProgressInfo } from '../engine/pipeline';
 import { useApp } from '../store';
 import { countOut, drawFire, drawTraceFrame } from './visualiser';
 import { buildFires } from '../engine/hazards';
@@ -40,7 +40,7 @@ export function SimulationStage() {
     let alive = true;
     const handle = startMonteCarlo(
       plan,
-      MONTE_CARLO.defaultRuns,
+      plannedRuns(plan),
       plan.masterSeed,
       (p) => alive && setProgress(p),
       (t) => {
@@ -117,6 +117,7 @@ export function SimulationStage() {
     scaleBar(g);
   };
 
+  const runs = plan ? plannedRuns(plan) : MONTE_CARLO.defaultRuns;
   const pct = progress ? Math.round((progress.completed / progress.total) * 100) : 0;
   const counts = countOut(trace.current?.[frameIdx.current]);
   void tick;
@@ -138,7 +139,7 @@ export function SimulationStage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <h2>Simulating {MONTE_CARLO.defaultRuns} trials</h2>
+        <h2>Simulating {runs} trials</h2>
         <button className="btn small" onClick={() => nav('/mark')}>Cancel</button>
         <button className="btn primary" disabled={!done} onClick={() => nav('/results')} data-testid="view-results">
           {done ? 'View results' : `${pct}%`}
@@ -146,7 +147,7 @@ export function SimulationStage() {
       </header>
       <div className="editor">
         <div className="editor-col">
-          <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel="Evacuation preview (trial 1 of 200)" />
+          <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel={`Evacuation preview (trial 1 of ${runs})`} />
           <div className="subbar">
             <span className="label">Trial 1 preview, {PLAYBACK_X}× speed</span>
             <span className="num">{counts.out}<span className="unit">out</span> / {counts.total}</span>
@@ -158,7 +159,7 @@ export function SimulationStage() {
               <span style={{ width: `${pct}%` }} />
             </span>
             <span className="row">
-              <span className="label">Trials</span> <span className="num">{progress?.completed ?? 0}/{MONTE_CARLO.defaultRuns}</span>
+              <span className="label">Trials</span> <span className="num">{progress?.completed ?? 0}/{runs}</span>
             </span>
             <span className="row">
               <span className="label">P50</span> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}

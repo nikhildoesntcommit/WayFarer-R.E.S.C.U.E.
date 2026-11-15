@@ -1,7 +1,8 @@
-import { MONTE_CARLO, SIM } from '../constants';
-import type { Cell, SimulationResult } from '../types';
+import { APP, MONTE_CARLO, SIM } from '../constants';
+import type { Cell, Plan, SimulationResult } from '../types';
 import { bootstrapPercentileCI, mean, percentileSorted, stdDev } from '../utils/stats';
 import { deriveSeed, SeededRandom } from '../utils/seeds';
+import { totalPeople } from '../utils/sources';
 import { buildSimContext, sampleAgents, simulateRun, type RunResult, type SimContext, type SimOptions, type TraceFrame } from './agents';
 
 export interface ProgressInfo {
@@ -17,99 +18,197 @@ export interface PipelineOutput {
   trace?: TraceFrame[];
 }
 
-/** Aggregate per-run outputs into the specification's SimulationResult (§6.6). */
-export function aggregateResults(ctx: SimContext, runsOut: RunResult[], masterSeed: number): SimulationResult {
-  const runs = runsOut.length;
-  const { grid } = ctx;
-  const E = ctx.exitIds.length;
+/**
+ * How many trials a plan gets. Small and medium crowds get the full 200; very large crowds get fewer because each trial
+ * is costly. The number depends only on the plan (never on how fast the device is), so a result is reproducible anywhere.
+ */
+export function plannedRuns(plan: Pick<Plan, 'clusters'> & Partial<Pick<Plan, 'hotspots'>>): number {
+  const people = Math.max(1, totalPeople(plan));
+  return Math.max(MONTE_CARLO.minRuns, Math.min(MONTE_CARLO.defaultRuns, Math.round(MONTE_CARLO.agentRunBudget / people)));
+}
 
-  const exitTimesArr: number[] = [];
-  let total = 0;
-  for (const r of runsOut) total += r.evacuationTimes.length;
-  const completion = new Float32Array(total);
-  let k = 0;
-  let evacuated = 0;
-  let casualties = 0;
-  let remaining = 0;
-  let conservation = true;
-  for (const r of runsOut) {
-    for (const t of r.evacuationTimes) completion[k++] = t;
-    if (r.evacuationTimes.length > 0) exitTimesArr.push(r.lastCompletion);
-    evacuated += r.evacuationTimes.length;
-    casualties += r.casualties;
-    remaining += r.remaining;
-    if (!r.conservationOk) conservation = false;
+/** What the aggregation needs to know about the plan, without the routing fields (small enough to post between threads). */
+export interface AggMeta {
+  rows: number;
+  cols: number;
+  exitIds: string[];
+  capacities: number[];
+  clusterIds: string[];
+  clusterPeople: number[];
+  unreachable: string[];
+  totalPeople: number;
+}
+
+export function metaOf(ctx: SimContext): AggMeta {
+  return {
+    rows: ctx.grid.rows,
+    cols: ctx.grid.cols,
+    exitIds: [...ctx.exitIds],
+    capacities: Array.from(ctx.capacity),
+    clusterIds: ctx.clusters.map((c) => c.id),
+    clusterPeople: ctx.clusters.map((c) => c.people),
+    unreachable: [...ctx.unreachableClusters],
+    totalPeople: ctx.totalPeople,
+  };
+}
+
+/** Running totals over trials. One per worker thread; `absorb` merges another one into this. Plain data, so it can be posted. */
+export interface Tally {
+  idx: number[];
+  last: number[]; // time the last person left, NaN if nobody got out
+  t95: number[];
+  times: number[]; // every evacuee's time, all trials
+  evacuated: number;
+  casualties: number;
+  remaining: number;
+  conservation: boolean;
+  exitLoad: Float64Array;
+  waitSum: Float64Array;
+  waitCount: Float64Array;
+  waitMaxSum: Float64Array;
+  flowPeople: Float64Array;
+  flowSeconds: Float64Array;
+  heat: Float64Array;
+  crit: Float64Array;
+  casualtyXY: number[];
+  clusterTimeSum: Float64Array;
+  clusterTimeCount: Float64Array;
+  clusterExit: Float64Array; // [cluster * E + exit]
+}
+
+export function newTally(meta: AggMeta): Tally {
+  const E = meta.exitIds.length;
+  const C = meta.clusterIds.length;
+  const cells = meta.rows * meta.cols;
+  return {
+    idx: [], last: [], t95: [], times: [], evacuated: 0, casualties: 0, remaining: 0, conservation: true,
+    exitLoad: new Float64Array(E), waitSum: new Float64Array(E), waitCount: new Float64Array(E), waitMaxSum: new Float64Array(E),
+    flowPeople: new Float64Array(E), flowSeconds: new Float64Array(E),
+    heat: new Float64Array(cells), crit: new Float64Array(cells), casualtyXY: [],
+    clusterTimeSum: new Float64Array(C), clusterTimeCount: new Float64Array(C), clusterExit: new Float64Array(C * E),
+  };
+}
+
+export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult): void {
+  const E = meta.exitIds.length;
+  tally.idx.push(index);
+  tally.last.push(r.evacuationTimes.length > 0 ? r.lastCompletion : NaN);
+  tally.t95.push(r.t95People);
+  for (const t of r.evacuationTimes) tally.times.push(t);
+  tally.evacuated += r.evacuationTimes.length;
+  tally.casualties += r.casualties;
+  tally.remaining += r.remaining;
+  if (!r.conservationOk) tally.conservation = false;
+  meta.exitIds.forEach((id, e) => {
+    const load = r.exitLoads.get(id) ?? 0;
+    tally.exitLoad[e] = tally.exitLoad[e]! + load;
+    tally.waitSum[e] = tally.waitSum[e]! + r.queueWaitSum[e]!;
+    tally.waitCount[e] = tally.waitCount[e]! + r.queueCount[e]!;
+    tally.waitMaxSum[e] = tally.waitMaxSum[e]! + r.queueMax[e]!;
+    const span = r.exitLastT[e]! - r.exitFirstT[e]!;
+    if (load >= 5 && span > 1) { tally.flowPeople[e] = tally.flowPeople[e]! + (load - 1); tally.flowSeconds[e] = tally.flowSeconds[e]! + span; }
+  });
+  const n = tally.heat.length;
+  for (let i = 0; i < n; i++) {
+    tally.heat[i] = tally.heat[i]! + r.densityAccum[i]!;
+    tally.crit[i] = tally.crit[i]! + r.critSeconds[i]!;
   }
-  if (evacuated + casualties + remaining !== runs * ctx.totalPeople) conservation = false;
-  completion.sort();
-  const exitTimes = Float32Array.from(exitTimesArr);
-  const sortedExit = Float64Array.from(exitTimesArr).sort();
+  for (const c of r.casualtyCells) tally.casualtyXY.push(c.x, c.y);
+  for (let c = 0; c < meta.clusterIds.length; c++) {
+    tally.clusterTimeSum[c] = tally.clusterTimeSum[c]! + r.clusterTimeSum[c]!;
+    tally.clusterTimeCount[c] = tally.clusterTimeCount[c]! + r.clusterTimeCount[c]!;
+    for (let e = 0; e < E; e++) tally.clusterExit[c * E + e] = tally.clusterExit[c * E + e]! + r.clusterExitCounts[c]![e]!;
+  }
+}
+
+export function absorb(into: Tally, other: Tally): void {
+  into.idx.push(...other.idx);
+  into.last.push(...other.last);
+  into.t95.push(...other.t95);
+  for (const t of other.times) into.times.push(t);
+  into.evacuated += other.evacuated;
+  into.casualties += other.casualties;
+  into.remaining += other.remaining;
+  into.conservation &&= other.conservation;
+  const addTo = (a: Float64Array, b: Float64Array) => { for (let i = 0; i < a.length; i++) a[i] = a[i]! + b[i]!; };
+  addTo(into.exitLoad, other.exitLoad);
+  addTo(into.waitSum, other.waitSum);
+  addTo(into.waitCount, other.waitCount);
+  addTo(into.waitMaxSum, other.waitMaxSum);
+  addTo(into.flowPeople, other.flowPeople);
+  addTo(into.flowSeconds, other.flowSeconds);
+  addTo(into.heat, other.heat);
+  addTo(into.crit, other.crit);
+  for (const v of other.casualtyXY) into.casualtyXY.push(v);
+  addTo(into.clusterTimeSum, other.clusterTimeSum);
+  addTo(into.clusterTimeCount, other.clusterTimeCount);
+  addTo(into.clusterExit, other.clusterExit);
+}
+
+/** Totals -> the specification's SimulationResult (§6.6). */
+export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number): SimulationResult {
+  const runs = tally.idx.length;
+  const E = meta.exitIds.length;
+  let conservation = tally.conservation;
+  if (tally.evacuated + tally.casualties + tally.remaining !== runs * meta.totalPeople) conservation = false;
+
+  // per-trial values in trial order, whichever thread ran them
+  const order = tally.idx.map((_, k) => k).sort((a, b) => tally.idx[a]! - tally.idx[b]!);
+  const lastInOrder = order.map((k) => tally.last[k]!).filter((v) => Number.isFinite(v));
+  const exitTimes = Float32Array.from(lastInOrder);
+  const sortedExit = Float64Array.from(lastInOrder).sort();
+  const sortedT95 = Float64Array.from(order.map((k) => tally.t95[k]!).filter((v) => Number.isFinite(v))).sort();
+  const completion = Float32Array.from(tally.times).sort();
   const ci = bootstrapPercentileCI(sortedExit, masterSeed ^ 0x9e3779b9, MONTE_CARLO.bootstrapIterations);
 
   const exitLoads: Record<string, number> = {};
   const exitUtilisation: Record<string, number> = {};
   const exitQueueTimes: Record<string, number> = {};
   const exitQueueMaxTimes: Record<string, number> = {};
-  ctx.exitIds.forEach((id, e) => {
-    let load = 0, waitSum = 0, cnt = 0, mx = 0;
-    for (const r of runsOut) {
-      load += r.exitLoads.get(id) ?? 0;
-      waitSum += r.queueWaitSum[e]!;
-      cnt += r.queueCount[e]!;
-      mx += r.queueMax[e]!;
-    }
-    exitLoads[id] = load / runs;
-    exitUtilisation[id] = ctx.totalPeople > 0 ? load / runs / ctx.totalPeople : 0;
-    exitQueueTimes[id] = cnt > 0 ? waitSum / cnt : 0;
-    exitQueueMaxTimes[id] = mx / runs;
+  const exitFlowRates: Record<string, number> = {};
+  const exitCapacities: Record<string, number> = {};
+  meta.exitIds.forEach((id, e) => {
+    exitLoads[id] = runs > 0 ? tally.exitLoad[e]! / runs : 0;
+    exitUtilisation[id] = meta.totalPeople > 0 && runs > 0 ? tally.exitLoad[e]! / runs / meta.totalPeople : 0;
+    exitQueueTimes[id] = tally.waitCount[e]! > 0 ? tally.waitSum[e]! / tally.waitCount[e]! : 0;
+    exitQueueMaxTimes[id] = runs > 0 ? tally.waitMaxSum[e]! / runs : 0;
+    exitFlowRates[id] = tally.flowSeconds[e]! > 0 ? tally.flowPeople[e]! / tally.flowSeconds[e]! : 0;
+    exitCapacities[id] = meta.capacities[e] ?? 0;
   });
 
-  const cells = grid.rows * grid.cols;
+  const cells = meta.rows * meta.cols;
   const heat = new Float32Array(cells);
-  const critMean = new Float32Array(cells);
-  for (const r of runsOut) {
-    for (let i = 0; i < cells; i++) {
-      heat[i] = heat[i]! + r.densityAccum[i]! / runs;
-      critMean[i] = critMean[i]! + r.critSeconds[i]! / runs;
-    }
-  }
   let peakI = 0;
   let critI = 0;
-  for (let i = 1; i < cells; i++) {
-    if (heat[i]! > heat[peakI]!) peakI = i;
-    if (critMean[i]! > critMean[critI]!) critI = i;
+  for (let i = 0; i < cells; i++) {
+    heat[i] = runs > 0 ? tally.heat[i]! / runs : 0;
+    if (tally.heat[i]! > tally.heat[peakI]!) peakI = i;
+    if (tally.crit[i]! > tally.crit[critI]!) critI = i;
   }
-  const cellOf = (i: number): Cell => ({ row: (i / grid.cols) | 0, col: i % grid.cols });
+  const cellOf = (i: number): Cell => ({ row: (i / meta.cols) | 0, col: i % meta.cols });
 
   // casualty hot spots: 2 m² bins, mean casualties per run
   const bins = new Map<string, { n: number; x: number; y: number }>();
-  for (const r of runsOut)
-    for (const c of r.casualtyCells) {
-      const bx = Math.floor(c.x / SIM.casualtyBinM);
-      const by = Math.floor(c.y / SIM.casualtyBinM);
-      const key = `${bx},${by}`;
-      const b = bins.get(key) ?? { n: 0, x: (bx + 0.5) * SIM.casualtyBinM, y: (by + 0.5) * SIM.casualtyBinM };
-      b.n++;
-      bins.set(key, b);
-    }
+  for (let k = 0; k + 1 < tally.casualtyXY.length; k += 2) {
+    const bx = Math.floor(tally.casualtyXY[k]! / SIM.casualtyBinM);
+    const by = Math.floor(tally.casualtyXY[k + 1]! / SIM.casualtyBinM);
+    const key = `${bx},${by}`;
+    const b = bins.get(key) ?? { n: 0, x: (bx + 0.5) * SIM.casualtyBinM, y: (by + 0.5) * SIM.casualtyBinM };
+    b.n++;
+    bins.set(key, b);
+  }
   let hotspot: { x: number; y: number; meanPerRun: number } | undefined;
   for (const b of bins.values()) if (!hotspot || b.n / runs > hotspot.meanPerRun) hotspot = { x: b.x, y: b.y, meanPerRun: b.n / runs };
 
   const clusterMeanTimes: Record<string, number> = {};
   const clusterExitShare: Record<string, Record<string, number>> = {};
   const clusterPeople: Record<string, number> = {};
-  ctx.clusters.forEach((cl, ci2) => {
-    let ts = 0, tc = 0;
-    const counts = new Array<number>(E).fill(0);
-    for (const r of runsOut) {
-      ts += r.clusterTimeSum[ci2]!;
-      tc += r.clusterTimeCount[ci2]!;
-      for (let e = 0; e < E; e++) counts[e] = counts[e]! + r.clusterExitCounts[ci2]![e]!;
-    }
-    clusterMeanTimes[cl.id] = tc > 0 ? ts / tc : NaN;
-    clusterPeople[cl.id] = cl.people;
-    const tot = counts.reduce((a, b) => a + b, 0);
-    clusterExitShare[cl.id] = Object.fromEntries(ctx.exitIds.map((id, e) => [id, tot > 0 ? counts[e]! / tot : 0]));
+  meta.clusterIds.forEach((id, c) => {
+    clusterMeanTimes[id] = tally.clusterTimeCount[c]! > 0 ? tally.clusterTimeSum[c]! / tally.clusterTimeCount[c]! : NaN;
+    clusterPeople[id] = meta.clusterPeople[c]!;
+    let tot = 0;
+    for (let e = 0; e < E; e++) tot += tally.clusterExit[c * E + e]!;
+    clusterExitShare[id] = Object.fromEntries(meta.exitIds.map((x, e) => [x, tot > 0 ? tally.clusterExit[c * E + e]! / tot : 0]));
   });
 
   return {
@@ -125,31 +224,51 @@ export function aggregateResults(ctx: SimContext, runsOut: RunResult[], masterSe
     ci95P50Upper: ci.p50Upper,
     ci95P95Lower: ci.p95Lower,
     ci95P95Upper: ci.p95Upper,
-    evacuated,
-    casualties,
-    remaining,
-    unreachable: [...ctx.unreachableClusters],
+    evacuated: tally.evacuated,
+    casualties: tally.casualties,
+    remaining: tally.remaining,
+    unreachable: [...meta.unreachable],
     exitLoads,
     exitUtilisation,
     exitQueueTimes,
     densityHeatmap: heat,
-    heatmapRows: grid.rows,
-    heatmapCols: grid.cols,
+    heatmapRows: meta.rows,
+    heatmapCols: meta.cols,
     conservationPass: conservation,
-    totalPeople: ctx.totalPeople,
+    totalPeople: meta.totalPeople,
     exitQueueMaxTimes,
-    peakDensity: heat[peakI]!,
+    peakDensity: heat[peakI] ?? 0,
     peakDensityCell: cellOf(peakI),
-    bottleneckSeconds: critMean[critI]!,
+    bottleneckSeconds: runs > 0 ? tally.crit[critI]! / runs : 0,
     bottleneckCell: cellOf(critI),
     casualtyHotspot: hotspot,
     clusterMeanTimes,
     clusterExitShare,
     clusterPeople,
+    p05: percentileSorted(sortedExit, 5),
+    t95People: percentileSorted(sortedT95, 50),
+    exitFlowRates,
+    exitCapacities,
+    engine: APP.modelVersion,
   };
 }
 
-/** The whole Monte Carlo pipeline, synchronously. The worker, the tests and the what-if comparison all use this. */
+/** Aggregate per-run outputs (kept for callers that already hold every run). */
+export function aggregateResults(ctx: SimContext, runsOut: RunResult[], masterSeed: number): SimulationResult {
+  const meta = metaOf(ctx);
+  const tally = newTally(meta);
+  runsOut.forEach((r, i) => addRun(tally, meta, i, r));
+  return finalizeTally(tally, meta, masterSeed);
+}
+
+/** One trial, by index: the same index gives the same trial on any thread of any device. */
+export function runTrial(ctx: SimContext, masterSeed: number, index: number, opts: SimOptions = {}): RunResult {
+  const rng = new SeededRandom(deriveSeed(masterSeed, index));
+  const agents = sampleAgents(ctx, rng, opts);
+  return simulateRun(ctx, agents, { ...opts, trace: index === 0 && opts.trace !== false });
+}
+
+/** The whole Monte Carlo pipeline, synchronously. The worker fallback, the tests and the what-if comparison use this. */
 export function runMonteCarloSync(
   planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext,
   runs: number,
@@ -159,24 +278,23 @@ export function runMonteCarloSync(
   onTrace?: (trace: TraceFrame[]) => void,
 ): PipelineOutput {
   const ctx = 'grid' in planOrCtx && 'hazards' in planOrCtx ? (planOrCtx as SimContext) : buildSimContext(planOrCtx);
-  const results: RunResult[] = [];
+  const meta = metaOf(ctx);
+  const tally = newTally(meta);
   const exitSoFar: number[] = [];
   let trace: TraceFrame[] | undefined;
   for (let r = 0; r < runs; r++) {
-    const rng = new SeededRandom(deriveSeed(masterSeed, r));
-    const agents = sampleAgents(ctx, rng, opts);
-    const res = simulateRun(ctx, agents, { ...opts, trace: r === 0 });
+    const res = runTrial(ctx, masterSeed, r, opts);
     if (r === 0) {
       trace = res.trace;
       if (trace) onTrace?.(trace);
     }
     res.trace = undefined;
-    results.push(res);
+    addRun(tally, meta, r, res);
     if (res.evacuationTimes.length > 0) exitSoFar.push(res.lastCompletion);
     if ((r + 1) % MONTE_CARLO.progressEvery === 0 || r === runs - 1) {
       const s = Float64Array.from(exitSoFar).sort();
       onProgress?.({ completed: r + 1, total: runs, p50: percentileSorted(s, 50), p95: percentileSorted(s, 95) });
     }
   }
-  return { result: aggregateResults(ctx, results, masterSeed), ctx, trace };
+  return { result: finalizeTally(tally, meta, masterSeed), ctx, trace };
 }
