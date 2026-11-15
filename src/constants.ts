@@ -122,7 +122,7 @@ export const FIRE = {
  * DIRECTION only) and walks at  v = min(v_free, (s - l) / T)  where s is the distance to the nearest person ahead:
  * nobody ever walks into the person in front. Starting values are the JuPedSim defaults. Two numbers were calibrated here,
  * `timeGapS` and `aheadWidthFactor`, so that the speed the model produces in a steady crowd follows the Weidmann (1993)
- * speed-density curve that fire-safety handbooks use (VALIDATION.md section 3 lists what was measured: within about 15%
+ * speed-density curve that fire-safety handbooks use (VALIDATION.md section 3 lists what was measured: within about 16%
  * between 1 and 3.5 persons/m²). With the published single-file value T = 1.06 s and factor 1 the model walked 20-40% slower
  * than that curve in a dense corridor.
  */

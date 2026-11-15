@@ -44,7 +44,7 @@ describe('V4 movement model: verification', () => {
     const dense = fd[fd.length - 1]!;
     expect(dense.density).toBeGreaterThan(2.5);
     expect(dense.speed).toBeLessThan(0.5);
-    // the calibration target: within 25% of the Weidmann curve between 1 and 3.5 persons/m² (measured: about 15%)
+    // the calibration target: within 25% of the Weidmann curve between 1 and 3.5 persons/m² (measured: up to 16%)
     for (const p of fd.filter((q) => q.density >= 1 && q.density <= 3.5)) expect(Math.abs(p.speed - p.weidmann) / p.weidmann).toBeLessThan(0.25);
     for (let k = 1; k < fd.length; k++) if (fd[k]!.density >= 1) expect(fd[k]!.speed).toBeLessThan(fd[k - 1]!.speed + 0.05);
   });

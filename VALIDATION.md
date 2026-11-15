@@ -64,10 +64,10 @@ Reference: 200 people, two exits, step 0.1 s, cell 0.25 m: last person out 106.7
 
 | People | Set-up (ms) | One trial (ms) |
 |---|---|---|
-| 100 | 5 | 23 |
-| 500 | 18 | 87 |
-| 1200 | 43 | 438 |
-| 3000 | 104 | 7822 |
+| 100 | 3 | 14 |
+| 500 | 11 | 50 |
+| 1200 | 23 | 270 |
+| 3000 | 87 | 5009 |
 
 Timings are from one desktop computer (Node.js) and will be several times longer on a phone. They are not a promise about any other device.
 

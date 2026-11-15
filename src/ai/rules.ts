@@ -187,6 +187,26 @@ function buildingFindings(result: SimulationResult, plan: Plan): Finding[] {
     out.push({ id: 'casualty_clustering', severity: 'warning', category: 'casualty', evidence, ...templates.casualty_clustering(evidence) });
   }
 
+  // --- people who do not get out (V4): the result is marked critical for this, so it must be said in words too ---
+  const lostPerRun = result.runs > 0 ? result.casualties / result.runs : 0;
+  const insidePerRun = result.runs > 0 ? result.remaining / result.runs : 0;
+  if ((lostPerRun > 0 || insidePerRun > 0) && !out.some((f) => f.category === 'unreachable')) {
+    const total = result.totalPeople ?? 0;
+    const fire = plan.hazards.some((h) => h.kind === 'fire_origin');
+    const evidence = { casualtiesPerRun: lostPerRun, stillInsidePerRun: insidePerRun, totalPeople: total, trials: result.runs };
+    const parts = [
+      lostPerRun > 0 ? `${lostPerRun < 10 ? lostPerRun.toFixed(1) : Math.round(lostPerRun)} overcome by ${fire ? 'fire or smoke' : 'a hazard'}` : '',
+      insidePerRun > 0 ? `${insidePerRun < 10 ? insidePerRun.toFixed(1) : Math.round(insidePerRun)} still inside when the simulation stops` : '',
+    ].filter(Boolean).join(' and ');
+    out.push({
+      id: 'people_not_out', severity: 'critical', category: 'casualty', evidence,
+      message: `Not everyone gets out. On average over ${result.runs} trials, of ${total} people: ${parts}.`,
+      recommendation: lostPerRun > 0
+        ? 'Get people moving sooner (a clearer alarm, a drill, staff directing) and make sure nobody’s only route passes the hazard. Try the "drilled" response under Alarm and response to see how much time alone saves.'
+        : 'Someone has no usable way out for the whole run: look for a blocked exit, a room whose only door is cut off, or a gap too narrow to pass.',
+    });
+  }
+
   // --- slow cluster ---
   if (result.clusterMeanTimes && result.completionTimes.length > 0) {
     const p95Person = percentileSorted(result.completionTimes, 95);
