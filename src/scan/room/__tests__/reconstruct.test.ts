@@ -4,6 +4,11 @@ import { polygonArea } from '../../../utils/geo';
 import { Ingest } from '../evidence';
 import { reconstructRoom } from '../reconstruct';
 import { practiceRoom, rect, simulateScan, type SimOptions, type SimRoom } from '../simulate';
+import { unproject } from '../xr';
+import { buildScannedPlan } from '../../planBuilder';
+import { validatePlan } from '../../../marking/validation';
+import { computeCornerPosition } from '../../geometry';
+import { SeededRandom } from '../../../utils/seeds';
 
 function scan(room: SimRoom, o: SimOptions = {}, squareUp = true) {
   const ing = new Ingest();
@@ -106,5 +111,63 @@ describe('room reconstruction from simulated scans (true shape known)', () => {
     const t0 = performance.now();
     reconstructRoom(ing.evidence, { outlineOnly: true });
     expect(performance.now() - t0).toBeLessThan(1500);
+  });
+});
+
+describe('the other ends of the scan', () => {
+  it('un-projects a depth pixel through the projection matrix and the camera pose', () => {
+    // a camera at (1, 1.4, 2) looking along -z, 60 degree vertical field of view, 3:4 picture
+    const f = 1 / Math.tan(Math.PI / 6);
+    const P = [f / 0.75, 0, 0, 0, 0, f, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0];
+    const M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1.4, 2, 1];
+    const c = unproject(0.5, 0.5, 3, P, M);
+    expect(c.x).toBeCloseTo(1, 9);
+    expect(c.y).toBeCloseTo(1.4, 9);
+    expect(c.z).toBeCloseTo(-1, 9);
+    const top = unproject(0.5, 0, 3, P, M); // top edge of the picture: 30 degrees up
+    expect(top.y - 1.4).toBeCloseTo(3 * Math.tan(Math.PI / 6), 9);
+    const right = unproject(1, 0.5, 2, P, M);
+    expect(right.x - 1).toBeCloseTo(2 * 0.75 * Math.tan(Math.PI / 6), 9);
+    // turned 90 degrees to the left (looking along -x): forward is now -x
+    const Mleft = [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1.4, 0, 1];
+    const l = unproject(0.5, 0.5, 2, P, Mleft);
+    expect(l.x).toBeCloseTo(-2, 9);
+    expect(l.z).toBeCloseTo(0, 9);
+  });
+
+  it('a scan becomes a plan the rest of the app accepts: closed outline, the doorway as an exit, furniture as obstacles', () => {
+    const { result } = scan(practiceRoom());
+    const plan = buildScannedPlan(result, { doors: result.openings.map(() => true), furniture: true, method: 'test' });
+    expect(validatePlan(plan).perimeterClosed).toBe(true);
+    expect(plan.doors.length).toBe(1);
+    expect(plan.doors[0]!.isExit).toBe(true);
+    expect(plan.obstaclesWorld.length).toBe(2);
+    expect(Math.min(...plan.wallSegments!.flatMap((w) => [w.a.x, w.a.y]))).toBeCloseTo(0, 6);
+    expect(plan.scanInfo?.wallSupport).toBeGreaterThan(0.8);
+    expect(buildScannedPlan(result, { doors: [false], furniture: false, method: 'test' }).doors.length).toBe(0);
+  });
+
+  it('tracing the foot of the walls from one spot (tilt and compass only) recovers the room', () => {
+    // a 6 x 4.5 m room, the person stands off-centre; phone at 1.4 m; 0.5 degree tilt noise, 1.5 degree compass noise
+    const rng = new SeededRandom(3);
+    const ing = new Ingest(1e9);
+    ing.floorY = 0;
+    ing.evidence.visit(0, 0);
+    const x0 = -2.2, x1 = 3.8, y0 = -1.5, y1 = 3.0;
+    for (let k = 0; k < 720; k++) {
+      const heading = k * 0.5; // degrees clockwise from north (+y)
+      const h = (heading * Math.PI) / 180;
+      const dx = Math.sin(h), dy = Math.cos(h);
+      const t = Math.min(dx > 0 ? x1 / dx : dx < 0 ? x0 / dx : Infinity, dy > 0 ? y1 / dy : dy < 0 ? y0 / dy : Infinity);
+      const below = (Math.atan(1.4 / t) * 180) / Math.PI;
+      const p = computeCornerPosition({ beta: 90 - below + rng.normal() * 0.5, headingDeg: heading + rng.normal() * 1.5, phoneHeightM: 1.4, videoWidth: 2, videoHeight: 2, tapX: 1, tapY: 1 });
+      ing.evidence.add(0, 0, p.x, p.y, 'wall', 1);
+    }
+    const r = reconstructRoom(ing.evidence);
+    expect(r.ok).toBe(true);
+    expect(r.polygon.length).toBe(4);
+    const truth = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    expect(cornerError(truth, r.polygon)).toBeLessThan(0.15);
+    expect(Math.abs(r.quality.areaM2 - 27) / 27).toBeLessThan(0.05);
   });
 });

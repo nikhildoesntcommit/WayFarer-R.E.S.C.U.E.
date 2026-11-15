@@ -1,0 +1,154 @@
+/**
+ * Room scan, capture with WebXR (V4): the phone is carried round the room and every frame's depth image is turned into
+ * measurements. Where the browser gives no depth image, a fan of AR hit-test rays is used instead (fewer points, same
+ * pipeline). Android Chrome with ARCore only; iPhones do not expose AR to web pages.
+ *
+ * NOT YET MEASURED ON A REAL PHONE. The geometry (un-projecting a depth pixel through the view's projection matrix and
+ * pose) is covered by a browser test that feeds this code a synthetic depth camera in a known room, but how good a
+ * real device's depth is, and how well this copes with it, is unknown until someone tries it and writes the numbers down.
+ */
+import type { Ingest } from './evidence';
+
+interface Vec3 { x: number; y: number; z: number }
+interface XrView { transform: { position: Vec3; matrix: Float32Array | number[] }; projectionMatrix: Float32Array | number[] }
+interface XrDepth { getDepthInMeters(x: number, y: number): number }
+interface XrFrame {
+  getViewerPose(space: unknown): { views: XrView[] } | null | undefined;
+  getDepthInformation?: (view: XrView) => XrDepth | null | undefined;
+  getHitTestResults?: (source: unknown) => { getPose(space: unknown): { transform: { position: Vec3 } } | null | undefined }[];
+}
+interface XrSession {
+  requestReferenceSpace(kind: string): Promise<unknown>;
+  requestHitTestSource?: (opts: Record<string, unknown>) => Promise<unknown>;
+  requestAnimationFrame(cb: (t: number, frame: XrFrame) => void): number;
+  updateRenderState(state: { baseLayer: unknown }): void;
+  renderState: { baseLayer?: { framebuffer?: WebGLFramebuffer | null } };
+  addEventListener(type: 'end', cb: () => void): void;
+  end(): Promise<void>;
+  depthUsage?: string;
+  enabledFeatures?: string[];
+}
+interface XrSystem { requestSession(mode: string, opts: unknown): Promise<XrSession> }
+
+export interface XrStatus {
+  /** 'depth' = depth images; 'rays' = hit-test rays only */
+  source: 'depth' | 'rays';
+  tracking: boolean;
+  frames: number;
+}
+
+export interface XrCapture {
+  stop: () => void;
+  status: () => XrStatus;
+}
+
+const DEPTH_COLS = 28;
+const DEPTH_ROWS = 21;
+const FRAME_GAP_MS = 120;
+
+/**
+ * World position of the point seen at normalised view coordinates (u, v) (origin top-left) at depth `d` metres.
+ * `d` is the distance along the camera's forward axis, which is how the WebXR depth API reports it.
+ */
+export function unproject(u: number, v: number, d: number, P: ArrayLike<number>, M: ArrayLike<number>): Vec3 {
+  const ndcX = 2 * u - 1;
+  const ndcY = 1 - 2 * v;
+  const vx = ((ndcX + P[8]!) / P[0]!) * d;
+  const vy = ((ndcY + P[9]!) / P[5]!) * d;
+  const vz = -d;
+  return {
+    x: M[0]! * vx + M[4]! * vy + M[8]! * vz + M[12]!,
+    y: M[1]! * vx + M[5]! * vy + M[9]! * vz + M[13]!,
+    z: M[2]! * vx + M[6]! * vy + M[10]! * vz + M[14]!,
+  };
+}
+
+export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: () => void): Promise<XrCapture> {
+  const xr = (navigator as unknown as { xr?: XrSystem }).xr;
+  if (!xr) throw new Error('This browser has no AR support.');
+  const base = { requiredFeatures: ['local'], domOverlay: { root } };
+  let session: XrSession;
+  try {
+    session = await xr.requestSession('immersive-ar', {
+      ...base,
+      optionalFeatures: ['local-floor', 'dom-overlay', 'depth-sensing', 'hit-test'],
+      depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
+    });
+  } catch {
+    // an older browser that rejects the depth options outright: ask again without them
+    session = await xr.requestSession('immersive-ar', { ...base, optionalFeatures: ['local-floor', 'dom-overlay', 'hit-test'] });
+  }
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl', { xrCompatible: true }) as WebGLRenderingContext | null;
+  if (!gl) { void session.end().catch(() => undefined); throw new Error('WebGL is not available.'); }
+  const Layer = (window as unknown as { XRWebGLLayer: new (s: unknown, g: unknown) => unknown }).XRWebGLLayer;
+  session.updateRenderState({ baseLayer: new Layer(session, gl) });
+  let ref: unknown;
+  try { ref = await session.requestReferenceSpace('local-floor'); } catch { ref = await session.requestReferenceSpace('local'); }
+
+  // hit-test rays: a fan across the view, used when there is no depth image
+  const sources: unknown[] = [];
+  if (session.requestHitTestSource) {
+    try {
+      const viewer = await session.requestReferenceSpace('viewer');
+      const Ray = (window as unknown as { XRRay?: new (o: Vec3 & { w: number }, d: Vec3 & { w: number }) => unknown }).XRRay;
+      const fan: [number, number][] = Ray ? [-0.36, -0.18, 0, 0.18, 0.36].flatMap((az) => [0.15, -0.12, -0.45].map((el) => [az, el] as [number, number])) : [[0, 0]];
+      for (const [az, el] of fan) {
+        const opts: Record<string, unknown> = { space: viewer };
+        if (Ray) opts.offsetRay = new Ray({ x: 0, y: 0, z: 0, w: 1 }, { x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: -Math.cos(az) * Math.cos(el), w: 0 });
+        try { sources.push(await session.requestHitTestSource({ ...opts, entityTypes: ['plane', 'point'] })); }
+        catch { try { sources.push(await session.requestHitTestSource(opts)); } catch { /* this ray is not available */ } }
+      }
+    } catch { /* no hit testing: depth only */ }
+  }
+
+  const st: XrStatus = { source: 'rays', tracking: false, frames: 0 };
+  let ended = false;
+  let last = 0;
+  session.addEventListener('end', () => { if (!ended) { ended = true; onEnd(); } });
+  const onFrame = (time: number, frame: XrFrame) => {
+    if (ended) return;
+    session.requestAnimationFrame(onFrame);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, session.renderState.baseLayer?.framebuffer ?? null);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const pose = frame.getViewerPose(ref);
+    const view = pose?.views[0];
+    st.tracking = !!view;
+    if (!view) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : time;
+    if (now - last < FRAME_GAP_MS) return;
+    last = now;
+    const cam = view.transform.position;
+    ingest.pose(cam.x, cam.z);
+    let depth: XrDepth | null | undefined;
+    try { depth = frame.getDepthInformation?.(view); } catch { depth = null; }
+    if (depth) {
+      st.source = 'depth';
+      const P = view.projectionMatrix;
+      const M = view.transform.matrix;
+      for (let r = 0; r < DEPTH_ROWS; r++)
+        for (let c = 0; c < DEPTH_COLS; c++) {
+          const u = (c + 0.5) / DEPTH_COLS;
+          const v = (r + 0.5) / DEPTH_ROWS;
+          let d = 0;
+          try { d = depth.getDepthInMeters(u, v); } catch { d = 0; }
+          if (!(d > 0)) continue;
+          const p = unproject(u, v, d, P, M);
+          ingest.point(cam.x, cam.y, cam.z, p.x, p.y, p.z);
+        }
+    } else if (frame.getHitTestResults) {
+      for (const s of sources) {
+        let p: Vec3 | undefined;
+        try { p = frame.getHitTestResults(s)[0]?.getPose(ref)?.transform.position; } catch { p = undefined; }
+        if (p) ingest.point(cam.x, cam.y, cam.z, p.x, p.y, p.z);
+      }
+    }
+    st.frames++;
+  };
+  session.requestAnimationFrame(onFrame);
+  return {
+    stop: () => { if (!ended) { ended = true; void session.end().catch(() => undefined); } ingest.settleFloor(); },
+    status: () => ({ ...st }),
+  };
+}

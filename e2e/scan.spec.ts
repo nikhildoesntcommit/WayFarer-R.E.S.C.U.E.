@@ -85,6 +85,7 @@ test.describe('other ways to scan', () => {
   });
 
   test('walk the walls: steps and compass headings from emulated sensors give a closed room', async ({ page, context }) => {
+    await context.grantPermissions(['accelerometer', 'gyroscope', 'magnetometer']);
     await page.goto('/scan/walk');
     await page.getByTestId('walk-start').click();
     const cdp = await context.newCDPSession(page);
