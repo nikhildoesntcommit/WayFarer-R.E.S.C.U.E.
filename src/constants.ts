@@ -45,6 +45,29 @@ export const DENSITY = {
   neighbourhoodRadiusM: 1.0,
 } as const;
 
+/**
+ * Crowd density and crowd-danger measurement (ENG-08, ENG-09). Nothing here moves anybody; it is how the crowd is
+ * described afterwards. Values marked UNCONFIRMED are quoted from memory of the source and must be checked against it
+ * before they are cited in the app or a report (plan, appendix B).
+ */
+export const CROWD = {
+  cutoffM: 1.0, // m: a person's Voronoi cell is cut off at this distance, so somebody alone reads about 0.32 persons/m²
+  sampleS: 1.0, // s between measurements of the crowd
+  exitDepthM: 0.4, // m: floor counted beyond the line of a final exit when measuring density there (about one body)
+  /**
+   * Upper density (persons/m²) of walkway levels of service A to E; anything above the last is F.
+   * Fruin (1971), from his areas per person of 3.25, 2.32, 1.39, 0.93 and 0.46 m². UNCONFIRMED.
+   */
+  losUpper: [0.31, 0.43, 0.72, 1.08, 2.17],
+  crushMinS: 10, // s: somebody counts as having been in a crush once they have spent this long above the crush density
+  crushDensity: 4.0, // persons/m²: sustained density above this is reported as a crush risk. ASSUMED warning level (literature quotes 4 to 6)
+  dangerMinDensity: 1.0, // persons/m²: pressure and counter-flow are only evaluated inside a crowd
+  pressureRadiusM: 1.0, // m: neighbourhood over which the velocity variance is taken
+  pressureWarning: 0.02, // 1/s²: crowd pressure (density times velocity variance) above which Helbing et al. (2007) observed crowd turbulence. UNCONFIRMED
+  shearMinSpeed: 0.2, // m/s: slower than this a person has no direction worth comparing
+  shearShare: 0.3, // share of moving neighbours walking the opposite way that counts as counter-flow. ASSUMED
+} as const;
+
 export const BSI = {
   rhoSafe: 2.0, // persons/m², project-defined threshold (Fruin LOS boundary)
   rhoCritical: 3.5, // persons/m², USCG congestion threshold

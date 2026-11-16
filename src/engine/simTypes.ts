@@ -1,5 +1,6 @@
 /** The shapes shared by the parts of the building engine: the prepared plan, the sampled people, one run's outcome. */
 import type { Cell, GroupMix, Plan } from '../types';
+import type { DensityRecord } from './density';
 import type { Grid } from './grid';
 import type { HazardRuntime } from './hazards';
 
@@ -55,6 +56,8 @@ export interface AgentSampling {
   replans: boolean;
   /** body radius, m */
   radius: number;
+  /** how far the body's centre stays from a wall face, m (absent = the general clearance, CSM.wallBodyRadiusM) */
+  wallClear?: number;
 }
 
 /** The per-trial draw of the inputs nobody knows exactly (constants.UNCERTAINTY). All are multipliers with median 1. */
@@ -82,12 +85,29 @@ export interface RunResult {
   /** Of `remaining`: people still on their way when the run reached its time limit. */
   notFinished: number;
   exitLoads: Map<string, number>;
-  densityAccum: Float32Array; // per-cell PEAK local density over the run (persons/m²)
+  densityAccum: Float32Array; // per-cell PEAK Voronoi density over the run (persons/m²)
   peakDensity: number;
   peakDensityCell: Cell;
+  /** Everything the once-a-second crowd measurement recorded (ENG-08, ENG-09). */
+  density: DensityRecord;
+  /**
+   * ANL-01: where each person's time went, indexed like the sampled people. For everyone who got out,
+   * react + free + delayed equals their evacuation time; NaN for those who did not.
+   *  react   = from t = 0 until they started to move (the alarm delay and their own reaction time);
+   *  free    = the time the walk would have taken with nobody in the way;
+   *  delayed = time lost to other people and to waiting at doors.
+   */
+  timeline: { react: Float32Array; free: Float32Array; delayed: Float32Array };
+  /** The same three parts summed over the people of each area who got out: [area * 3 + (0 react, 1 free, 2 delayed)]. */
+  clusterSplit: Float64Array;
+  /** People who spent at least CROWD.crushMinS seconds above the crush density. */
+  crushPeople: number;
+  /** Person-seconds lost at each grid cell, and the same weighted by the walking time still to go from there. */
+  delayCell: Float32Array;
+  delayTau: Float32Array;
   // ---- extras used by the analysis layer ----
   lastCompletion: number;
-  critSeconds: Float32Array; // per cell: seconds the local density exceeded BSI.rhoCritical
+  critSeconds: Float32Array; // per cell: seconds the density exceeded CROWD.crushDensity (the same array as density.crushS)
   casualtyCells: { x: number; y: number }[];
   clusterTimeSum: Float64Array;
   clusterTimeCount: Float64Array;
@@ -118,4 +138,6 @@ export interface SimOptions {
   noDoorCap?: boolean;
   /** Validation hook: time step (s) instead of SIM.dtS, for the step-size sensitivity check. */
   dtS?: number;
+  /** Skip the once-a-second crowd measurement (for bulk runs that only need times, such as building a training set). */
+  noDensity?: boolean;
 }

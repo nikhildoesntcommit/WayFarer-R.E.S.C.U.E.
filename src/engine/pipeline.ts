@@ -78,6 +78,18 @@ export interface Tally {
   clusterTimeSum: Float64Array;
   clusterTimeCount: Float64Array;
   clusterExit: Float64Array; // [cluster * E + exit]
+  // ---- crowd measurement (ENG-08, ENG-09) and where the time went (ANL-01), summed over trials ----
+  densSum: Float64Array; // per cell: density integrated over time
+  occS: Float64Array; // per cell: seconds occupied
+  congS: Float64Array; // per cell: seconds at level of service E or worse
+  pressPeak: Float64Array; // per cell: sum over trials of the peak crowd pressure
+  pressS: Float64Array;
+  shearS: Float64Array;
+  delayS: Float64Array; // per cell: person-seconds lost
+  delayTau: Float64Array;
+  losPersonS: Float64Array; // person-seconds at each level of service
+  crushPeople: number;
+  clusterSplit: Float64Array; // [cluster * 3 + part]
 }
 
 export function newTally(meta: AggMeta): Tally {
@@ -90,8 +102,13 @@ export function newTally(meta: AggMeta): Tally {
     flowPeople: new Float64Array(E), flowSeconds: new Float64Array(E),
     heat: new Float64Array(cells), crit: new Float64Array(cells), casualtyXY: [],
     clusterTimeSum: new Float64Array(C), clusterTimeCount: new Float64Array(C), clusterExit: new Float64Array(C * E),
+    densSum: new Float64Array(cells), occS: new Float64Array(cells), congS: new Float64Array(cells), pressPeak: new Float64Array(cells),
+    pressS: new Float64Array(cells), shearS: new Float64Array(cells), delayS: new Float64Array(cells), delayTau: new Float64Array(cells),
+    losPersonS: new Float64Array(6), crushPeople: 0, clusterSplit: new Float64Array(C * 3),
   };
 }
+
+const addInto = (a: Float64Array, b: ArrayLike<number>): void => { for (let i = 0; i < a.length; i++) a[i] = a[i]! + b[i]!; };
 
 export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult): void {
   const E = meta.exitIds.length;
@@ -119,6 +136,18 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
     tally.heat[i] = tally.heat[i]! + r.densityAccum[i]!;
     tally.crit[i] = tally.crit[i]! + r.critSeconds[i]!;
   }
+  const d = r.density;
+  addInto(tally.densSum, d.sum);
+  addInto(tally.occS, d.occupiedS);
+  addInto(tally.congS, d.congestedS);
+  addInto(tally.pressPeak, d.pressurePeak);
+  addInto(tally.pressS, d.pressureS);
+  addInto(tally.shearS, d.shearS);
+  addInto(tally.delayS, r.delayCell);
+  addInto(tally.delayTau, r.delayTau);
+  addInto(tally.losPersonS, d.losPersonS);
+  addInto(tally.clusterSplit, r.clusterSplit);
+  tally.crushPeople += r.crushPeople;
   for (const c of r.casualtyCells) tally.casualtyXY.push(c.x, c.y);
   for (let c = 0; c < meta.clusterIds.length; c++) {
     tally.clusterTimeSum[c] = tally.clusterTimeSum[c]! + r.clusterTimeSum[c]!;
@@ -151,6 +180,17 @@ export function absorb(into: Tally, other: Tally): void {
   addTo(into.clusterTimeSum, other.clusterTimeSum);
   addTo(into.clusterTimeCount, other.clusterTimeCount);
   addTo(into.clusterExit, other.clusterExit);
+  addTo(into.densSum, other.densSum);
+  addTo(into.occS, other.occS);
+  addTo(into.congS, other.congS);
+  addTo(into.pressPeak, other.pressPeak);
+  addTo(into.pressS, other.pressS);
+  addTo(into.shearS, other.shearS);
+  addTo(into.delayS, other.delayS);
+  addTo(into.delayTau, other.delayTau);
+  addTo(into.losPersonS, other.losPersonS);
+  addTo(into.clusterSplit, other.clusterSplit);
+  into.crushPeople += other.crushPeople;
 }
 
 /** Totals -> the specification's SimulationResult (§6.6). */
@@ -219,7 +259,31 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number): 
     clusterExitShare[id] = Object.fromEntries(meta.exitIds.map((x, e) => [x, tot > 0 ? tally.clusterExit[c * E + e]! / tot : 0]));
   });
 
+  // ---- crowd maps (means over trials) and the split of people's time ----
+  const perTrial = (src: Float64Array): Float32Array => { const out = new Float32Array(cells); if (runs > 0) for (let i = 0; i < cells; i++) out[i] = src[i]! / runs; return out; };
+  const meanDensity = new Float32Array(cells);
+  for (let i = 0; i < cells; i++) meanDensity[i] = tally.occS[i]! > 0 ? tally.densSum[i]! / tally.occS[i]! : 0;
+  const delayTau = new Float32Array(cells);
+  for (let i = 0; i < cells; i++) delayTau[i] = tally.delayS[i]! > 0 ? tally.delayTau[i]! / tally.delayS[i]! : 0;
+  const split = { react: 0, free: 0, delayed: 0 };
+  const clusterTimeSplit: Record<string, { react: number; free: number; delayed: number }> = {};
+  meta.clusterIds.forEach((id, c) => {
+    const n = tally.clusterTimeCount[c]!;
+    split.react += tally.clusterSplit[3 * c]!;
+    split.free += tally.clusterSplit[3 * c + 1]!;
+    split.delayed += tally.clusterSplit[3 * c + 2]!;
+    clusterTimeSplit[id] = n > 0 ? { react: tally.clusterSplit[3 * c]! / n, free: tally.clusterSplit[3 * c + 1]! / n, delayed: tally.clusterSplit[3 * c + 2]! / n } : { react: NaN, free: NaN, delayed: NaN };
+  });
+  const out = Math.max(1, tally.evacuated);
   return {
+    maps: {
+      meanDensity, congestedS: perTrial(tally.congS), crushS: perTrial(tally.crit), pressurePeak: perTrial(tally.pressPeak),
+      pressureS: perTrial(tally.pressS), shearS: perTrial(tally.shearS), delayS: perTrial(tally.delayS), delayTau,
+    },
+    losPersonSeconds: Array.from(tally.losPersonS, (v) => (runs > 0 ? v / runs : 0)),
+    crushPeople: runs > 0 ? tally.crushPeople / runs : 0,
+    timeSplit: { react: split.react / out, free: split.free / out, delayed: split.delayed / out },
+    clusterTimeSplit,
     strategy: 'as_marked',
     runs,
     completionTimes: completion,

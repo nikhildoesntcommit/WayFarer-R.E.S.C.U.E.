@@ -1,8 +1,9 @@
 /** One evacuation from start to finish: the movement model, door capacity, hazards, route choice and the bookkeeping. */
-import { BSI, CSM, DENSITY, FIRE, ROUTE, SIM, WEIDMANN } from '../constants';
+import { CROWD, CSM, DENSITY, FIRE, ROUTE, SIM, WEIDMANN } from '../constants';
 import { dcos, dsin, fastExp, hyp } from '../utils/dmath';
+import { createDensitySampler, newDensityRecord, type DensitySampler } from './density';
 import { fieldAt } from './fields';
-import { moveBlocked, segmentsCross } from './geometry';
+import { moveBlocked, nearestSolid, segmentsCross } from './geometry';
 import { cellOfPoint } from './grid';
 import { epochIndexAt, inHazard, smokeDoseRate, zoneDoseRate } from './hazards';
 import type { AgentSample, RunResult, SimContext, SimOptions, TraceFrame, TrialParams } from './simTypes';
@@ -14,6 +15,16 @@ const DEAD = 4;
 const STUCK = 5;
 
 const NEUTRAL: TrialParams = { preMovement: 1, speed: 1, doorFlow: 1, timeGap: 1 };
+
+/** One density sampler per grid and crowd size on this thread (its scratch memory is reused by every run). */
+const samplers = new WeakMap<object, { people: number; sampler: DensitySampler }>();
+function samplerFor(ctx: SimContext, people: number): DensitySampler {
+  const hit = samplers.get(ctx.grid);
+  if (hit && hit.people === people) return hit.sampler;
+  const sampler = createDensitySampler(ctx.grid, people);
+  samplers.set(ctx.grid, { people, sampler });
+  return sampler;
+}
 
 /**
  * One evacuation, start to finish (V4).
@@ -35,7 +46,6 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const Tgap = CSM.timeGapS * params.timeGap;
   const rad = DENSITY.neighbourhoodRadiusM;
   const rad2 = rad * rad;
-  const area = Math.PI * rad2;
   const CUT = CSM.cutoffM;
   const CUT2 = CUT * CUT;
   const relax = Math.min(1, dt / CSM.directionRelaxS);
@@ -60,16 +70,32 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const squeezeUntil = new Float32Array(N);
   const lastStep = new Int32Array(N);
   const queueT = new Float32Array(N);
+  // ANL-01: where each person's time went. `lostT` is the time lost to other people and to doors: every moment spent
+  // walking slower than one could have walked at that spot counts in proportion to the shortfall.
+  const lostT = new Float32Array(N);
+  const cell0 = new Int32Array(N);
+  const tlReact = new Float32Array(N).fill(NaN);
+  const tlFree = new Float32Array(N).fill(NaN);
+  const tlDelayed = new Float32Array(N).fill(NaN);
+  const delayCell = new Float32Array(rows * cols); // person-seconds lost at each cell
+  const delayTau = new Float32Array(rows * cols); // the same, weighted by the walking time still to go from there (finds the head of a queue)
+  // velocity of the last step, for the crowd-danger measures
+  const velX = new Float32Array(N);
+  const velY = new Float32Array(N);
+  const wallClear = new Float32Array(N);
+  const nearPt = { x: 0, y: 0 };
   for (let i = 0; i < N; i++) {
     const a = agents[i]!;
     x[i] = a.x;
     y[i] = a.y;
     const c0 = cellOfPoint(grid, a.x, a.y);
     cell[i] = c0 ? c0.row * cols + c0.col : a.startCell.row * cols + a.startCell.col;
+    cell0[i] = cell[i]!;
     exitIdx[i] = a.exitIdx;
     startT[i] = opts.noPreMovement ? ctx.plan.alarmTimeSeconds : a.preMovementDelay;
     free[i] = a.freeSpeed;
     radius[i] = a.radius ?? CSM.radius.adult;
+    wallClear[i] = a.wallClear ?? CSM.wallBodyRadiusM;
     const canEscape = a.exitIdx < 0 && E > 0 && hazards.epochs[0]!.escape !== null && hazards.epochs[0]!.escape![cell[i]!]! < Infinity;
     if (canEscape) exitIdx[i] = 0; // no exit field reaches a closed zone; the person leaves the zone first, then chooses
     status[i] = a.exitIdx < 0 && !canEscape ? STUCK : PENDING;
@@ -95,17 +121,17 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const clusterTimeSum = new Float64Array(nCl);
   const clusterTimeCount = new Float64Array(nCl);
   const clusterExitCounts = Array.from({ length: nCl }, () => new Array<number>(E).fill(0));
-  const peak = new Float32Array(rows * cols);
-  const crit = new Float32Array(rows * cols);
-  const critStamp = new Int32Array(rows * cols).fill(-1);
+  const clusterSplit = new Float64Array(3 * nCl); // per people area: summed react, free and delayed time of those who got out
+  const density = newDensityRecord(rows * cols, N);
+  const sampler = opts.noDensity ? null : samplerFor(ctx, N);
+  const present = new Uint8Array(N);
+  const sampleEvery = Math.max(1, Math.round(CROWD.sampleS / dt));
   const casualtyCells: { x: number; y: number }[] = [];
   const dose = new Float32Array(N);
   const evacuationTimes: number[] = [];
   let casualties = 0;
   let lastCompletion = 0;
   let wallViolations = 0;
-  let peakDensity = 0;
-  let peakCell = 0;
 
   // spatial hash of everyone who is walking
   const nbx = Math.ceil((cols * m) / CUT) + 2;
@@ -297,6 +323,20 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     exitLoad[e] = exitLoad[e]! + 1;
     if (!(exitFirstT[e]! <= when)) exitFirstT[e] = when;
     if (!(exitLastT[e]! >= when)) exitLastT[e] = when;
+    // the three parts of this person's time: waiting to react, walking freely, delayed by others (they sum to `when`)
+    // "Free" is what the walk to this exit would have taken with nobody in the way: the route time from where the
+    // person started, at their own walking speed. Everything beyond that, once they had set off, is delay.
+    const react = Math.min(when, startT[i]!);
+    const route = fieldAt(hazards.epochs[0]!.T[e]!, grid, cell0[i]!);
+    const nominal = Number.isFinite(route) ? route * (WEIDMANN.v0 / free[i]!) : Infinity;
+    const free1 = Math.min(nominal, Math.max(0, when - react));
+    tlReact[i] = react;
+    tlFree[i] = free1;
+    tlDelayed[i] = when - react - free1;
+    const k3 = 3 * agents[i]!.clusterIdx;
+    clusterSplit[k3] = clusterSplit[k3]! + react;
+    clusterSplit[k3 + 1] = clusterSplit[k3 + 1]! + free1;
+    clusterSplit[k3 + 2] = clusterSplit[k3 + 2]! + (when - react - free1);
     const wait = queueT[i]!;
     queueWaitSum[e] = queueWaitSum[e]! + wait;
     queueCount[e] = queueCount[e]! + 1;
@@ -468,6 +508,10 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (!haveDir) haveDir = routeDir(T, px, py, ci);
       if (!haveDir) {
         // no way forward from here right now
+        lostT[i] = lostT[i]! + dti;
+        delayCell[ci] = delayCell[ci]! + dti;
+        velX[i] = 0;
+        velY[i] = 0;
         stall[i] = stall[i]! + dti;
         if (stall[i]! > 5) {
           const before = exitIdx[i]!;
@@ -525,12 +569,6 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
             if (cnt < 256) { nbDx[cnt] = ddx; nbDy[cnt] = ddy; nbD[cnt] = d; nbL[cnt] = lij; cnt++; }
           }
         }
-
-      // -- density statistics --
-      const dStat = Math.min(WEIDMANN.rhoMax, (nAll + 1) / area);
-      if (dStat > peak[ci]!) peak[ci] = dStat;
-      if (dStat > peakDensity) { peakDensity = dStat; peakCell = ci; }
-      if (dStat > BSI.rhoCritical && critStamp[ci] !== step) { critStamp[ci] = step; crit[ci] = crit[ci]! + dt; }
 
       // -- walls: steer away from the faces that are close --
       const sb = Math.floor((py - solid.by0) / solid.bsize) * solid.bcols + Math.floor((px - solid.bx0) / solid.bsize);
@@ -634,6 +672,18 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         nx += pushX * cap;
         ny += pushY * cap;
       }
+      // A body cannot sink into a wall: the centre stays its clearance away from the nearest wall face, however hard
+      // the crowd pushes (ENG-07). Not in a gap narrower than a body, where a person sidles through instead.
+      if (!grid.tight[ci]) {
+        const clear = wallClear[i]!;
+        for (let pass = 0; pass < 2; pass++) {
+          const dwall = nearestSolid(solid, nx, ny, nearPt);
+          if (!(dwall < clear) || dwall < 1e-6) break;
+          const k = (clear - dwall) / dwall;
+          nx += (nx - nearPt.x) * k;
+          ny += (ny - nearPt.y) * k;
+        }
+      }
       let moved = true;
       if (moveBlocked(solid, px, py, nx, ny)) {
         // slide along whichever axis is free
@@ -682,6 +732,19 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         else { x[i] = nx; y[i] = ny; cell[i] = nci; }
       }
       const stepLen = moved ? hyp(nx - px, ny - py) : 0;
+      // time lost in this step: the shortfall against what this person would have walked here with nobody about
+      const vAlone = squeeze && grid.tight[ci] ? vFree * CSM.squeezeFactor : vFree;
+      // (what counts is headway along the route: being jostled sideways or backwards in a queue is not progress)
+      const made = moved ? Math.max(0, (nx - px) * d0x + (ny - py) * d0y) / dti : 0;
+      if (vAlone > 1e-9 && made < vAlone) {
+        const lost = dti * (1 - made / vAlone);
+        lostT[i] = lostT[i]! + lost;
+        delayCell[ci] = delayCell[ci]! + lost;
+        const togo = T[ci]!;
+        if (togo < Infinity) delayTau[ci] = delayTau[ci]! + lost * togo;
+      }
+      velX[i] = moved ? (nx - px) / dti : 0;
+      velY[i] = moved ? (ny - py) / dti : 0;
       if (stepLen < 0.02 * dti) stall[i] = stall[i]! + dti;
       else if (stepLen > 0.3 * dti) stall[i] = 0;
       const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dti && T[ci]! <= ROUTE.viewTimeS;
@@ -706,6 +769,15 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       else quietWindows = 0;
       exitsThisWindow = 0;
       if (quietWindows >= 3) { gaveUp = true; break; } // nobody can make progress any more: the rest are counted as trapped
+    }
+
+    // ---- once a second: measure the crowd (density, level of service, crowd pressure, counter-flow) ----
+    if (sampler && step % sampleEvery === 0) {
+      for (let i = 0; i < N; i++) {
+        const s = status[i]!;
+        present[i] = s === PENDING || s === MOVING || s === STUCK ? 1 : 0;
+      }
+      sampler.sample(present, x, y, velX, velY, sampleEvery * dt, density);
     }
 
     if (trace && step % traceEvery === 0) snapshot(t);
@@ -749,6 +821,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (timedOut && (status[i] === MOVING || status[i] === PENDING)) notFinished++;
     }
   }
+  let crushPeople = 0;
+  for (let i = 0; i < N; i++) if (density.personCrushS[i]! >= CROWD.crushMinS) crushPeople++;
   const conservationOk = outCount === evacuated && deadCount === casualties && loadSum === evacuated && outCount + deadCount + stillIn === N;
   const sortedT = Float64Array.from(evacuationTimes).sort();
   const t95People = sortedT.length > 0 ? sortedT[Math.min(sortedT.length - 1, Math.floor(0.95 * (sortedT.length - 1) + 0.5))]! : NaN;
@@ -760,11 +834,17 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     notFinished,
     conservationOk,
     exitLoads,
-    densityAccum: peak,
-    peakDensity,
-    peakDensityCell: { row: (peakCell / cols) | 0, col: peakCell % cols },
+    densityAccum: density.peak,
+    peakDensity: density.peakDensity,
+    peakDensityCell: { row: (density.peakCell / cols) | 0, col: density.peakCell % cols },
     lastCompletion,
-    critSeconds: crit,
+    critSeconds: density.crushS,
+    density,
+    crushPeople,
+    timeline: { react: tlReact, free: tlFree, delayed: tlDelayed },
+    clusterSplit,
+    delayCell,
+    delayTau,
     casualtyCells,
     clusterTimeSum,
     clusterTimeCount,

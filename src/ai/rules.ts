@@ -1,4 +1,4 @@
-import { BSI, DOOR, FINDINGS, MAP } from '../constants';
+import { BSI, CROWD, DOOR, FINDINGS, MAP } from '../constants';
 import { hav } from '../engine/disaster/geo';
 import { isFinalExitDoor } from '../utils/exits';
 import { peopleSources, totalPeople } from '../utils/sources';
@@ -119,8 +119,8 @@ function buildingFindings(result: SimulationResult, plan: Plan): Finding[] {
     const nearest = exits.sort((a, b) => dist(doorCentre(a), at) - dist(doorCentre(b), at))[0];
     const peak = result.peakDensity ?? 0;
     const evidence = {
-      cell: result.bottleneckCell, xM: at.x, yM: at.y, thresholdPerM2: BSI.rhoCritical, secondsAbove: result.bottleneckSeconds, peakDensity: peak,
-      speedAtPeak: weidmannSpeed(Math.max(peak, BSI.rhoCritical)),
+      cell: result.bottleneckCell, xM: at.x, yM: at.y, thresholdPerM2: CROWD.crushDensity, secondsAbove: result.bottleneckSeconds, peakDensity: peak,
+      speedAtPeak: weidmannSpeed(Math.min(5.3, Math.max(peak, CROWD.crushDensity))),
       nearestExitId: nearest?.id, nearestExitLabel: nearest ? labels[nearest.id] : undefined, widthM: nearest?.widthM,
     };
     out.push({

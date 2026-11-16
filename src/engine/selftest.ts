@@ -82,6 +82,9 @@ export function fingerprint(c: GoldenCase): Fingerprint {
   let h = fnv(new Uint8Array(r.exitTimes.buffer, r.exitTimes.byteOffset, r.exitTimes.byteLength));
   h = fnv(new Uint8Array(r.completionTimes.buffer, r.completionTimes.byteOffset, r.completionTimes.byteLength), h);
   h = fnv(new Uint8Array(r.densityHeatmap.buffer, r.densityHeatmap.byteOffset, r.densityHeatmap.byteLength), h);
+  // the crowd maps and the split of people's time as well (ENG-08, ANL-01): they must not depend on the machine either
+  for (const m of [r.maps!.meanDensity, r.maps!.delayS, r.maps!.pressurePeak, r.maps!.congestedS]) h = fnv(new Uint8Array(m.buffer, m.byteOffset, m.byteLength), h);
+  h = fnv(new Uint8Array(Float64Array.from([r.timeSplit!.react, r.timeSplit!.free, r.timeSplit!.delayed, r.crushPeople ?? 0, ...(r.losPersonSeconds ?? [])]).buffer), h);
   h = fnv(new Uint8Array(Float64Array.from([r.p50, r.p95, r.mean, r.evacuated, r.casualties, r.remaining, r.ci95P95Lower, r.ci95P95Upper]).buffer), h);
   return { id: c.id, hash: h.toString(16).padStart(8, '0'), p95: r.p95, evacuated: r.evacuated, casualties: r.casualties, remaining: r.remaining };
 }

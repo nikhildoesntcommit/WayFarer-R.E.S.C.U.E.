@@ -222,6 +222,23 @@ export interface SimulationResult {
   notFinished?: number;
   /** The time limit (s) the runs were given. */
   timeLimitS?: number;
+  /**
+   * Crowd maps (ENG-08, ENG-09, ANL-01), row-major like densityHeatmap, each a mean over trials:
+   * density while the floor was in use, seconds at level of service E or worse, seconds above the crush density,
+   * peak crowd pressure (1/s²) and seconds above its warning level, seconds of counter-flow,
+   * person-seconds lost at each cell, and the mean walking time still to go of the people who lost them there.
+   */
+  maps?: {
+    meanDensity: Float32Array; congestedS: Float32Array; crushS: Float32Array; pressurePeak: Float32Array;
+    pressureS: Float32Array; shearS: Float32Array; delayS: Float32Array; delayTau: Float32Array;
+  };
+  /** Person-seconds per trial spent at each level of service, A to F. */
+  losPersonSeconds?: number[];
+  /** People per trial who spent at least CROWD.crushMinS seconds above the crush density. */
+  crushPeople?: number;
+  /** Mean over everyone who got out of where their time went: waiting to react, walking freely, delayed by others (seconds; they sum to the mean evacuation time). */
+  timeSplit?: { react: number; free: number; delayed: number };
+  clusterTimeSplit?: Record<string, { react: number; free: number; delayed: number }>;
   /** Present for regional (map) results. */
   mapStats?: MapSimStats;
 }
