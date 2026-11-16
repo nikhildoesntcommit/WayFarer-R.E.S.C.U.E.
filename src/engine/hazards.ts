@@ -207,7 +207,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       const src = (grid.exits.get(id) ?? []).map((c) => c.row * cols + c.col);
       const dd = grid.doorDist.get(id) ?? [];
       const seed = src.map((c, k) => (dd[k] ?? 0) / Math.max(1e-3, speed[c]!));
-      return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, grid.links, seed);
+      return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, grid.links, seed, { diag: grid.diag });
     });
     // The way out of a closed zone for whoever is inside when it closes. They head for the edge from which an exit can
     // still be reached soonest (walking distance through the zone plus the onward journey), not merely the nearest edge,
@@ -231,8 +231,8 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         }
       }
       const usable = src.filter((_, k) => onward[k]! < Infinity);
-      if (usable.length > 0) escape = fastMarchingFlat(region, rows, cols, usable, 1, grid.metresPerCell, grid.links, onward.filter((v) => v < Infinity));
-      else if (src.length > 0) escape = fastMarchingFlat(region, rows, cols, src, 1, grid.metresPerCell, grid.links);
+      if (usable.length > 0) escape = fastMarchingFlat(region, rows, cols, usable, 1, grid.metresPerCell, grid.links, onward.filter((v) => v < Infinity), { diag: grid.diag });
+      else if (src.length > 0) escape = fastMarchingFlat(region, rows, cols, src, 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag });
     }
     epochs.push({ t, walk, blockedExits: blocked, T, escape, slow });
   }
@@ -256,7 +256,7 @@ function buildFire(grid: Grid, activeAt: number, o: WorldPoint, smokeTable: Floa
   const flameAt = new Float32Array(n).fill(Infinity);
   const smokeAt = new Float32Array(n).fill(Infinity);
   if (src >= 0) {
-    const g = fastMarchingFlat(grid.walk, rows, cols, [src], 1, grid.metresPerCell, grid.links); // speed 1 m/s: seconds are metres
+    const g = fastMarchingFlat(grid.walk, rows, cols, [src], 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag }); // speed 1 m/s: seconds are metres
     const flame = new Float32Array(Math.ceil(FIRE.maxSmokeTimeS / FIRE.stepS) + 1);
     for (let k = 0; k < flame.length; k++) flame[k] = flameRadius(k * FIRE.stepS);
     for (let i = 0; i < n; i++) {

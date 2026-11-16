@@ -16,21 +16,49 @@ describe('fast marching', () => {
     expect(far).toBeLessThan(7.46 * 1.05);
   });
 
-  it('has T = 0 at the source and respects the physical lower bound everywhere', () => {
+  it('first-order scheme: T = 0 at the source and never below the straight-line time', () => {
     const rows = 40, cols = 40, h = 0.5;
     const walk = new Uint8Array(rows * cols).fill(1);
     const src = 20 * cols + 20;
-    const T = fastMarchingFlat(walk, rows, cols, [src], V, h);
-    expect(T[src]).toBe(0);
-    for (let i = 0; i < T.length; i++) {
-      const dr = ((i / cols) | 0) - 20;
-      const dc = (i % cols) - 20;
-      const euclid = Math.hypot(dr, dc) * h;
-      expect(T[i]!).toBeGreaterThanOrEqual(euclid / V - 1e-4);
+    for (const scheme of ['first', 'multi1'] as const) {
+      const T = fastMarchingFlat(walk, rows, cols, [src], V, h, undefined, undefined, { scheme });
+      expect(T[src]).toBe(0);
+      for (let i = 0; i < T.length; i++) {
+        const dr = ((i / cols) | 0) - 20;
+        const dc = (i % cols) - 20;
+        const euclid = Math.hypot(dr, dc) * h;
+        expect(T[i]!).toBeGreaterThanOrEqual(euclid / V - 1e-4);
+      }
+      // first-order schemes over-estimate the diagonal by a few percent, never wildly
+      const diag = T[(20 + 15) * cols + 20 + 15]!;
+      expect(diag).toBeLessThan((Math.hypot(15, 15) * h) / V * 1.1);
     }
-    // first-order FMM overestimates the diagonal by a few percent, never wildly
-    const diag = T[(20 + 15) * cols + 20 + 15]!;
-    expect(diag).toBeLessThan((Math.hypot(15, 15) * h) / V * 1.1);
+  });
+
+  it('default scheme (second order, two stencils): open-floor error is a fraction of the first-order one and never far below the straight line', () => {
+    const rows = 161, cols = 161, h = 0.25;
+    const walk = new Uint8Array(rows * cols).fill(1);
+    const src = 80 * cols + 80;
+    const stats = (scheme: 'first' | 'multi2') => {
+      const T = fastMarchingFlat(walk, rows, cols, [src], 1, h, undefined, undefined, { scheme });
+      let over = 0, under = 0, sum = 0, n = 0;
+      for (let i = 0; i < T.length; i++) {
+        const d = Math.hypot(((i / cols) | 0) - 80, (i % cols) - 80) * h;
+        if (d < 2) continue;
+        const e = (T[i]! - d) / d;
+        over = Math.max(over, e);
+        under = Math.min(under, e);
+        sum += Math.abs(e);
+        n++;
+      }
+      return { over, under, mean: sum / n };
+    };
+    const a = stats('first');
+    const b = stats('multi2');
+    expect(a.mean).toBeGreaterThan(0.012); // what version 4 did: about 1.5 % on average, 8 % at worst
+    expect(b.mean).toBeLessThan(0.004);
+    expect(b.over).toBeLessThan(0.03);
+    expect(b.under).toBeGreaterThan(-0.003);
   });
 
   it('does not let the wave through a wall except via the door', () => {

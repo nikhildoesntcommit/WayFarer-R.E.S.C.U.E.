@@ -350,7 +350,7 @@ export function roomAt(plan: Plan, p: WorldPoint): Room | null {
   const col = Math.floor((p.x - g.originX) / g.metresPerCell);
   const row = Math.floor((p.y - g.originY) / g.metresPerCell);
   if (row < 0 || col < 0 || row >= g.rows || col >= g.cols || !g.walk[row * g.cols + col]) return null;
-  const T = fastMarchingFlat(g.walk, g.rows, g.cols, [row * g.cols + col], 1, g.metresPerCell, g.links);
+  const T = fastMarchingFlat(g.walk, g.rows, g.cols, [row * g.cols + col], 1, g.metresPerCell, g.links, undefined, { diag: g.diag });
   // pad by one sample all round so the outline closes at the edges of the grid
   const W = g.cols + 2;
   const H = g.rows + 2;

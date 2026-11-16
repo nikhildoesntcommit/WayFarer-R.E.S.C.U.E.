@@ -65,7 +65,7 @@ export function validatePlan(plan: Plan): Validation {
       const src: number[] = [];
       for (const e of exits) for (const c of g.exits.get(e.id) ?? []) src.push(c.row * g.cols + c.col);
       // walking distance (m) from every floor cell to the nearest final exit
-      const T = fastMarchingFlat(g.walk, g.rows, g.cols, src, 1, g.metresPerCell, g.links);
+      const T = fastMarchingFlat(g.walk, g.rows, g.cols, src, 1, g.metresPerCell, g.links, undefined, { diag: g.diag });
       let farthest = 0;
       for (const z of zones) {
         let ok = false;

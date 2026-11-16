@@ -39,6 +39,12 @@ export interface Grid {
   doorDist: Map<string, number[]>;
   /** Blocked links between neighbouring cells: bit 1 = to the east neighbour, bit 2 = to the north neighbour. */
   links: Uint8Array;
+  /**
+   * Blocked diagonal moves, from the exact wall geometry: bit 1 = to the north-east neighbour, bit 2 = to the north-west
+   * neighbour. A diagonal step is open when the straight line between the two cell centres meets no solid edge, so the
+   * routing wave can pass a wall corner the way a person does instead of going round one extra cell (ENG-05).
+   */
+  diag: Uint8Array;
   /** Exact wall faces, door jambs and obstacle outlines. */
   solid: SolidIndex;
   /** Door centre-lines, indexed like `doorIndex`. */
@@ -216,6 +222,7 @@ export function rasterize(plan: Plan): Grid {
 
   // ---- links and wall distance ----
   const links = new Uint8Array(n);
+  const diag = new Uint8Array(n);
   const wallDist = new Float32Array(n);
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
@@ -226,6 +233,10 @@ export function rasterize(plan: Plan): Grid {
       if (c === cols - 1 || !walk[i] || !walk[i + 1] || moveBlocked(solid, x, y, x + m, y)) bits |= 1;
       if (r === rows - 1 || !walk[i] || !walk[i + cols] || moveBlocked(solid, x, y, x, y + m)) bits |= 2;
       links[i] = bits;
+      let dbits = 0;
+      if (c === cols - 1 || r === rows - 1 || !walk[i] || !walk[i + cols + 1] || moveBlocked(solid, x, y, x + m, y + m)) dbits |= 1;
+      if (c === 0 || r === rows - 1 || !walk[i] || !walk[i + cols - 1] || moveBlocked(solid, x, y, x - m, y + m)) dbits |= 2;
+      diag[i] = dbits;
       wallDist[i] = walk[i] ? Math.min(solid.reachM, nearestSolid(solid, x, y)) : 0;
     }
 
@@ -258,6 +269,6 @@ export function rasterize(plan: Plan): Grid {
   return {
     rows, cols, metresPerCell: m, originX, originY,
     walkable: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => walk[r * cols + c] === 1)),
-    walk, wallBlocked, doors, exits, doorDist, links, solid, doorLines, doorIndex, wallDist, tight, speedFactor,
+    walk, wallBlocked, doors, exits, doorDist, links, diag, solid, doorLines, doorIndex, wallDist, tight, speedFactor,
   };
 }

@@ -1,37 +1,42 @@
 {
- "device": "MacBook (development machine)",
+ "device": "MacBook development machine",
  "kind": "node",
- "when": "2026-11-15",
+ "when": "2026-11-16",
  "engine": "wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)",
  "appVersion": "4.0.0",
  "cpu": "Apple M3",
  "cores": 8,
  "memoryGB": 8,
- "runtime": "node v26.12.1",
+ "runtime": "node v26.13.1",
+ "routingField": {
+  "gridCells": 129600,
+  "version4SchemeMs": 17.5,
+  "currentSchemeMs": 40.4
+ },
  "rows": [
   {
    "people": 100,
-   "setupMs": 4,
-   "trialMs": 8,
+   "setupMs": 5,
+   "trialMs": 18,
    "simulatedS": 242
   },
   {
    "people": 500,
-   "setupMs": 15,
-   "trialMs": 65,
+   "setupMs": 20,
+   "trialMs": 68,
    "simulatedS": 256
   },
   {
    "people": 1200,
-   "setupMs": 26,
-   "trialMs": 782,
-   "simulatedS": 256
+   "setupMs": 38,
+   "trialMs": 661,
+   "simulatedS": 255
   },
   {
    "people": 3000,
-   "setupMs": 60,
-   "trialMs": 7569,
-   "simulatedS": 535
+   "setupMs": 85,
+   "trialMs": 6776,
+   "simulatedS": 538
   }
  ]
 }

@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { APP, CSM, PRE_MOVEMENT, SIM } from '../src/constants';
 import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, sensitivity } from '../src/engine/__tests__/cases';
 import { componentSection, matrixDocument, runAllCases } from '../src/engine/vv/report';
+import { measureRouting, routingCases } from '../src/engine/vv/routing';
 
 const f = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : 'n/a');
 const pct = (a: number, b: number) => `${(((a - b) / b) * 100).toFixed(1)}%`;
@@ -64,6 +65,27 @@ L.push('They are recorded per device in `docs/bench/` by `npm run bench` and by 
 const vvRuns = runAllCases();
 L.push('## 7. Component tests from the published verification suites', '');
 L.push(...componentSection(vvRuns));
+
+L.push('## 8. Routing: path length against the exact shortest path', '');
+L.push('Twenty geometries whose shortest path can be worked out exactly by an independent method (a visibility graph over every');
+L.push('wall corner). The routing solver runs on the real 0.25 m grid of each plan. "Version 4" is the first-order, four-neighbour');
+L.push('solver the app used before; "now" is the second-order scheme on two stencils with exact diagonal steps past wall corners.');
+L.push(`The reference path is that of a walker whose centre stays ${CSM.wallBodyRadiusM} m from every wall face (the clearance the movement`);
+L.push('model itself keeps); the last column compares with a point that may touch the corners, which no person can do.', '');
+L.push('| Case | Exact length (m) | Version 4 error | Error now | Error now against a point walker |', '|---|---|---|---|---|');
+let worstNow = 0;
+let worstV4 = 0;
+for (const c of routingCases()) {
+  const now = measureRouting(c, {}, CSM.wallBodyRadiusM);
+  const v4 = measureRouting(c, { scheme: 'first' }, CSM.wallBodyRadiusM);
+  const pt = measureRouting(c, {}, 0);
+  worstNow = Math.max(worstNow, Math.abs(now.errorPct));
+  worstV4 = Math.max(worstV4, Math.abs(v4.errorPct));
+  const sg = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} %`;
+  L.push(`| ${c.what} | ${f(now.exactM)} | ${sg(v4.errorPct)} | ${sg(now.errorPct)} | ${sg(pt.errorPct)} |`);
+}
+L.push('', `Largest error now: **${worstNow.toFixed(2)} %** (version 4: ${worstV4.toFixed(2)} %). The release gate is 1.5 %.`);
+L.push('What is left is mostly the grid itself: a path can only bend at a cell centre, which may be up to a cell away from the true corner.', '');
 
 L.push('## Model settings in force', '');
 L.push(`- time gap T = ${CSM.timeGapS} s, body radius adult ${CSM.radius.adult} m, neighbour repulsion ${CSM.neighbourStrength} / ${CSM.neighbourRangeM} m, wall repulsion ${CSM.wallStrength} / ${CSM.wallRangeM} m`);
