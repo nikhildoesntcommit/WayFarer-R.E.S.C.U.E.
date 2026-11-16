@@ -22,7 +22,7 @@ jobs:
       # The published JSON Schema and the validation record are generated from the code. If either is out of date the
       # build fails: the documents may never say something the code does not do (VV-23).
       - run: npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json
-      - run: npm run validate && git diff --exit-code VALIDATION.md
+      - run: npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md
       # GOV-01: nothing ships with a licence that is not on the allow-list, and the inventory is current
       - run: npm run licences && git diff --exit-code docs/licences/third-party.md
 

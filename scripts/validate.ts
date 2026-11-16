@@ -2,9 +2,10 @@
  * Runs the verification cases and writes what was measured to VALIDATION.md.
  * usage: npm run validate
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { APP, CSM, PRE_MOVEMENT, SIM } from '../src/constants';
 import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, sensitivity } from '../src/engine/__tests__/cases';
+import { componentSection, matrixDocument, runAllCases } from '../src/engine/vv/report';
 
 const f = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : 'n/a');
 const pct = (a: number, b: number) => `${(((a - b) / b) * 100).toFixed(1)}%`;
@@ -60,10 +61,16 @@ L.push('## 6. Cost of a trial', '');
 L.push('Timings depend on the machine, so they are not in this file (which must come out the same wherever it is generated).');
 L.push('They are recorded per device in `docs/bench/` by `npm run bench` and by Diagnostics -> Measure this device in the app.', '');
 
+const vvRuns = runAllCases();
+L.push('## 7. Component tests from the published verification suites', '');
+L.push(...componentSection(vvRuns));
+
 L.push('## Model settings in force', '');
 L.push(`- time gap T = ${CSM.timeGapS} s, body radius adult ${CSM.radius.adult} m, neighbour repulsion ${CSM.neighbourStrength} / ${CSM.neighbourRangeM} m, wall repulsion ${CSM.wallStrength} / ${CSM.wallRangeM} m`);
 L.push(`- time step ${SIM.dtS} s, navigation cell ${SIM.defaultMetresPerCell} m`);
 L.push(`- pre-movement: lognormal, median ${PRE_MOVEMENT.median} s, sigma ${PRE_MOVEMENT.sigma}, cut at the 99th percentile`);
 L.push('');
 writeFileSync('VALIDATION.md', L.join('\n'));
+mkdirSync('docs/vv', { recursive: true });
+writeFileSync('docs/vv/matrix.md', matrixDocument(vvRuns));
 console.log(L.join('\n'));
