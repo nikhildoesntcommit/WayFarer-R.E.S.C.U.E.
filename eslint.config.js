@@ -18,7 +18,7 @@ export default tseslint.config(
   {
     // QA-09: the engine is a library. It may use the shared constants, types and utilities and the pure plan-building
     // code, and nothing from the interface. (The regional engine still reads the map loader's types; that goes in REG-01.)
-    files: ['src/engine/**/*.ts', 'src/utils/**/*.ts', 'src/model/**/*.ts'],
+    files: ['src/engine/**/*.ts', 'src/utils/**/*.ts', 'src/model/**/*.ts', 'src/analysis/**/*.ts', 'src/uq/**/*.ts'],
     ignores: ['src/engine/disaster/**', 'src/**/__tests__/**'],
     rules: {
       'no-restricted-imports': ['error', {
