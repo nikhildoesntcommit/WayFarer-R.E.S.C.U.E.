@@ -1,0 +1,12 @@
+WayFarer R.E.S.C.U.E.
+Copyright 2026 Nikhil Shukla and Hitarth Bisht
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+Documentation and the validation record are licensed under Creative Commons Attribution 4.0 (see docs/LICENSE.md).
+
+This product bundles third-party software, fonts and data. The complete inventory, with versions and licences, is
+generated from the lock file into docs/licences/third-party.md by `npm run licences`.
+
+Bundled data: Natural Earth (public domain), NOAA ETOPO1 (public domain), Census of India 2011 district totals
+(Government of India).
+Bundled fonts: IBM Plex (SIL Open Font License 1.1).

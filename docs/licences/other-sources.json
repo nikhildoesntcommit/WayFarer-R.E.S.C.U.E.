@@ -1,0 +1,35 @@
+{
+  "sections": [
+    {
+      "title": "Data bundled with the application (public/data)",
+      "note": "All of this is the fallback data tier described in the README. It is replaced by region packs in REG-01, each of which carries its own manifest of sources and licences.",
+      "items": [
+        { "item": "Country and state boundaries, major roads, rivers, populated places", "use": "Regional map and road graph", "source": "Natural Earth (naturalearthdata.com)", "licence": "Public domain", "status": "As stated by the source; re-check at each release" },
+        { "item": "Elevation grid", "use": "Flood and surge models", "source": "NOAA ETOPO1 global relief model", "licence": "Public domain (work of the United States Government)", "status": "As stated by the source; re-check at each release" },
+        { "item": "District population", "use": "People exposed in a region", "source": "Census of India 2011, Office of the Registrar General and Census Commissioner", "licence": "Government of India; reuse terms to be confirmed before a public release", "status": "**Open: confirm reuse terms (owner)**" },
+        { "item": "Shelter list", "use": "Shelter assignment", "source": "Derived by this project from Natural Earth populated places; capacities are assumed", "licence": "Same as Natural Earth", "status": "Assumed capacities are marked in the app" }
+      ]
+    },
+    {
+      "title": "Fonts",
+      "items": [
+        { "item": "IBM Plex Sans, Serif and Mono", "use": "All interface text", "source": "@fontsource packages (IBM)", "licence": "SIL Open Font License 1.1", "status": "Read from the package metadata" }
+      ]
+    },
+    {
+      "title": "Models",
+      "note": "The estimator's weights are produced by this repository's own scripts from this repository's own simulator. The language model is not distributed with the application: it is fetched from its publisher only if the user asks for it.",
+      "items": [
+        { "item": "Evacuation-time estimator (src/ai/weights)", "use": "Quick estimate", "source": "Trained here (scripts/surrogate) on simulated rooms", "licence": "Apache-2.0 (this project)", "status": "Own work" },
+        { "item": "Qwen2.5-0.5B-Instruct (compiled for WebLLM)", "use": "Optional re-wording of the summary; downloaded on request, never bundled", "source": "Alibaba Cloud, via the MLC model repository", "licence": "Apache-2.0 as stated by its publisher", "status": "To be retired by AI-20; licence to be re-confirmed if it is kept" }
+      ]
+    },
+    {
+      "title": "Published methods implemented in the code",
+      "note": "Equations and constants from the literature are not copyrightable, but each one is cited where it is used (src/constants.ts) and its reference still has to be checked against the source before it is quoted (plan Appendix B).",
+      "items": [
+        { "item": "Collision-free speed model, SFPE door capacity, Weidmann curve, Holland wind profile and the other named methods", "use": "Engines", "source": "See src/constants.ts and docs/vv/matrix.md", "licence": "Not applicable", "status": "References to be confirmed per Appendix B" }
+      ]
+    }
+  ]
+}

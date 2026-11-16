@@ -297,7 +297,8 @@ DEVIATIONS.md          where the build differs from the written specification, a
   editor warns instead.
 * **Not yet verified on real hardware:** every scan on a real phone, the new room scan and one-spot trace above all (they were tested with emulated
   sensors, stand-in WebXR sessions and simulated rooms), real iOS Safari behaviour, the optional language model (no WebGPU was available when building), and the live GitHub Pages deployment.
-* **No licence has been chosen yet**, so by default all rights are reserved by the authors.
+* **Licence.** Code: Apache License 2.0 (`LICENSE`). Documentation and the validation record: CC BY 4.0 (`docs/LICENSE.md`).
+  Every third-party package, font, dataset and model is listed with its licence in `docs/licences/third-party.md`.
 
 ## Roadmap
 
