@@ -239,6 +239,19 @@ export interface SimulationResult {
   /** Mean over everyone who got out of where their time went: waiting to react, walking freely, delayed by others (seconds; they sum to the mean evacuation time). */
   timeSplit?: { react: number; free: number; delayed: number };
   clusterTimeSplit?: Record<string, { react: number; free: number; delayed: number }>;
+  /**
+   * One row per trial, in trial order (UQ): the time the last person left, the uncertain inputs the trial used, what
+   * each exit carried, and when each kind of person and each area was clear. `data` is row-major with `columns.length` columns.
+   */
+  trials?: { columns: string[]; data: Float32Array };
+  /** ANL-07: by kind of person (only kinds that are present). Times in seconds; `last` is when the last of that kind got out. */
+  byKind?: { kind: string; people: number; out: number; meanTime: number; lastP50: number; lastP95: number }[];
+  /** 95th percentile over trials of the time each people area was clear. */
+  clusterLastP95?: Record<string, number>;
+  /** UQ-07: what the result was made from (plan and constants fingerprints, seed, trial count, engine, device). */
+  manifest?: import('./uq/manifest').ResultManifest;
+  /** UQ-01: whether the 95th-percentile figure had settled when the run stopped. */
+  convergence?: { converged: boolean; targetRel: number; halfWidthRel: number; trials: number; maxTrials: number };
   /** Present for regional (map) results. */
   mapStats?: MapSimStats;
 }

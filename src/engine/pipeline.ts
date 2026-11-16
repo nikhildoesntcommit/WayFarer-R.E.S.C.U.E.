@@ -3,6 +3,8 @@ import type { Cell, Plan, SimulationResult } from '../types';
 import { bootstrapPercentileCI, mean, percentileSorted, stdDev } from '../utils/stats';
 import { deriveSeed, SeededRandom } from '../utils/seeds';
 import { totalPeople } from '../utils/sources';
+import { trialParams } from '../uq/lhs';
+import { KINDS } from './sampling';
 import { buildSimContext, sampleAgents, simulateRun, type RunResult, type SimContext, type SimOptions, type TraceFrame } from './agents';
 
 export interface ProgressInfo {
@@ -24,7 +26,35 @@ export interface PipelineOutput {
  */
 export function plannedRuns(plan: Pick<Plan, 'clusters'> & Partial<Pick<Plan, 'hotspots'>>): number {
   const people = Math.max(1, totalPeople(plan));
-  return Math.max(MONTE_CARLO.minRuns, Math.min(MONTE_CARLO.defaultRuns, Math.round(MONTE_CARLO.agentRunBudget / people)));
+  const n = Math.max(MONTE_CARLO.minRuns, Math.min(MONTE_CARLO.defaultRuns, Math.round(MONTE_CARLO.agentRunBudget / people)));
+  // whole Latin-hypercube batches only (UQ-02), so that every count the app can stop at covers the uncertain inputs evenly
+  return Math.max(MONTE_CARLO.minRuns, Math.floor(n / MONTE_CARLO.stepRuns) * MONTE_CARLO.stepRuns);
+}
+
+/**
+ * UQ-01. Is the answer settled? The reported figure is the 95th percentile of the time the last person leaves; its 95 %
+ * interval comes from the same bootstrap the results show. The run has converged when the half-width of that interval is
+ * within `targetRel` of the figure itself. The rule looks only at the trials (in trial order), so it gives the same
+ * verdict on any device.
+ */
+export interface Convergence { converged: boolean; targetRel: number; halfWidthRel: number; trials: number; maxTrials: number }
+
+export function convergenceOf(lastOutInTrialOrder: number[], masterSeed: number, maxTrials: number, targetRel: number = MONTE_CARLO.targetRel): Convergence {
+  const sorted = Float64Array.from(lastOutInTrialOrder.filter((v) => Number.isFinite(v))).sort();
+  const trials = lastOutInTrialOrder.length;
+  if (sorted.length < 2) return { converged: false, targetRel, halfWidthRel: Infinity, trials, maxTrials };
+  const ci = bootstrapPercentileCI(sorted, masterSeed ^ 0x9e3779b9, MONTE_CARLO.bootstrapIterations);
+  const p95 = percentileSorted(sorted, 95);
+  const halfWidthRel = p95 > 0 ? (ci.p95Upper - ci.p95Lower) / 2 / p95 : Infinity;
+  return { converged: halfWidthRel <= targetRel, targetRel, halfWidthRel, trials, maxTrials };
+}
+
+/** The trial counts at which a converging run stops to ask whether it has converged: 40, 60, 80, ... up to the plan's maximum. */
+export function checkpoints(maxTrials: number): number[] {
+  const out: number[] = [];
+  for (let n = Math.min(MONTE_CARLO.minRuns, maxTrials); n < maxTrials; n += MONTE_CARLO.stepRuns) out.push(n);
+  out.push(maxTrials);
+  return out;
 }
 
 /** What the aggregation needs to know about the plan, without the routing fields (small enough to post between threads). */
@@ -90,6 +120,20 @@ export interface Tally {
   losPersonS: Float64Array; // person-seconds at each level of service
   crushPeople: number;
   clusterSplit: Float64Array; // [cluster * 3 + part]
+  // ---- one row per trial (UQ): see trialColumns() ----
+  rows: number[];
+  kindPeople: Float64Array;
+  kindOut: Float64Array;
+  kindTimeSum: Float64Array;
+}
+
+/** Names of the columns of the per-trial table. */
+export function trialColumns(meta: AggMeta): string[] {
+  return [
+    'trial', 'lastOut', 't95', 'preMovement', 'speed', 'doorFlow', 'timeGap', 'casualties', 'remaining',
+    ...meta.exitIds.map((id) => `load:${id}`), ...meta.exitIds.map((id) => `queueMax:${id}`),
+    ...KINDS.map((k) => `last:${k}`), ...meta.clusterIds.map((id) => `areaLast:${id}`),
+  ];
 }
 
 export function newTally(meta: AggMeta): Tally {
@@ -105,6 +149,7 @@ export function newTally(meta: AggMeta): Tally {
     densSum: new Float64Array(cells), occS: new Float64Array(cells), congS: new Float64Array(cells), pressPeak: new Float64Array(cells),
     pressS: new Float64Array(cells), shearS: new Float64Array(cells), delayS: new Float64Array(cells), delayTau: new Float64Array(cells),
     losPersonS: new Float64Array(6), crushPeople: 0, clusterSplit: new Float64Array(C * 3),
+    rows: [], kindPeople: new Float64Array(4), kindOut: new Float64Array(4), kindTimeSum: new Float64Array(4),
   };
 }
 
@@ -148,6 +193,14 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
   addInto(tally.losPersonS, d.losPersonS);
   addInto(tally.clusterSplit, r.clusterSplit);
   tally.crushPeople += r.crushPeople;
+  addInto(tally.kindPeople, r.kindPeople);
+  addInto(tally.kindOut, r.kindOut);
+  addInto(tally.kindTimeSum, r.kindTimeSum);
+  tally.rows.push(index, r.evacuationTimes.length > 0 ? r.lastCompletion : NaN, r.t95People, r.params.preMovement, r.params.speed, r.params.doorFlow, r.params.timeGap, r.casualties, r.remaining);
+  for (const id of meta.exitIds) tally.rows.push(r.exitLoads.get(id) ?? 0);
+  for (let e = 0; e < E; e++) tally.rows.push(r.queueMax[e]!);
+  for (let k = 0; k < 4; k++) tally.rows.push(r.kindLast[k]!);
+  for (let c = 0; c < meta.clusterIds.length; c++) tally.rows.push(r.clusterLast[c]!);
   for (const c of r.casualtyCells) tally.casualtyXY.push(c.x, c.y);
   for (let c = 0; c < meta.clusterIds.length; c++) {
     tally.clusterTimeSum[c] = tally.clusterTimeSum[c]! + r.clusterTimeSum[c]!;
@@ -191,10 +244,14 @@ export function absorb(into: Tally, other: Tally): void {
   addTo(into.losPersonS, other.losPersonS);
   addTo(into.clusterSplit, other.clusterSplit);
   into.crushPeople += other.crushPeople;
+  addTo(into.kindPeople, other.kindPeople);
+  addTo(into.kindOut, other.kindOut);
+  addTo(into.kindTimeSum, other.kindTimeSum);
+  for (const v of other.rows) into.rows.push(v);
 }
 
 /** Totals -> the specification's SimulationResult (§6.6). */
-export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number): SimulationResult {
+export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, maxTrials?: number): SimulationResult {
   const runs = tally.idx.length;
   const E = meta.exitIds.length;
   let conservation = tally.conservation;
@@ -275,7 +332,29 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number): 
     clusterTimeSplit[id] = n > 0 ? { react: tally.clusterSplit[3 * c]! / n, free: tally.clusterSplit[3 * c + 1]! / n, delayed: tally.clusterSplit[3 * c + 2]! / n } : { react: NaN, free: NaN, delayed: NaN };
   });
   const out = Math.max(1, tally.evacuated);
+  // ---- the per-trial table, in trial order ----
+  const columns = trialColumns(meta);
+  const stride = columns.length;
+  const table = new Float32Array(runs * stride);
+  const rowOrder = Array.from({ length: runs }, (_, k) => k).sort((a, b) => tally.rows[a * stride]! - tally.rows[b * stride]!);
+  rowOrder.forEach((src, dst) => { for (let c = 0; c < stride; c++) table[dst * stride + c] = tally.rows[src * stride + c]!; });
+  const column = (name: string): number[] => { const c = columns.indexOf(name); return rowOrder.map((src) => tally.rows[src * stride + c]!); };
+  const pct = (name: string, q: number): number => percentileSorted(Float64Array.from(column(name).filter((v) => Number.isFinite(v))).sort(), q);
+  const byKind = KINDS.map((kind, k) => ({
+    kind,
+    people: runs > 0 ? tally.kindPeople[k]! / runs : 0,
+    out: runs > 0 ? tally.kindOut[k]! / runs : 0,
+    meanTime: tally.kindOut[k]! > 0 ? tally.kindTimeSum[k]! / tally.kindOut[k]! : NaN,
+    lastP50: pct(`last:${kind}`, 50),
+    lastP95: pct(`last:${kind}`, 95),
+  })).filter((k) => k.people > 0);
+  const clusterLastP95: Record<string, number> = {};
+  for (const id of meta.clusterIds) clusterLastP95[id] = pct(`areaLast:${id}`, 95);
   return {
+    trials: { columns, data: table },
+    byKind,
+    clusterLastP95,
+    convergence: convergenceOf(column('lastOut'), masterSeed, maxTrials ?? runs),
     maps: {
       meanDensity, congestedS: perTrial(tally.congS), crushS: perTrial(tally.crit), pressurePeak: perTrial(tally.pressPeak),
       pressureS: perTrial(tally.pressS), shearS: perTrial(tally.shearS), delayS: perTrial(tally.delayS), delayTau,
@@ -339,8 +418,13 @@ export function aggregateResults(ctx: SimContext, runsOut: RunResult[], masterSe
 /** One trial, by index: the same index gives the same trial on any thread of any device. */
 export function runTrial(ctx: SimContext, masterSeed: number, index: number, opts: SimOptions = {}): RunResult {
   const rng = new SeededRandom(deriveSeed(masterSeed, index));
-  const agents = sampleAgents(ctx, rng, opts);
+  const agents = sampleAgents(ctx, rng, withTrialParams(opts, masterSeed, index));
   return simulateRun(ctx, agents, { ...opts, trace: index === 0 && opts.trace !== false });
+}
+
+/** The trial's uncertain inputs come from the Latin hypercube (UQ-02) unless the caller fixed them or switched them off. */
+function withTrialParams(opts: SimOptions, masterSeed: number, index: number): SimOptions {
+  return opts.trialParams || opts.noParamUncertainty || opts.independentParams ? opts : { ...opts, trialParams: trialParams(masterSeed, index) };
 }
 
 /**
@@ -350,7 +434,7 @@ export function runTrial(ctx: SimContext, masterSeed: number, index: number, opt
 export function replayTrial(planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext, masterSeed: number, index: number, opts: SimOptions = {}): { run: RunResult; trace: TraceFrame[] } {
   const ctx = 'grid' in planOrCtx && 'hazards' in planOrCtx ? (planOrCtx as SimContext) : buildSimContext(planOrCtx);
   const rng = new SeededRandom(deriveSeed(masterSeed, index));
-  const run = simulateRun(ctx, sampleAgents(ctx, rng, opts), { ...opts, trace: true });
+  const run = simulateRun(ctx, sampleAgents(ctx, rng, withTrialParams(opts, masterSeed, index)), { ...opts, trace: true });
   return { run, trace: run.trace ?? [] };
 }
 
@@ -383,4 +467,28 @@ export function runMonteCarloSync(
     }
   }
   return { result: finalizeTally(tally, meta, masterSeed), ctx, trace };
+}
+
+/**
+ * UQ-01, synchronously: run in steps of whole Latin-hypercube batches and stop at the first checkpoint where the
+ * 95th-percentile figure has converged, or at `maxTrials`. The result says which.
+ */
+export function runConvergedSync(planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext, maxTrials: number, masterSeed: number, opts: SimOptions = {}): PipelineOutput {
+  const ctx = 'grid' in planOrCtx && 'hazards' in planOrCtx ? (planOrCtx as SimContext) : buildSimContext(planOrCtx);
+  const meta = metaOf(ctx);
+  const tally = newTally(meta);
+  const lasts: number[] = [];
+  let trace: TraceFrame[] | undefined;
+  let done = 0;
+  for (const stop of checkpoints(maxTrials)) {
+    for (; done < stop; done++) {
+      const res = runTrial(ctx, masterSeed, done, opts);
+      if (done === 0) trace = res.trace;
+      res.trace = undefined;
+      addRun(tally, meta, done, res);
+      lasts.push(res.evacuationTimes.length > 0 ? res.lastCompletion : NaN);
+    }
+    if (convergenceOf(lasts, masterSeed, maxTrials).converged) break;
+  }
+  return { result: finalizeTally(tally, meta, masterSeed, maxTrials), ctx, trace };
 }

@@ -9,6 +9,7 @@ import { cellOfPoint } from './grid';
 import type { AgentSample, AgentSampling, SimContext, SimOptions, TrialParams } from './simTypes';
 
 type Kind = 'adult' | 'child' | 'elderly' | 'wheelchair';
+export const KINDS: readonly Kind[] = ['adult', 'child', 'elderly', 'wheelchair'];
 const SPEED_PARAMS: Record<Kind, [number, number, number, number]> = {
   adult: [WALKING_SPEED.adultMean, WALKING_SPEED.adultStdDev, WALKING_SPEED.adultMin, WALKING_SPEED.adultMax],
   child: [WALKING_SPEED.childMean, WALKING_SPEED.childStdDev, WALKING_SPEED.childMin, WALKING_SPEED.childMax],
@@ -78,7 +79,7 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
     doorFlow: clampU(1 + UNCERTAINTY.doorFlowSigma * rng.normal()),
     timeGap: clampU(1 + UNCERTAINTY.timeGapSigma * rng.normal()),
   };
-  const params: TrialParams = opts.noParamUncertainty ? { preMovement: 1, speed: 1, doorFlow: 1, timeGap: 1 } : drawn;
+  const params: TrialParams = opts.noParamUncertainty ? { preMovement: 1, speed: 1, doorFlow: 1, timeGap: 1 } : (opts.trialParams ?? drawn);
   const response = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? { median: PRE_MOVEMENT.median, sigma: PRE_MOVEMENT.sigma };
   const T0 = ctx.hazards.epochs[0]!.T;
   const m = grid.metresPerCell;
@@ -136,7 +137,7 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
       out.push({
         clusterId: cl.id, clusterIdx: ci, startCell: { row, col }, x, y, freeSpeed,
         preMovementDelay: plan.alarmTimeSeconds + delay,
-        exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans, radius: CSM.radius[kind],
+        exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans, radius: CSM.radius[kind], kind: KINDS.indexOf(kind),
       });
     }
     if (cl.cells.length > 0 && opts.noGroups !== true) formGroups(out, clusterStart, rng, opts.noPreMovement === true, ctx);

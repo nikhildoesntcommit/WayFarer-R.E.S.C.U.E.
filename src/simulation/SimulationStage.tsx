@@ -48,6 +48,8 @@ export function SimulationStage() {
         trace.current = t;
         t0.current = performance.now();
       },
+      // UQ-01: stop when the 95th-percentile figure has settled, or at the plan's maximum
+      { converge: true },
     );
     handle.promise
       .then(({ result }) => {
@@ -118,7 +120,8 @@ export function SimulationStage() {
   };
 
   const runs = plan ? plannedRuns(plan) : MONTE_CARLO.defaultRuns;
-  const pct = progress ? Math.round((progress.completed / progress.total) * 100) : 0;
+  // the bar shows trials done against the most that may be needed; a run that settles early jumps to the end
+  const pct = done ? 100 : progress ? Math.round((progress.completed / runs) * 100) : 0;
   const counts = countOut(trace.current?.[frameIdx.current]);
   void tick;
 
@@ -139,7 +142,7 @@ export function SimulationStage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <h2>Simulating {runs} trials</h2>
+        <h2>Simulating up to {runs} trials</h2>
         <button className="btn small" onClick={() => nav('/mark')}>Cancel</button>
         <button className="btn primary" disabled={!done} onClick={() => nav('/results')} data-testid="view-results">
           {done ? 'View results' : `${pct}%`}

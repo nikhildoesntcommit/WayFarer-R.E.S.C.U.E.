@@ -2,18 +2,24 @@
 import { MONTE_CARLO } from '../constants';
 import { buildSimContext } from './agents';
 import { InvalidDoorError } from './doors';
-import { addRun, metaOf, newTally, runTrial, type Tally } from './pipeline';
+import { addRun, metaOf, newTally, runTrial, type AggMeta, type Tally } from './pipeline';
+import type { SimContext } from './simTypes';
 import type { Plan } from '../types';
 
 /**
- * One thread's share of the trials: indices first, first + stride, first + 2*stride, ... below `runs`, starting at `from`.
+ * One thread's share of a round of trials: the indices in [lo, hi) that are congruent to `first` modulo `stride`,
+ * starting at `from`. A run is made of one or more rounds (UQ-01: it stops when the answer has settled), so the worker
+ * keeps the prepared plan between rounds; `plan` is sent with the first round only.
  * Finished trials are handed back in batches, so that if this worker dies the trials it had already delivered are kept
  * and a replacement only has to do the rest (montecarlo.ts).
  */
 export interface WorkerRequest {
-  plan: Plan;
-  runs: number;
+  /** identifies the run; the prepared plan is kept for as long as this stays the same */
+  key: string;
+  plan?: Plan;
   masterSeed: number;
+  lo: number;
+  hi: number;
   first: number;
   stride: number;
   /** resume: skip trial indices below this */
@@ -25,17 +31,26 @@ export interface WorkerRequest {
 const buffers = (t: Tally): Transferable[] => [
   t.exitLoad.buffer, t.waitSum.buffer, t.waitCount.buffer, t.waitMaxSum.buffer, t.flowPeople.buffer, t.flowSeconds.buffer,
   t.heat.buffer, t.crit.buffer, t.clusterTimeSum.buffer, t.clusterTimeCount.buffer, t.clusterExit.buffer,
+  t.densSum.buffer, t.occS.buffer, t.congS.buffer, t.pressPeak.buffer, t.pressS.buffer, t.shearS.buffer, t.delayS.buffer, t.delayTau.buffer,
 ];
 
+let cached: { key: string; ctx: SimContext; meta: AggMeta } | null = null;
+
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
-  const { plan, runs, masterSeed, first, stride, from = 0, failAfter } = e.data;
+  const { key, plan, masterSeed, lo, hi, first, stride, from = 0, failAfter } = e.data;
   try {
-    const ctx = buildSimContext(plan);
-    const meta = metaOf(ctx);
+    if (!cached || cached.key !== key) {
+      if (!plan) throw new Error('The worker was asked to continue a run it has not been given');
+      const ctx = buildSimContext(plan);
+      cached = { key, ctx, meta: metaOf(ctx) };
+    }
+    const { ctx, meta } = cached;
     let tally = newTally(meta);
     let inBatch = 0;
     let done = 0;
-    for (let r = first; r < runs; r += stride) {
+    // the first index of this worker's share that lies in the round
+    let r = lo + ((((first - lo) % stride) + stride) % stride);
+    for (; r < hi; r += stride) {
       if (r < from) continue;
       if (failAfter !== undefined && done >= failAfter) throw new Error('Injected fault: worker');
       const res = runTrial(ctx, masterSeed, r);
@@ -46,7 +61,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
       done++;
       inBatch++;
       self.postMessage({ type: 'run', last: res.evacuationTimes.length > 0 ? res.lastCompletion : NaN });
-      if (inBatch >= MONTE_CARLO.workerBatch && r + stride < runs) {
+      if (inBatch >= MONTE_CARLO.workerBatch && r + stride < hi) {
         self.postMessage({ type: 'batch', tally, meta, next: r + stride, count: inBatch }, buffers(tally));
         tally = newTally(meta);
         inBatch = 0;

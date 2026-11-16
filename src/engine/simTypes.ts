@@ -56,6 +56,8 @@ export interface AgentSampling {
   replans: boolean;
   /** body radius, m */
   radius: number;
+  /** 0 adult, 1 child, 2 older adult, 3 wheelchair user (the order of KINDS in sampling.ts) */
+  kind?: number;
   /** how far the body's centre stays from a wall face, m (absent = the general clearance, CSM.wallBodyRadiusM) */
   wallClear?: number;
 }
@@ -102,6 +104,15 @@ export interface RunResult {
   clusterSplit: Float64Array;
   /** People who spent at least CROWD.crushMinS seconds above the crush density. */
   crushPeople: number;
+  /** The uncertain inputs this trial used (multipliers, median 1). */
+  params: TrialParams;
+  /** By kind of person (adult, child, older adult, wheelchair user): how many there were, how many got out, their summed and their latest time. */
+  kindPeople: Float64Array;
+  kindOut: Float64Array;
+  kindTimeSum: Float64Array;
+  kindLast: Float64Array;
+  /** When the last person of each people area got out (NaN if nobody did). */
+  clusterLast: Float64Array;
   /** Person-seconds lost at each grid cell, and the same weighted by the walking time still to go from there. */
   delayCell: Float32Array;
   delayTau: Float32Array;
@@ -138,6 +149,13 @@ export interface SimOptions {
   noDoorCap?: boolean;
   /** Validation hook: time step (s) instead of SIM.dtS, for the step-size sensitivity check. */
   dtS?: number;
+  /**
+   * The trial's uncertain inputs, when they are chosen outside the sampler (the Latin hypercube of UQ-02). The sampler
+   * still makes its own four draws first and discards them, so everything else about the trial is unchanged.
+   */
+  trialParams?: TrialParams;
+  /** Measurement hook: draw the uncertain inputs independently in every trial, as version 4 did, instead of from the Latin hypercube. */
+  independentParams?: boolean;
   /** Skip the once-a-second crowd measurement (for bulk runs that only need times, such as building a training set). */
   noDensity?: boolean;
 }

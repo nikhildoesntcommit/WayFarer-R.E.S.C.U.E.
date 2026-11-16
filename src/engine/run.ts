@@ -121,6 +121,12 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const clusterTimeSum = new Float64Array(nCl);
   const clusterTimeCount = new Float64Array(nCl);
   const clusterExitCounts = Array.from({ length: nCl }, () => new Array<number>(E).fill(0));
+  const clusterLast = new Float64Array(nCl).fill(NaN);
+  const kindPeople = new Float64Array(4);
+  const kindOut = new Float64Array(4);
+  const kindTimeSum = new Float64Array(4);
+  const kindLast = new Float64Array(4).fill(NaN);
+  for (let i = 0; i < N; i++) { const k = agents[i]!.kind ?? 0; kindPeople[k] = kindPeople[k]! + 1; }
   const clusterSplit = new Float64Array(3 * nCl); // per people area: summed react, free and delayed time of those who got out
   const density = newDensityRecord(rows * cols, N);
   const sampler = opts.noDensity ? null : samplerFor(ctx, N);
@@ -333,7 +339,13 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     tlReact[i] = react;
     tlFree[i] = free1;
     tlDelayed[i] = when - react - free1;
-    const k3 = 3 * agents[i]!.clusterIdx;
+    const kd = agents[i]!.kind ?? 0;
+    kindOut[kd] = kindOut[kd]! + 1;
+    kindTimeSum[kd] = kindTimeSum[kd]! + when;
+    if (!(kindLast[kd]! >= when)) kindLast[kd] = when;
+    const cl = agents[i]!.clusterIdx;
+    if (!(clusterLast[cl]! >= when)) clusterLast[cl] = when;
+    const k3 = 3 * cl;
     clusterSplit[k3] = clusterSplit[k3]! + react;
     clusterSplit[k3 + 1] = clusterSplit[k3 + 1]! + free1;
     clusterSplit[k3 + 2] = clusterSplit[k3 + 2]! + (when - react - free1);
@@ -841,6 +853,12 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     critSeconds: density.crushS,
     density,
     crushPeople,
+    params,
+    kindPeople,
+    kindOut,
+    kindTimeSum,
+    kindLast,
+    clusterLast,
     timeline: { react: tlReact, free: tlFree, delayed: tlDelayed },
     clusterSplit,
     delayCell,

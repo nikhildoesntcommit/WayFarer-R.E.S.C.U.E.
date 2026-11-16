@@ -31,6 +31,9 @@ export const MONTE_CARLO = {
   defaultRuns: 200,
   /** Large crowds run fewer trials (each one is costly); never fewer than this. The count depends only on the plan, so results stay reproducible. */
   minRuns: 40,
+  /** UQ-01: after the first `minRuns` trials a run stops at the first multiple of `stepRuns` at which the interval on the 95th percentile is within `targetRel` of it. */
+  stepRuns: 20,
+  targetRel: 0.03,
   /** runs = clamp(agentRunBudget / people, minRuns, defaultRuns) */
   agentRunBudget: 240_000,
   maxWorkers: 8,
