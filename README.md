@@ -17,28 +17,17 @@ flood or earthquake. Runs entirely in the browser. No server, no account, no tra
 
 ---
 
-## Preface: the competition
-
-This project is an entry to the **CBSE Science Exhibition** (see CBSE Circular No. 69 of 2026).
-
-| | |
-|---|---|
-| **Theme** | STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat |
-| **Sub-theme** | Mathematical Modelling and Computational Thinking |
-| **Category** | II (Classes 9–11) |
-| **School** | Apeejay School, Saket, New Delhi |
-| **Class** | IX |
-| **Team** | Nikhil Shukla and Hitarth Bisht |
+## What this is, and where it stands
 
 **Why this problem.** Evacuation plans for buildings, venues and whole districts are mostly written by estimation, and
 their weaknesses are found only in an emergency. Real drills are costly and cannot be repeated freely; professional
 simulation software is expensive and needs training. WayFarer R.E.S.C.U.E. puts a mathematically honest model in a
-free web page, so a school, an event organiser or a student can ask "what if?" before anything goes wrong.
+free web page, so a school, an event organiser or a district officer can ask "what if?" before anything goes wrong.
 
-**Why it fits the sub-theme.** Every number on screen comes from a stated model: a published walking-speed curve, a
-wave-front travel-time equation, queueing at doors, a t-squared design fire, standard cyclone, earthquake and
-rainfall-runoff relations, and 200 random trials with confidence intervals. The computational thinking is in how the
-real world is reduced to a grid, a graph and a set of rules, and in checking that the model conserves people.
+**Where it stands.** The app is being taken from a working prototype (version 4) to a validated planning tool, phase by
+phase. `docs/plan-status.md` lists every task of that programme with its state: done and tested, waiting on a
+measurement that needs real devices or people, or not started. Nothing is described here as accurate unless the
+measurement is in this repository (`VALIDATION.md`, `docs/vv/`).
 
 > **A planning aid, not a certified safety assessment.** See [Limitations](#limitations-and-honest-caveats).
 
@@ -49,7 +38,7 @@ real world is reduced to a grid, a graph and a set of rules, and in checking tha
 1. [What it does](#what-it-does)
 2. [Screenshots](#screenshots)
 3. [Run it](#run-it) · [Publish on GitHub Pages](#publish-on-github-pages)
-4. [The three paths](#the-three-paths)
+4. [Three ways to describe a space](#three-ways-to-describe-a-space)
 5. [How the model works](#how-the-model-works)
 6. [Accessibility and settings](#accessibility-and-settings)
 7. [Project layout](#project-layout)
@@ -138,7 +127,7 @@ settings in `localStorage`; nothing leaves the device. After one online visit th
 
 ---
 
-## The three paths
+## Three ways to describe a space
 
 ### A. Scan a room → `/scan`
 
@@ -233,15 +222,15 @@ The affected area is computed and replayed over about ten seconds with a clock, 
 | **Population** | Counted automatically from the census grid inside the affected area. |
 
 Every parameter is in `src/constants.ts` or `src/engine/disaster/params.ts`, with its source or marked **ASSUMED**.
-`DEVIATIONS.md` lists every place the build differs from the original written specification, and why.
+`docs/design-decisions.md` records every place the build differs from the original written specification, and why.
 
 ---
 
 ## Accessibility and settings
 
 Settings (⚙) apply instantly and are stored on the device: four text sizes, high contrast, a colour-blind-safe palette,
-reduced motion, and large touch targets. Danger and safety are never shown by colour alone. The Help page (?) has the
-exhibition description, a how-to guide, and the build details that used to clutter the home page.
+reduced motion, and large touch targets. Danger and safety are never shown by colour alone. The Help page (?) has a
+description of the models, a how-to guide, and the build details that used to clutter the home page.
 
 ## Project layout
 
@@ -256,7 +245,9 @@ src/ai/                finding rules, evidence, situation summary, trained estim
 src/report/            printable report and JSON          src/demo/  built-in example plan
 public/data/           census grid, roads, rivers, shelters, boundaries (4.7 MB)
 scripts/               data pipeline; surrogate/ trains the estimator (generate.ts, train.py, data/)        e2e/  browser tests       docs/images/  screenshots
-DEVIATIONS.md          where the build differs from the written specification, and why
+docs/design-decisions.md   where the build differs from the original written specification, and why
+docs/format/           the project file format (version 3) and its JSON Schema
+docs/licences/         third-party licence inventory (generated)
 ```
 
 ## Testing
@@ -331,7 +322,11 @@ DEVIATIONS.md          where the build differs from the written specification, a
 
 ## Credits, data and references
 
-**Built by** Nikhil Shukla and Hitarth Bisht, Class IX, Apeejay School, Saket.
+**Built by** Nikhil Shukla and Hitarth Bisht.
+
+**History.** The project began in 2026 as a school science-exhibition entry at Apeejay School, Saket, New Delhi
+(sub-theme: Mathematical Modelling and Computational Thinking). The build shown there is preserved unchanged under the
+git tag `exhibition-2026`.
 
 **Data:** Census of India 2011 (district population); NOAA ETOPO1 global relief; Natural Earth (boundaries, roads,
 rivers, populated places; public domain).
@@ -353,7 +348,6 @@ Vitest, Playwright, IBM Plex fonts, WebLLM (optional); scikit-learn only to trai
 * Worden, C. B. et al. (2012). Probabilistic relationships between ground-motion parameters and Modified Mercalli Intensity. *BSSA* 102.
 * USDA Soil Conservation Service (1972). *National Engineering Handbook, Section 4: Hydrology* (Curve Number).
 * Barnes, R., Lehman, C. & Mulla, D. (2014). Priority-flood: an optimal depression-filling and watershed-labeling algorithm. *Computers & Geosciences* 62.
-* Central Board of Secondary Education, Science Exhibition guidelines, Circular No. 69 (2026).
 
 ---
 

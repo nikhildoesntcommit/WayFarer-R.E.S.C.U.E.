@@ -23,9 +23,12 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName
 
   await page.getByTestId('open-report').click();
   await page.waitForURL('**/report');
-  await page.getByLabel('Analyst name').fill('A. Analyst');
-  await page.getByLabel('Mentor name').fill('M. Mentor');
-  await expect(page.getByTestId('report')).toContainText('A. Analyst');
+  await page.getByLabel('Prepared by (name)').fill('P. Preparer');
+  await page.getByLabel('Checked by (name)').fill('C. Checker');
+  await page.getByLabel('Approved by (name)').fill('A. Approver');
+  await expect(page.getByTestId('sign-preparedBy')).toContainText('P. Preparer');
+  await expect(page.getByTestId('sign-checkedBy')).toContainText('C. Checker');
+  await expect(page.getByTestId('sign-approvedBy')).toContainText('A. Approver');
 
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-json').click()]);
   expect(download.suggestedFilename()).toMatch(/\.json$/);

@@ -18,7 +18,9 @@ test('settings apply immediately and persist', async ({ page }) => {
 test('help shows authors and the three tabs', async ({ page }) => {
   await page.goto('/help');
   await expect(page.getByTestId('help-project')).toContainText('Nikhil Shukla');
-  await expect(page.getByTestId('help-project')).toContainText('Apeejay School, Saket');
+  await expect(page.getByTestId('help-history')).toContainText('Apeejay School, Saket');
+  // DOC-07: the product itself carries no exhibition wording; the origin is told once, in the History note
+  await expect(page.getByTestId('help-project')).not.toContainText(/Sub-theme|Category II|CBSE/);
   await page.getByTestId('help-tab-guide').click();
   await expect(page.getByTestId('help-guide')).toContainText('ordered to leave');
   await page.getByTestId('help-tab-build').click();

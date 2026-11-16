@@ -1,8 +1,9 @@
-# Deviations, spec defects and assumptions
+# Design decisions record
 
-The specification was "locked" and said not to improve the mathematical models without asking. Where the literal
-text could not be implemented, was internally inconsistent, or produced a demonstrably useless result, the choice made
-is listed here. Nothing below was changed silently.
+This file was `DEVIATIONS.md` up to version 4. It records every place where the build departs from the original written
+specification (kept for history), every assumption that was added along the way, and what has and has not been verified.
+Decisions taken under the current development plan are recorded at the end, in section F. Nothing in the app was changed
+silently.
 
 ## A. Places where the build differs from the literal text
 
@@ -90,3 +91,12 @@ is listed here. Nothing below was changed silently.
 V4: 162 unit tests and 30 browser tests (Chromium), type-check and ESLint all pass; `npm run validate` regenerates `VALIDATION.md`. The estimator was retrained on 1,333 rooms run through the V4 engine (1,066 for training, 267 held out; on the held-out rooms its P95 is within 20 % of the simulation for 89 % of them, and its mean error is 9.6 %).
 
 V3 and earlier: 119 unit tests (V3) (engine, findings, camera geometry, disasters, evidence, demo plan), type-check, ESLint, and Playwright in Chromium: draw → simulate → results; map earthquake M7 at Delhi → population > 0 → simulate → results; scan without a camera shows an error and "Use draw mode"; offline reload including the map; what-if; report JSON and print-to-PDF; phone-width layout without horizontal overflow; V2: Thar flood refused, Patna rain flood, moving cyclone with replay clock, inland cyclone refused, no great quake on the peninsula, settings persistence, Help authors, example plan. Build verified both at `/` and at a `/wayfarer-rescue/` base.
+
+## F. Decisions under the development plan (after version 4)
+
+| # | Decision | Why |
+|---|---|---|
+| F1 | Code is licensed under Apache 2.0 and documentation under CC BY 4.0 (GOV-01) | The plan's recommended choice; openness is central to the claim of a re-runnable validation record. The owner can still change it before the first public release |
+| F2 | The report's "Analyst" and "Mentor" lines became "Prepared by", "Checked by" and "Approved by" with dates (REP-02). Names typed in version 4 are carried over (analyst to prepared by, mentor to checked by) | A product document needs the roles a reviewed document carries |
+| F3 | Exhibition wording (theme, sub-theme, category, "PATH A / B / C") was removed from the interface; the origin of the project is told once in Help under History and in the README (DOC-07). The exhibition build itself is preserved under the tag `exhibition-2026` | The product must not read as a competition entry |
+| F4 | The example plan is now called "Example: hall with four side rooms" | Same reason |

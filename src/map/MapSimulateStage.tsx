@@ -26,7 +26,7 @@ function clockText(kind: MapAnalysis['scenario']['disasterKind'], s: number): st
 }
 
 /**
- * Path C, two things at once: the hazard is replayed on the map (so the person can see what the model thinks is
+ * Regional simulation, two things at once: the hazard is replayed on the map (so the person can see what the model thinks is
  * happening: the storm moving, the river rising, the shaking spreading) while the 200 evacuation trials run in the
  * background. The results appear when both are done.
  */

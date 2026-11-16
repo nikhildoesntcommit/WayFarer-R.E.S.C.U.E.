@@ -8,7 +8,7 @@ export interface MapSimHandle {
   cancel: () => void;
 }
 
-/** Main-thread entry for Path C: worker when available, inline otherwise (identical numbers). */
+/** Main-thread entry for the regional simulation: worker when available, inline otherwise (identical numbers). */
 export function startMapSimulation(input: MapSimInput, runs: number, masterSeed: number, onProgress?: (p: ProgressInfo) => void): MapSimHandle {
   let worker: Worker | null = null;
   let rejectFn: ((e: Error) => void) | null = null;

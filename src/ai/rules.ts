@@ -53,7 +53,7 @@ export function generateFindings(result: SimulationResult, plan: Plan | null, sc
 }
 
 // ---------------------------------------------------------------------------------------------
-// Path A / B
+// Buildings
 // ---------------------------------------------------------------------------------------------
 function buildingFindings(result: SimulationResult, plan: Plan): Finding[] {
   const out: Finding[] = [];
@@ -232,7 +232,7 @@ function buildingFindings(result: SimulationResult, plan: Plan): Finding[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Path C
+// Regions
 // ---------------------------------------------------------------------------------------------
 function mapFindings(result: SimulationResult, scenario: MapScenario | null): Finding[] {
   const out: Finding[] = [];

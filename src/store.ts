@@ -3,6 +3,13 @@ import type { Finding, MapAnalysis, MapScenario, Plan, SimulationResult, WorldPo
 
 export type Source = 'camera' | 'draw' | 'map';
 
+export interface Signoff {
+  preparedBy: string;
+  checkedBy: string;
+  approvedBy: string;
+}
+export const EMPTY_SIGNOFF: Signoff = { preparedBy: '', checkedBy: '', approvedBy: '' };
+
 interface AppState {
   source: Source | null;
   plan: Plan | null;
@@ -12,8 +19,8 @@ interface AppState {
   findings: Finding[];
   /** Camera -> /calibrate hand-off: corner polygon in metres (plan coordinates). */
   scanPolygon: WorldPoint[] | null;
-  analystName: string;
-  mentorName: string;
+  /** REP-02: who prepared, checked and approved the analysis. Printed on the report. */
+  signoff: Signoff;
   hydrated: boolean;
   /** Why the last attempt to save to the device failed (null = saving works). */
   saveError: string | null;
@@ -26,7 +33,7 @@ interface AppState {
   setMapAnalysis: (m: MapAnalysis | null) => void;
   setResult: (r: SimulationResult | null, f?: Finding[]) => void;
   setScanPolygon: (p: WorldPoint[] | null) => void;
-  setSignatures: (analyst: string, mentor: string) => void;
+  setSignoff: (patch: Partial<Signoff>) => void;
   setHydrated: () => void;
   reset: () => void;
 }
@@ -39,8 +46,7 @@ export const useApp = create<AppState>((set, get) => ({
   result: null,
   findings: [],
   scanPolygon: null,
-  analystName: '',
-  mentorName: '',
+  signoff: { ...EMPTY_SIGNOFF },
   hydrated: false,
   saveError: null,
 
@@ -55,7 +61,7 @@ export const useApp = create<AppState>((set, get) => ({
   setMapAnalysis: (mapAnalysis) => set({ mapAnalysis }),
   setResult: (result, findings = []) => set({ result, findings }),
   setScanPolygon: (scanPolygon) => set({ scanPolygon }),
-  setSignatures: (analystName, mentorName) => set({ analystName, mentorName }),
+  setSignoff: (patch) => set({ signoff: { ...get().signoff, ...patch } }),
   setHydrated: () => set({ hydrated: true }),
   reset: () =>
     set({ source: null, plan: null, scenario: null, mapAnalysis: null, result: null, findings: [], scanPolygon: null }),

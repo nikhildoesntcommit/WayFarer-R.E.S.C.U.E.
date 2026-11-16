@@ -14,8 +14,9 @@
 .report-finding .n { font-family: var(--font-mono); color: var(--brass); margin-right: 6px; }
 .report-finding .sev { font-variant-caps: all-small-caps; letter-spacing: 0.08em; color: var(--ink-soft); }
 .report-finding.critical .sev { color: var(--vermillion); }
-.sign { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 28px; break-inside: avoid; }
+.sign { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; margin-top: 28px; break-inside: avoid; }
 .sign .line { border-bottom: 1px solid var(--ink); min-height: 30px; padding-top: 6px; font-family: var(--font-serif); }
+.sign .line.date { min-height: 22px; }
 .report-foot { margin-top: 24px; padding-top: 8px; border-top: var(--hairline); font-size: 0.78rem; color: var(--ink-soft); font-family: var(--font-mono); }
 .report-map .canvas-wrap { height: 300px; flex: none; border: var(--hairline); }
 .report-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 14px; border-bottom: var(--hairline); background: var(--paper-edge); }

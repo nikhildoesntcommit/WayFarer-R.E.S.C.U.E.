@@ -222,7 +222,7 @@ export interface SimulationResult {
   notFinished?: number;
   /** The time limit (s) the runs were given. */
   timeLimitS?: number;
-  /** Present for Path C results. */
+  /** Present for regional (map) results. */
   mapStats?: MapSimStats;
 }
 
@@ -254,7 +254,7 @@ export type FindingAction =
   | { kind: 'reassign_shelter'; fromShelterId: string; toShelterId: string; people: number };
 
 // ---------------------------------------------------------------------------
-// Path C (map) shared shapes
+// Regional (map) shared shapes
 // ---------------------------------------------------------------------------
 
 export interface IndiaGrid {

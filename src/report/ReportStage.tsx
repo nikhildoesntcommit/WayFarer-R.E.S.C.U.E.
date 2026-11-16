@@ -9,9 +9,16 @@ import { buildReport, reportJSON } from './generator';
 import './print.css';
 import { downloadText } from '../utils/download';
 
+/** REP-02: the three roles a checked document carries. */
+const SIGNOFF_ROLES = [
+  { key: 'preparedBy', label: 'Prepared by' },
+  { key: 'checkedBy', label: 'Checked by' },
+  { key: 'approvedBy', label: 'Approved by' },
+] as const;
+
 export function ReportStage() {
   const nav = useNavigate();
-  const { plan, scenario, result, findings, analystName, mentorName, setSignatures, hydrated } = useApp();
+  const { plan, scenario, result, findings, signoff, setSignoff, hydrated } = useApp();
   const [dataTier, setDataTier] = useState<string | undefined>();
 
   useEffect(() => {
@@ -43,14 +50,12 @@ export function ReportStage() {
         <h2>Report</h2>
       </header>
       <div className="report-bar">
-        <label className="field">
-          <span className="label">Analyst</span>
-          <input value={analystName} onChange={(e) => setSignatures(e.target.value, mentorName)} aria-label="Analyst name" />
-        </label>
-        <label className="field">
-          <span className="label">Mentor</span>
-          <input value={mentorName} onChange={(e) => setSignatures(analystName, e.target.value)} aria-label="Mentor name" />
-        </label>
+        {SIGNOFF_ROLES.map((r) => (
+          <label className="field" key={r.key}>
+            <span className="label">{r.label}</span>
+            <input value={signoff[r.key]} maxLength={120} onChange={(e) => setSignoff({ [r.key]: e.target.value })} aria-label={`${r.label} (name)`} />
+          </label>
+        ))}
         <span style={{ flex: 1 }} />
         <button className="btn primary" onClick={() => window.print()} data-testid="print">Print / Save PDF</button>
         <button className="btn" onClick={download} data-testid="share-json">Share JSON</button>
@@ -110,8 +115,14 @@ export function ReportStage() {
           ))}
 
           <div className="sign">
-            <div><div className="line">{analystName}</div><span className="label">Analyst</span></div>
-            <div><div className="line">{mentorName}</div><span className="label">Mentor</span></div>
+            {SIGNOFF_ROLES.map((r) => (
+              <div key={r.key} data-testid={`sign-${r.key}`}>
+                <div className="line">{signoff[r.key]}</div>
+                <span className="label">{r.label}</span>
+                <div className="line date" />
+                <span className="label">Date</span>
+              </div>
+            ))}
           </div>
 
           <footer className="report-foot">

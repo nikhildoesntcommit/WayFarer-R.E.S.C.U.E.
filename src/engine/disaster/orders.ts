@@ -3,7 +3,7 @@ import { mmiFromPga } from './earthquake';
 /**
  * Who actually leaves? Most people inside a hazard footprint do not evacuate: sturdy buildings let them shelter in place,
  * and orders target the dangerous part. Evacuating the whole footprint, as V1 did, sends tens of millions of people down a
- * road skeleton and drowns every shelter. These shares are ASSUMPTIONS (see DEVIATIONS.md), chosen to match the scale of
+ * road skeleton and drowns every shelter. These shares are ASSUMPTIONS (see docs/design-decisions.md), chosen to match the scale of
  * real operations (Fani 2019: about 1.2 million moved out of roughly 15 million in the footprint, i.e. under one in ten).
  */
 export const ORDERS = {

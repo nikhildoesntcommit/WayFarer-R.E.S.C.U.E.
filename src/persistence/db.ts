@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { MapScenario, Plan } from '../types';
-import { useApp } from '../store';
+import { EMPTY_SIGNOFF, useApp, type Signoff } from '../store';
 import { loadPlan, parsePlanFile, planFileText } from '../model/load';
 import { faultOn } from '../diagnostics/faults';
 import { logEvent } from '../diagnostics/log';
@@ -95,9 +95,11 @@ export function importPlanJSON(text: string): Plan {
 export async function initPersistence(): Promise<void> {
   const store = useApp;
   try {
-    const [plan, scenario, analyst, mentor] = await Promise.all([
+    const [plan, scenario, signoff, analyst, mentor] = await Promise.all([
       loadLastPlan(),
       loadLastScenario(),
+      getSetting<Partial<Signoff>>('signoff'),
+      // names typed into version 4, which had two lines (analyst and mentor): carried over, never dropped
       getSetting<string>('analystName'),
       getSetting<string>('mentorName'),
     ]);
@@ -112,7 +114,12 @@ export async function initPersistence(): Promise<void> {
       }
     }
     if (scenario) store.setState({ scenario });
-    if (analyst || mentor) store.setState({ analystName: analyst ?? '', mentorName: mentor ?? '' });
+    if (signoff && typeof signoff === 'object') {
+      const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 120) : '');
+      store.setState({ signoff: { preparedBy: text(signoff.preparedBy), checkedBy: text(signoff.checkedBy), approvedBy: text(signoff.approvedBy) } });
+    } else if (analyst || mentor) {
+      store.setState({ signoff: { ...EMPTY_SIGNOFF, preparedBy: analyst ?? '', checkedBy: mentor ?? '' } });
+    }
   } catch (e) {
     console.warn('Persistence restore failed; continuing without it.', e);
   } finally {
@@ -122,10 +129,10 @@ export async function initPersistence(): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastPlan: Plan | null = store.getState().plan;
   let lastScenario: MapScenario | null = store.getState().scenario;
-  let lastNames = `${store.getState().analystName}|${store.getState().mentorName}`;
+  let lastNames = store.getState().signoff;
 
   store.subscribe((s) => {
-    const names = `${s.analystName}|${s.mentorName}`;
+    const names = s.signoff;
     if (s.plan === lastPlan && s.scenario === lastScenario && names === lastNames) return;
     lastPlan = s.plan;
     lastScenario = s.scenario;
@@ -136,7 +143,7 @@ export async function initPersistence(): Promise<void> {
       const jobs: Promise<unknown>[] = [];
       if (cur.plan) jobs.push(savePlan(cur.plan));
       if (cur.scenario) jobs.push(saveScenario(cur.scenario));
-      jobs.push(setSetting('analystName', cur.analystName), setSetting('mentorName', cur.mentorName));
+      jobs.push(setSetting('signoff', cur.signoff));
       Promise.all(jobs)
         .then(() => { if (store.getState().saveError) store.setState({ saveError: null }); })
         .catch((e: unknown) => {

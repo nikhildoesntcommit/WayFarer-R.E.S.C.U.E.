@@ -11,7 +11,7 @@ export class AimError extends Error {}
  * Compass heading (degrees clockwise from north) of the direction the back camera faces.
  *  - iOS reports it directly as `webkitCompassHeading`;
  *  - the W3C `alpha` grows COUNTER-clockwise, so the heading is 360 - alpha. (The specification's sample code uses alpha
- *    directly, which mirrors the plan on Android; see DEVIATIONS.md.)
+ *    directly, which mirrors the plan on Android; see docs/design-decisions.md.)
  */
 export function headingDeg(alpha: number, webkitCompassHeading?: number | null): number {
   if (webkitCompassHeading !== undefined && webkitCompassHeading !== null && Number.isFinite(webkitCompassHeading)) {

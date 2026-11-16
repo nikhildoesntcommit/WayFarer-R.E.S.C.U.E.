@@ -12,7 +12,7 @@ import { useSensors } from './sensors';
 
 type CamState = 'starting' | 'live' | 'denied' | 'unsupported' | 'error';
 
-/** Path A (spec §7 Screen 2A / §8): corner-tap with the gyroscope. */
+/** Scan by aiming at each floor corner from one spot (original specification §7 Screen 2A / §8), using the gyroscope. */
 export function CameraCapture() {
   const nav = useNavigate();
   const setSource = useApp((s) => s.setSource);

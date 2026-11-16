@@ -6,7 +6,7 @@ import { deriveExits } from '../utils/exits';
 /**
  * A built-in showcase plan, used from Settings → "Load demo map" and as a fallback when a scan or a drawing fails.
  *
- * A 48 m × 26 m science-expo building: a central exhibition hall, two rooms on each wing, interior doors between them,
+ * A 48 m × 26 m public building: a central hall, two rooms on each wing, interior doors between them,
  * and three final exits of different widths on the outer wall. 545 people: a crowd across the hall, a food stall and a
  * stage as hotspots, and people in the wing rooms. A fire starts 60 s in beside the widest exit, so the best route is
  * not the nearest one. Fixed seed: the numbers are the same every time on every device.
@@ -18,7 +18,7 @@ const rect = (x0: number, y0: number, x1: number, y1: number): WorldPolygon => [
   { x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 },
 ];
 
-export const DEMO_PLAN_NAME = 'Demo: Science Expo building';
+export const DEMO_PLAN_NAME = 'Example: hall with four side rooms';
 
 export function buildDemoPlan(): Plan {
   let plan = emptyPlan(DEMO_PLAN_NAME, 'draw');
@@ -62,7 +62,7 @@ export function buildDemoPlan(): Plan {
     newCluster(4, rect(37, 1, 47, 12), 40, mix()),
     newCluster(5, rect(37, 14, 47, 25), 25, mix()),
   ];
-  plan.clusters[0]!.label = 'Exhibition hall';
+  plan.clusters[0]!.label = 'Main hall';
   plan.clusters[1]!.label = 'West room 1';
   plan.clusters[2]!.label = 'West room 2';
   plan.clusters[3]!.label = 'East room 1';

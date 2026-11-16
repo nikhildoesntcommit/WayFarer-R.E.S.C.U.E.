@@ -35,7 +35,7 @@ const KINDS: { id: Kind; title: string; text: string; icon: JSX.Element }[] = [
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-IN');
 
-/** Path C wizard: choose disaster -> origin and severity -> affected area and population. */
+/** Regional wizard: choose disaster -> origin and severity -> affected area and population. */
 export function DisasterSetup() {
   const nav = useNavigate();
   const setSource = useApp((s) => s.setSource);

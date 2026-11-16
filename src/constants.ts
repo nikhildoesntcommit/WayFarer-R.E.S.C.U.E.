@@ -230,7 +230,7 @@ export const MAP = {
     damageThresholdPGA: 0.1, // g, above this is "damaging"
     pgaThresholdsG: [0.05, 0.1, 0.2, 0.4, 0.8, 1.6],
     // Simplified GMPE: log10(PGA_g) = a + b*M - c*log10(Rh + d*exp(e*M))
-    // DEVIATION (see DEVIATIONS.md): the specified set a=-0.5, b=0.3, c=1.1, d=10, e=0.5 can never reach the 0.1 g damage
+    // DEVIATION (see docs/design-decisions.md): the specified set a=-0.5, b=0.3, c=1.1, d=10, e=0.5 can never reach the 0.1 g damage
     // threshold (its peak is 0.082 g, at M8.5 directly above the source), so no earthquake would affect anyone. d and e
     // follow Campbell (1981)'s near-source saturation h = 0.0606*exp(0.7M) km; a, b, c were fitted by hand to
     // M7 ≈ 0.35 g at 10 km and ≈ 0.1 g at ~55 km, M8 ≈ 0.5 g at 10 km. Indicative only, not a calibrated Indian GMPE.
@@ -266,7 +266,7 @@ export const MAP = {
     surgeDecayMPerKm: 0.35, // inland attenuation; Odisha 1999 (~7 m surge, reached 15-20 km inland)
   },
   earthRadiusKm: 6371.0088,
-  // ---- Path C road-network model (values not given by the specification; every one is an assumption) ----
+  // ---- Regional road-network model (values not given by the specification; every one is an assumption) ----
   roads: {
     snapDeg: 0.02, // vertices closer than this are one junction (the road skeleton is not topologically clean)
     maxAccessKm: 50, // a population cell farther than this from any road node is unreachable
@@ -312,12 +312,10 @@ export const APP = {
   version: '4.0.0',
   modelVersion: 'wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
   disclaimer: 'A planning tool, not a certified safety assessment.',
-  exhibition: {
-    theme: 'STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat',
-    subTheme: 'Mathematical Modelling and Computational Thinking',
-    category: 'Category II (Classes 9–11)',
-    school: 'Apeejay School, Saket',
-    authors: 'Nikhil Shukla and Hitarth Bisht (Class IX)',
+  /** Where the project came from. Shown only in the History note in Help (DOC-07); the product itself carries no exhibition wording. */
+  history: {
+    authors: 'Nikhil Shukla and Hitarth Bisht',
+    origin: 'WayFarer R.E.S.C.U.E. began in 2026 as a school science-exhibition project at Apeejay School, Saket, New Delhi (Mathematical Modelling and Computational Thinking). The build shown there is kept unchanged under the tag exhibition-2026.',
   },
 } as const;
 
