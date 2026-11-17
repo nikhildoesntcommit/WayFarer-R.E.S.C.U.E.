@@ -117,9 +117,11 @@ export const projectSchema: Desc = obj({
     alarmTimeS: time('Seconds after the start at which the alarm sounds.'),
     response: oneOf(['drilled', 'typical', 'slow'], 'How quickly people start to move.'),
     maxTimeS: num(60, 8 * 3600, 'Stop each run after this long. Absent: chosen from the building and the crowd.'),
+    targetTimeS: num(1, 8 * 3600, 'A clearance time to judge the result against.'),
+    targetSource: str(LIMITS.label, 'Where the target time comes from (a clause, a guide, a decision).'),
     masterSeed: int(0, 4294967295, 'Seed of the random numbers: the same seed gives the same result.'),
     exitAssignment: map(id(), LIMITS.areas + LIMITS.hotspots, 'People area or hotspot id -> the exit its people are told to use.', ID),
-  }, ['maxTimeS']),
+  }, ['maxTimeS', 'targetTimeS', 'targetSource']),
   extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
 }, ['extras'], 'A WayFarer R.E.S.C.U.E. project, format version 3.');
 
@@ -156,6 +158,6 @@ export interface ProjectFile {
   app: { name: string; version: string };
   project: { id: string; name: string; createdAt: number; updatedAt: number };
   buildings: { id: string; name: string; levels: FileLevel[] }[];
-  scenario: { alarmTimeS: number; response: 'drilled' | 'typical' | 'slow'; maxTimeS?: number; masterSeed: number; exitAssignment: Record<string, string> };
+  scenario: { alarmTimeS: number; response: 'drilled' | 'typical' | 'slow'; maxTimeS?: number; targetTimeS?: number; targetSource?: string; masterSeed: number; exitAssignment: Record<string, string> };
   extras?: unknown;
 }

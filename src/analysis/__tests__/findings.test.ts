@@ -110,3 +110,19 @@ describe('graded status (ANL-08)', () => {
     expect('status' in a).toBe(false);
   });
 });
+
+describe('target time (RES-09)', () => {
+  it('the time indicator is graded against the target, with the margin and its interval', () => {
+    const plan = vvPlan({ walls: rectWalls(0, 0, 12, 8), doors: [{ id: 'out', wall: 'w-right', at: [12, 4], width: 1.0 }], areas: [{ rect: [1, 1, 9, 7], people: 60 }] });
+    const { result, ctx } = runMonteCarloSync(plan, 6, 4);
+    const none = analyseBuilding(plan, result, { ctx }).indicators.find((i) => i.id === 'time')!;
+    expect(none.state).toBe('not-assessed');
+    const generous = analyseBuilding({ ...plan, targetTimeS: result.p95 * 3, targetSource: 'Guide X, 2.1' }, result, { ctx }).indicators.find((i) => i.id === 'time')!;
+    expect(generous.state).toBe('ok');
+    expect(generous.headline).toMatch(/inside the/);
+    expect(generous.basis).toContain('Guide X, 2.1');
+    const tight = analyseBuilding({ ...plan, targetTimeS: result.p95 / 2 }, result, { ctx });
+    expect(tight.indicators.find((i) => i.id === 'time')!.state).toBe('serious');
+    expect(tight.findings.find((f) => f.id === 'over_target')!.message).toMatch(/longer than the target/);
+  });
+});

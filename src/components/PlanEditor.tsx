@@ -1087,8 +1087,10 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
           alarmS={plan.alarmTimeSeconds}
           response={plan.response ?? 'typical'}
           maxTimeS={plan.maxTimeS}
+          targetS={plan.targetTimeS}
+          targetSource={plan.targetSource}
           onCancel={close}
-          onOk={(alarmS, response, maxTimeS) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response, maxTimeS })); close(); }}
+          onOk={(alarmS, response, maxTimeS, target) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response, maxTimeS, targetTimeS: target.s, targetSource: target.s ? target.source : undefined })); close(); }}
         />
       );
     }

@@ -167,6 +167,9 @@ export interface Plan {
   container?: { buildingId: string; buildingName: string; levelId: string; levelName: string; elevationM: number; heightM?: number };
   /** Data a later version of the format stored in the file; kept and written back, never interpreted. */
   extras?: { project?: unknown; level?: unknown };
+  /** RES-09: a clearance time to judge the result against (a code or guide value, or the owner's own), with where it comes from */
+  targetTimeS?: number;
+  targetSource?: string;
   /** ENG-10: assembly areas outside the building, where people go once they are out. */
   assemblyAreas?: AssemblyArea[];
   /** Simulated time (s) after which a run is stopped. Absent = chosen from the size of the building and the crowd (engine/context). */

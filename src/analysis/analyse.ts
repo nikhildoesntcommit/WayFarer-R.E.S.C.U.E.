@@ -423,6 +423,19 @@ export function analyseBuilding(
     });
   }
 
+  // RES-09: against the target the user set
+  const tgt = targetMargin(plan, result);
+  if (tgt && tgt.margin < 0) {
+    add({
+      id: 'over_target', severity: 'warning', category: 'queue',
+      message: `In 95 of 100 trials the last person is out by ${fmtT(result.p95)}, ${fmtT(-tgt.margin)} longer than the target of ${fmtT(tgt.target)}${plan.targetSource ? ` (${plan.targetSource})` : ''}.`,
+      recommendation: 'Look at where the time goes (the queue findings, the per-person split) to see what would bring it down; the comparison of scenarios shows what a change would do.',
+      summary: 'The target time is exceeded at the 95th percentile.',
+      basis: `Target as set in the scenario${plan.targetSource ? `: ${plan.targetSource}` : ', with no source given'}. 95th percentile of ${runs} trials with a bootstrap interval.`,
+      rows: [{ label: 'Target', value: fmtT(tgt.target) }, { label: 'Margin', value: `${fmtT(-tgt.margin)} over (interval ${fmtT(-tgt.hi)} to ${fmtT(-tgt.lo)})` }],
+    });
+  }
+
   if (result.convergence && !result.convergence.converged) {
     add({
       id: 'not_converged', severity: 'note', category: 'queue',
@@ -446,11 +459,7 @@ export function analyseBuilding(
       headline: anyLeft > 0 ? `${n1(anyLeft)} of ${total} do not, per trial` : notFinishedPerTrial > 0 ? 'Run stopped before the end' : `All ${total} in every trial`,
       basis: anyLeft > 0 ? `${n1(casualtiesPerTrial)} overcome and ${n1(trappedPerTrial)} left with no way out, averaged over ${runs} trials.` : notFinishedPerTrial > 0 ? `${n1(notFinishedPerTrial)} people were still walking at the time limit.` : `Counted independently at the end of each of ${runs} trials.`,
     },
-    {
-      id: 'time', title: 'How long does it take?', state: 'not-assessed',
-      headline: `${fmtT(result.p95)} (95th percentile)`,
-      basis: `No target time is set for this building, so the time is reported without a verdict. The openings alone need ${fmtT(capacity.drainTimeS)}; the rest is reaction and walking. Of each person's time, ${fmtT(result.timeSplit?.react ?? NaN)} is reacting, ${fmtT(result.timeSplit?.free ?? NaN)} walking and ${fmtT(result.timeSplit?.delayed ?? NaN)} waiting for others.`,
-    },
+    timeIndicator(plan, result, capacity),
     {
       id: 'fire-margin', title: 'Margin against fire', state: 'not-assessed',
       headline: 'Not assessed',
@@ -488,5 +497,25 @@ export function analyseBuilding(
   return {
     spaces: graph.spaces, openings: graph.openings.map((o) => ({ ...o, label: labels[o.doorId]! })), capacity, bottlenecks,
     singleFailures, weakest, equityByKind, equityByArea, indicators, findings,
+  };
+}
+
+/** RES-09: the margin between the target and the 95th-percentile time, with the interval that comes from the trials. */
+export function targetMargin(plan: Plan, result: SimulationResult): { target: number; margin: number; lo: number; hi: number } | null {
+  const t = plan.targetTimeS;
+  if (!t || !Number.isFinite(result.p95)) return null;
+  return { target: t, margin: t - result.p95, lo: t - result.ci95P95Upper, hi: t - result.ci95P95Lower };
+}
+
+function timeIndicator(plan: Plan, result: SimulationResult, capacity: CapacityAnalysis): Indicator {
+  const split = `The openings alone need ${fmtT(capacity.drainTimeS)}; the rest is reaction and walking. Of each person's time, ${fmtT(result.timeSplit?.react ?? NaN)} is reacting, ${fmtT(result.timeSplit?.free ?? NaN)} walking and ${fmtT(result.timeSplit?.delayed ?? NaN)} waiting for others.`;
+  const m = targetMargin(plan, result);
+  if (!m) return { id: 'time', title: 'How long does it take?', state: 'not-assessed', headline: `${fmtT(result.p95)} (95th percentile)`, basis: `No target time is set for this building, so the time is reported without a verdict. ${split}` };
+  const state: IndicatorState = m.margin < 0 ? 'serious' : m.lo < 0 ? 'attention' : 'ok';
+  const src = plan.targetSource ? ` (${plan.targetSource})` : ' (no source given)';
+  return {
+    id: 'time', title: 'How long does it take?', state,
+    headline: m.margin >= 0 ? `${fmtT(result.p95)}: ${fmtT(m.margin)} inside the ${fmtT(m.target)} target` : `${fmtT(result.p95)}: ${fmtT(-m.margin)} over the ${fmtT(m.target)} target`,
+    basis: `Target ${fmtT(m.target)}${src}. The margin's interval is ${m.lo < 0 ? `${fmtT(-m.lo)} over` : `${fmtT(m.lo)} inside`} to ${m.hi < 0 ? `${fmtT(-m.hi)} over` : `${fmtT(m.hi)} inside`}, from the interval on the 95th percentile. ${split}`,
   };
 }

@@ -357,16 +357,20 @@ export function FurnitureDialog({ widthM, depthM, onOk, onCancel }: {
 }
 
 /** When the alarm sounds and how quickly people respond to it. */
-export function ScenarioDialog({ alarmS, response, maxTimeS, onOk, onCancel }: {
-  alarmS: number; response: ResponsePreset; maxTimeS?: number;
-  onOk: (alarmS: number, response: ResponsePreset, maxTimeS: number | undefined) => void; onCancel: () => void;
+export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSource, onOk, onCancel }: {
+  alarmS: number; response: ResponsePreset; maxTimeS?: number; targetS?: number; targetSource?: string;
+  onOk: (alarmS: number, response: ResponsePreset, maxTimeS: number | undefined, target: { s?: number; source?: string }) => void; onCancel: () => void;
 }) {
+  const [tgt, setTgt] = useState(targetS ? String(Math.round(targetS / 6) / 10) : '');
+  const [tgtSrc, setTgtSrc] = useState(targetSource ?? '');
+  const tgtS = tgt.trim() === '' ? undefined : Number(tgt) * 60;
+  const tgtOk = tgtS === undefined || (Number.isFinite(tgtS) && tgtS > 0 && tgtS <= 8 * 3600);
   const [a, setA] = useState(String(alarmS));
   const [r, setR] = useState<ResponsePreset>(response);
   const [limit, setLimit] = useState(maxTimeS ? String(Math.round(maxTimeS / 60)) : '');
   const v = Number(a);
   const lim = limit.trim() === '' ? undefined : Number(limit) * 60;
-  const valid = Number.isFinite(v) && v >= 0 && v <= 600 && (lim === undefined || (Number.isFinite(lim) && lim >= 60 && lim <= 8 * 3600));
+  const valid = tgtOk && Number.isFinite(v) && v >= 0 && v <= 600 && (lim === undefined || (Number.isFinite(lim) && lim >= 60 && lim <= 8 * 3600));
   return (
     <Modal title="Alarm and response" onClose={onCancel}>
       <div className="field">
@@ -384,13 +388,19 @@ export function ScenarioDialog({ alarmS, response, maxTimeS, onOk, onCancel }: {
         <span className="muted">These are assumed scenario values, not measurements of this building. In small buildings this choice changes the result more than anything else on the plan.</span>
       </div>
       <div className="field">
+        <label className="label" htmlFor="target-time">Target: everyone out within (minutes)</label>
+        <input id="target-time" inputMode="decimal" value={tgt} placeholder="no target" onChange={(e) => setTgt(e.target.value)} data-testid="target-time" />
+        <input aria-label="Where the target comes from" value={tgtSrc} placeholder="where it comes from (a clause, a guide, your decision)" onChange={(e) => setTgtSrc(e.target.value)} data-testid="target-source" style={{ marginTop: 4 }} />
+        <span className="muted">The result is judged against it, with its interval. The app supplies no target of its own: there is no single right one.</span>
+      </div>
+      <div className="field">
         <label className="label" htmlFor="time-limit">Stop each run after (minutes)</label>
         <input id="time-limit" inputMode="numeric" value={limit} placeholder="automatic" onChange={(e) => setLimit(e.target.value)} data-testid="time-limit" />
         <span className="muted">Leave empty and the limit is chosen from the size of the building and the crowd (never under 20 minutes). People still walking at the limit are reported as “not finished”, separately from people who are trapped.</span>
       </div>
       <div className="actions">
         <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={!valid} onClick={() => onOk(v, r, lim)}>OK</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk(v, r, lim, { s: tgtS, source: tgtSrc.trim() ? tgtSrc.trim().slice(0, 120) : undefined })}>OK</button>
       </div>
     </Modal>
   );
