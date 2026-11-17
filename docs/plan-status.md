@@ -61,4 +61,8 @@ need phones (ENG-13, SCAN-01).
 | RES-06 tables | Done | By area, exit, kind and opening; sortable; CSV (`src/results/__tests__/tables.test.ts`) |
 | RES-11 export | Done in part | Result JSON, per-trial CSV, curves CSV, tables CSV, trajectories in PedPy's text form. Reading the export with PedPy itself is not yet in CI; maps as grids not yet exported |
 | RES-16 provenance | Done | Every figure in the key numbers opens what it is, how it was worked out, and the manifest |
+| MODEL-05 project library | Done (timing waiting) | Home lists projects with drawing, date, size and result; search, rename, duplicate, archive, delete with undo (kept a week) (`e2e/library.spec.ts`). The "200 projects in 200 ms on the reference phone" check needs the phone (ENG-13). Templates arrive with MODEL-10 |
+| MODEL-07 stored results | Done (timing waiting) | Every run is stored with its plan and manifest; reopening shows it without simulating; a changed plan marks it out of date. Reading a plan back no longer alters its group mixes, which had made every stored result look stale (`src/persistence/__tests__/library.test.ts`). The 5,000-person "under 1 s" check needs the reference phone |
+| RES-07 scenario comparison | Done | Any two stored results of a project: what changed in words, paired difference with interval and "B quicker in n of N", both curves on one chart, difference map of time lost (`src/compare/__tests__/planDiff.test.ts`) |
+| RES-08 scenario manager | Done | Named scenarios share the seed; "run all out of date" runs them one after another unattended; matrix of results |
 | UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |

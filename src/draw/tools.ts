@@ -118,6 +118,8 @@ export function placeDoor(plan: Plan, segmentId: string, at: WorldPoint, widthM:
 export function normaliseMix(mix: GroupMix): GroupMix {
   const s = mix.adult + mix.child + mix.elderly + mix.wheelchair;
   if (s <= 0) return { adult: 1, child: 0, elderly: 0, wheelchair: 0 };
+  // already a mix (to rounding): kept as it is, so that reading a plan again never changes it (MODEL-03 idempotence)
+  if (Math.abs(s - 1) < 1e-9) return { ...mix };
   return { adult: mix.adult / s, child: mix.child / s, elderly: mix.elderly / s, wheelchair: mix.wheelchair / s };
 }
 

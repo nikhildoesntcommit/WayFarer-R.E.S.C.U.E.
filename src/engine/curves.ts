@@ -103,3 +103,18 @@ export function timeToReach(curve: Float32Array, count: number, binS: number): n
   }
   return Infinity;
 }
+
+/** A cumulative curve on bins of `fromS` seconds, read at the ends of bins of `toS` seconds (linear in between; flat after its end). */
+export function resampleCurve(curve: ArrayLike<number>, fromS: number, toS: number, bins: number): Float32Array {
+  const out = new Float32Array(bins);
+  for (let k = 0; k < bins; k++) {
+    const t = (k + 1) * toS;
+    const pos = t / fromS - 1; // index of the bin whose end is at t
+    if (pos <= -1) { out[k] = 0; continue; }
+    if (pos < 0) { out[k] = (curve[0] ?? 0) * (pos + 1); continue; }
+    const lo = Math.min(curve.length - 1, Math.floor(pos));
+    const hi = Math.min(curve.length - 1, lo + 1);
+    out[k] = (curve[lo] ?? 0) + ((curve[hi] ?? 0) - (curve[lo] ?? 0)) * Math.min(1, pos - lo);
+  }
+  return out;
+}

@@ -1,17 +1,90 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { APP } from './constants';
 import { useApp } from './store';
+import {
+  duplicateAsProject, listLibrary, purgeDeleted, renameEntry, savePlanWithMeta, searchProjects, setArchived, softDelete, undoDelete,
+  type ProjectEntry,
+} from './persistence/library';
+import { restoreResult } from './persistence/db';
+import { PlanThumb } from './library/PlanThumb';
+import type { Plan } from './types';
+import { loadPlan } from './model/load';
 
-const PATHS = [
-  { id: 'scan', kind: 'Building', to: '/scan', cls: 'exit-a', title: 'Scan a room', text: 'One room, one hall, one floor. Walk around with AR, walk the walls, or type the size. Builds a floor plan from your phone.' },
-  { id: 'draw', kind: 'Building or site', to: '/draw', cls: 'exit-b', title: 'Draw a layout', text: 'A building, a planned event or any space you design yourself. Draw the plan from scratch or trace a picture of one.' },
-  { id: 'map', kind: 'Region', to: '/map', cls: 'exit-c', title: 'Use the map', text: 'A natural disaster. Pick an area of India, choose the disaster type, mark where it began.' },
+const START = [
+  { id: 'scan', kind: 'Building', to: '/scan', cls: 'exit-a', title: 'Scan a room', text: 'One room, one hall, one floor. Walk around with AR, walk the walls, or type the size.' },
+  { id: 'draw', kind: 'Building or site', to: '/draw', cls: 'exit-b', title: 'Draw a layout', text: 'Draw the plan from scratch or trace a picture of one.' },
+  { id: 'map', kind: 'Region', to: '/map', cls: 'exit-c', title: 'Use the map', text: 'A natural disaster: pick an area, the disaster type and where it began.' },
 ] as const;
 
+/** Deleted projects stay recoverable for this long before they are removed for good. */
+const UNDO_KEEP_MS = 7 * 24 * 3600 * 1000;
+
+const fmtTime = (s: number) => (s < 120 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
+const fmtSize = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} kB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+const fmtDate = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** MODEL-05, PLAT-01: Home is the project library. */
 export function Home() {
-  const plan = useApp((s) => s.plan);
   const reset = useApp((s) => s.reset);
+  const current = useApp((s) => s.plan);
+  const hydrated = useApp((s) => s.hydrated);
   const nav = useNavigate();
+  const [projects, setProjects] = useState<ProjectEntry[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [undo, setUndo] = useState<{ plans: Plan[]; name: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const refresh = useCallback(() => {
+    listLibrary().then(setProjects, () => { setProjects([]); setFailed(true); });
+  }, []);
+  useEffect(() => {
+    if (!hydrated) return;
+    purgeDeleted(UNDO_KEEP_MS).catch(() => {}).finally(refresh);
+  }, [hydrated, refresh, current?.updatedAt]);
+
+  const shown = useMemo(() => searchProjects((projects ?? []).filter((p) => p.archived === showArchived), query), [projects, query, showArchived]);
+  const archivedCount = (projects ?? []).filter((p) => p.archived).length;
+
+  const open = async (stored: Plan) => {
+    let plan: Plan;
+    try { plan = loadPlan(stored).plan; } catch { window.alert('This plan could not be read. It is kept in storage untouched.'); return; }
+    useApp.setState({ plan, source: plan.source, result: null, findings: [], analysis: null, scenario: null });
+    const ok = await restoreResult(plan);
+    nav(ok ? '/results' : '/mark');
+  };
+  const rename = async (p: ProjectEntry) => {
+    const name = window.prompt('New name for this project', p.name);
+    if (!name || !name.trim()) return;
+    const base = p.scenarios[0]!.plan;
+    const renamed = await renameEntry(base, name.trim());
+    if (current?.id === base.id) useApp.setState({ plan: renamed });
+    refresh();
+  };
+  const duplicate = async (p: ProjectEntry) => {
+    const copy = duplicateAsProject(p.scenarios[0]!.plan);
+    await savePlanWithMeta(copy, { id: copy.id, projectId: copy.id, scenarioName: 'Base' });
+    refresh();
+  };
+  const remove = async (p: ProjectEntry) => {
+    const plans = p.scenarios.map((s) => s.plan);
+    for (const pl of plans) await softDelete(pl);
+    if (plans.some((pl) => pl.id === current?.id)) reset();
+    setUndo({ plans, name: p.name });
+    refresh();
+  };
+  const restore = async () => {
+    if (!undo) return;
+    for (const pl of undo.plans) await undoDelete(pl);
+    setUndo(null);
+    refresh();
+  };
+  const archive = async (p: ProjectEntry, on: boolean) => {
+    await setArchived(p.scenarios.map((s) => s.plan), on);
+    refresh();
+  };
+
   return (
     <div className="screen-home">
       <header className="brand">
@@ -28,23 +101,71 @@ export function Home() {
       </header>
       <div className="tape" aria-hidden="true" />
       <main className="page">
-        {plan ? (
-          <div className="panel">
-            <span className="label">Last plan</span>
-            <p style={{ margin: '4px 0 8px' }}>
-              <strong>{plan.name}</strong> — {plan.clusters.length} area(s), {(plan.hotspots ?? []).length} hotspot(s), {plan.doors.filter((d) => d.isExit).length} exit(s)
-            </p>
-            <button className="btn primary" onClick={() => nav('/mark')}>Resume</button>{' '}
-            <button className="btn" onClick={() => reset()}>Discard</button>
+        <h2 className="section-title">Start something new</h2>
+        <div className="start-grid">
+          {START.map((p) => (
+            <Link key={p.id} to={p.to} className={`card ${p.cls}`} onClick={() => reset()}>
+              <span className="path">{p.kind}</span>
+              <h2>{p.title}</h2>
+              <p>{p.text}</p>
+            </Link>
+          ))}
+        </div>
+
+        <div className="library-head">
+          <h2 className="section-title">Your projects</h2>
+          {(projects?.length ?? 0) > 0 ? (
+            <input type="search" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="library-search" />
+          ) : null}
+        </div>
+        {undo ? (
+          <div className="toast" role="status" data-testid="undo-toast">
+            “{undo.name}” deleted. <button className="btn small" onClick={restore} data-testid="undo-delete">Undo</button>
           </div>
         ) : null}
-        {PATHS.map((p) => (
-          <Link key={p.id} to={p.to} className={`card ${p.cls}`} onClick={() => reset()}>
-            <span className="path">{p.kind}</span>
-            <h2>{p.title}</h2>
-            <p>{p.text}</p>
-          </Link>
-        ))}
+        {failed ? <p className="danger" role="alert">This browser is not letting the app read its storage, so saved projects cannot be listed.</p> : null}
+        {projects === null ? <p className="muted" role="status">Loading your projects…</p> : null}
+        {projects !== null && projects.length === 0 && !failed ? (
+          <p className="muted" data-testid="library-empty">Nothing saved yet. Every plan you make is kept here on this device, with its results; nothing is sent anywhere.</p>
+        ) : null}
+        <ul className="library" data-testid="library">
+          {shown.map((p) => {
+            const base = p.scenarios[0]!;
+            const last = base.meta.lastResult;
+            return (
+              <li key={p.projectId} className="project" data-testid="project">
+                <button className="project-open" onClick={() => open(base.plan)} aria-label={`Open ${p.name}`}>
+                  <PlanThumb plan={base.plan} />
+                </button>
+                <div className="project-body">
+                  <h3><button className="linklike" onClick={() => open(base.plan)} data-testid="project-name">{p.name}</button></h3>
+                  <p className="muted small">
+                    Edited {fmtDate(p.updatedAt)} · {fmtSize(p.sizeBytes)} · {p.scenarios.length} scenario{p.scenarios.length === 1 ? '' : 's'}
+                    {base.plan.id === current?.id ? <> · <strong>open now</strong></> : null}
+                  </p>
+                  <p className="small" data-testid="project-status">
+                    {last ? (
+                      base.current
+                        ? <>Last out by <strong>{fmtTime(last.p95)}</strong> in 95 of 100 trials · {last.runs} trials{last.notOut > 0 ? <span className="danger"> · {last.notOut.toFixed(1)} not out</span> : null}</>
+                        : <span className="warn-text">Result out of date: the plan has changed since it was run</span>
+                    ) : <span className="muted">Not run yet</span>}
+                  </p>
+                  <div className="project-actions">
+                    <button className="btn small primary" onClick={() => open(base.plan)}>Open</button>
+                    <Link className="btn small" to={`/project/${encodeURIComponent(p.projectId)}`} data-testid="project-scenarios">Scenarios</Link>
+                    <button className="btn small" onClick={() => rename(p)}>Rename</button>
+                    <button className="btn small" onClick={() => duplicate(p)} data-testid="project-duplicate">Duplicate</button>
+                    <button className="btn small" onClick={() => archive(p, !p.archived)}>{p.archived ? 'Unarchive' : 'Archive'}</button>
+                    <button className="btn small danger" onClick={() => remove(p)} data-testid="project-delete">Delete</button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {archivedCount > 0 || showArchived ? (
+          <button className="btn small" onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Show current projects' : `Show archived (${archivedCount})`}</button>
+        ) : null}
       </main>
     </div>
   );

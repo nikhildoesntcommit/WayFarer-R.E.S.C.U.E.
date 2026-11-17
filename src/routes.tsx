@@ -17,6 +17,8 @@ import { SimulationStage } from './simulation/SimulationStage';
 import { ResultsStage } from './results/ResultsStage';
 import { ReportStage } from './report/ReportStage';
 import { DiagnosticsPage } from './diagnostics/DiagnosticsPage';
+import { ProjectPage } from './library/ProjectPage';
+import { ComparePage } from './compare/ComparePage';
 
 export function AppRoutes() {
   return (
@@ -42,6 +44,8 @@ export function AppRoutes() {
       <Route path="/whatif" element={<ResultsStage whatIfOpen />} />
       <Route path="/report" element={<ReportStage />} />
       <Route path="/diagnostics" element={<DiagnosticsPage />} />
+      <Route path="/project/:id" element={<ProjectPage />} />
+      <Route path="/compare" element={<ComparePage />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

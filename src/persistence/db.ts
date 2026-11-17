@@ -1,12 +1,39 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { MapScenario, Plan } from '../types';
+import type { MapScenario, Plan, SimulationResult } from '../types';
+import type { ResultManifest } from '../uq/manifest';
 import { EMPTY_SIGNOFF, useApp, type Signoff } from '../store';
 import { loadPlan, parsePlanFile, planFileText } from '../model/load';
 import { faultOn } from '../diagnostics/faults';
 import { logEvent } from '../diagnostics/log';
 
-interface WayfarerDB extends DBSchema {
+/** MODEL-07: a finished run, kept with the plan it was made from (so it can be compared, replayed and checked for staleness). */
+export interface StoredResult {
+  id: string;
+  planId: string;
+  createdAt: number;
+  manifest: ResultManifest;
+  result: SimulationResult;
+  plan: Plan;
+}
+
+/**
+ * MODEL-05, RES-08: what the library knows about a plan beyond the plan itself. A project groups its scenarios (each a
+ * complete plan); `deletedAt` marks a plan deleted but still recoverable (undo) until it is purged.
+ */
+export interface PlanMeta {
+  id: string;
+  projectId: string;
+  scenarioName: string;
+  archived?: boolean;
+  deletedAt?: number;
+  /** what the library shows of the newest result without reading the result itself */
+  lastResult?: { id: string; createdAt: number; planHash: string; engine: string; constantsHash: string; p50: number; p95: number; runs: number; people: number; notOut: number };
+}
+
+export interface WayfarerDB extends DBSchema {
   plans: { key: string; value: Plan; indexes: { 'by-updated': number } };
+  results: { key: string; value: StoredResult; indexes: { 'by-plan': string } };
+  meta: { key: string; value: PlanMeta; indexes: { 'by-project': string } };
   scenarios: { key: string; value: MapScenario };
   settings: { key: string; value: { name: string; value: unknown } };
 }
@@ -16,14 +43,20 @@ const AUTOSAVE_DEBOUNCE_MS = 500;
 
 let dbPromise: Promise<IDBPDatabase<WayfarerDB>> | null = null;
 
-function db(): Promise<IDBPDatabase<WayfarerDB>> {
+export function db(): Promise<IDBPDatabase<WayfarerDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<WayfarerDB>(DB_NAME, 1, {
-      upgrade(d) {
-        const plans = d.createObjectStore('plans', { keyPath: 'id' });
-        plans.createIndex('by-updated', 'updatedAt');
-        d.createObjectStore('scenarios', { keyPath: 'id' });
-        d.createObjectStore('settings', { keyPath: 'name' });
+    dbPromise = openDB<WayfarerDB>(DB_NAME, 2, {
+      upgrade(d, oldVersion) {
+        if (oldVersion < 1) {
+          const plans = d.createObjectStore('plans', { keyPath: 'id' });
+          plans.createIndex('by-updated', 'updatedAt');
+          d.createObjectStore('scenarios', { keyPath: 'id' });
+          d.createObjectStore('settings', { keyPath: 'name' });
+        }
+        if (oldVersion < 2) {
+          d.createObjectStore('results', { keyPath: 'id' }).createIndex('by-plan', 'planId');
+          d.createObjectStore('meta', { keyPath: 'id' }).createIndex('by-project', 'projectId');
+        }
       },
     });
   }
@@ -45,9 +78,14 @@ export function describeSaveError(e: unknown): string {
 
 export async function loadLastPlan(): Promise<Plan | null> {
   const d = await db();
-  const tx = d.transaction('plans', 'readonly');
-  const cursor = await tx.store.index('by-updated').openCursor(null, 'prev');
-  return cursor ? cursor.value : null;
+  const tx = d.transaction(['plans', 'meta'], 'readonly');
+  let cursor = await tx.objectStore('plans').index('by-updated').openCursor(null, 'prev');
+  while (cursor) {
+    const meta = await tx.objectStore('meta').get(cursor.value.id);
+    if (!meta?.deletedAt) return cursor.value; // a plan deleted in the library is not reopened
+    cursor = await cursor.continue();
+  }
+  return null;
 }
 
 export async function listPlans(): Promise<Plan[]> {
@@ -88,6 +126,22 @@ export function importPlanJSON(text: string): Plan {
   return parsePlanFile(text).plan;
 }
 
+/** MODEL-07: show the stored result of a plan at once, but only if it still belongs to the plan as it now stands. */
+export async function restoreResult(plan: Plan): Promise<boolean> {
+  try {
+    const { latestResult } = await import('./library');
+    const found = await latestResult(plan);
+    if (!found || !found.current || useApp.getState().plan?.id !== plan.id) return false;
+    const { analyseBuilding } = await import('../analysis/analyse');
+    const analysis = analyseBuilding(plan, found.stored.result);
+    useApp.getState().setResult(found.stored.result, analysis.findings, analysis);
+    return true;
+  } catch (e) {
+    logEvent('storage', 'A stored result could not be read', e instanceof Error ? e.message : String(e));
+    return false;
+  }
+}
+
 /**
  * Restore the last-used plan into the store, then autosave every plan edit with a 500 ms debounce.
  * Persistence is best-effort: a failure (private mode, quota) must never break the app.
@@ -108,6 +162,7 @@ export async function initPersistence(): Promise<void> {
         // a stored plan is checked as strictly as an opened file: storage can hold a plan from any earlier version
         const loaded = loadPlan(plan);
         store.setState({ plan: loaded.plan, source: loaded.plan.source });
+        await restoreResult(loaded.plan);
       } catch (e) {
         // it stays in storage untouched (a later version may read it); the app starts without it
         logEvent('storage', 'The plan saved on this device could not be read and was not opened', e instanceof Error ? `${e.message} ${(e as { problems?: string[] }).problems?.join('; ') ?? ''}` : String(e));

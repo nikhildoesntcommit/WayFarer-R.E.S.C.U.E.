@@ -9,6 +9,8 @@ import type { TraceFrame } from '../engine/agents';
 import { startMonteCarlo, type SimulationError } from '../engine/montecarlo';
 import { plannedRuns, type ProgressInfo } from '../engine/pipeline';
 import { useApp } from '../store';
+import { storeResult } from '../persistence/library';
+import { logEvent } from '../diagnostics/log';
 import { countOut, drawFire, drawTraceFrame } from './visualiser';
 import { buildFires } from '../engine/hazards';
 import { rasterize } from '../engine/grid';
@@ -57,6 +59,8 @@ export function SimulationStage() {
         // findings come from the analysis of what was measured; the recorded trial tells how many people stood in each queue
         const analysis = analyseBuilding(plan, result, { trace: trace.current ?? undefined });
         setResult(result, analysis.findings, analysis);
+        // MODEL-07: keep the run, so that reopening shows it at once and it can be compared later (best effort)
+        storeResult(plan, result).catch((e: unknown) => logEvent('storage', 'The result could not be stored', e instanceof Error ? e.message : String(e)));
         setDone(true);
       })
       .catch((e: SimulationError) => {

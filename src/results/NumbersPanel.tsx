@@ -33,8 +33,8 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
           <div className="headline" data-testid="p95">
             {Number.isFinite(result.p95) ? T(result.p95).toFixed(d) : '—'}
             <span className="unit" style={{ fontSize: '1.1rem' }}>{u}</span>
-            {why('p95')}
           </div>
+          {why('p95')}
           <div className="muted num" style={{ fontSize: '0.85rem' }}>
             95% CI {fmtRange(T(result.ci95P95Lower), T(result.ci95P95Upper), d)} {u} · {fmtDuration(result.p95)}
           </div>

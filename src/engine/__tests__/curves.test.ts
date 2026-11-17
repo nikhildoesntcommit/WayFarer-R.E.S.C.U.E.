@@ -47,3 +47,13 @@ describe('people out over time and flow at doors (RES-01, RES-03)', () => {
     expect(passed).toBeGreaterThanOrEqual(79); // the 80 people of the back room pass it (a few may pass twice)
   });
 });
+
+describe('reading a curve on another time grid', () => {
+  it('is exact at shared bin ends and linear between them', async () => {
+    const { resampleCurve } = await import('../curves');
+    const c = Float32Array.from([1, 3, 6, 10]); // bins of 2 s: values at 2, 4, 6, 8 s
+    expect(Array.from(resampleCurve(c, 2, 2, 4))).toEqual([1, 3, 6, 10]);
+    expect(Array.from(resampleCurve(c, 2, 1, 8))).toEqual([0.5, 1, 2, 3, 4.5, 6, 8, 10]);
+    expect(Array.from(resampleCurve(c, 2, 4, 3))).toEqual([3, 10, 10]);
+  });
+});
