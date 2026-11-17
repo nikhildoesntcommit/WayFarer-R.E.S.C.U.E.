@@ -76,3 +76,16 @@ test('storage settings: backup, remove everything, restore', async ({ page }) =>
   await page.goto('/');
   await expect(page.getByTestId('project')).toHaveCount(1);
 });
+
+test('templates: a gallery of example buildings; one opens as a new project and runs', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('show-templates').click();
+  await expect(page.getByTestId('templates').locator('li')).toHaveCount(11);
+  await page.getByTestId('use-classroom-block').click();
+  await page.waitForURL('**/mark');
+  await page.getByTestId('next').click();
+  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await page.waitForURL('**/results');
+  await page.goto('/');
+  await expect(page.getByTestId('project-name')).toContainText('Classroom block');
+});

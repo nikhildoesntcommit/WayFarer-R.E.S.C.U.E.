@@ -9,6 +9,7 @@ import {
 import { restoreResult } from './persistence/db';
 import { PlanThumb } from './library/PlanThumb';
 import { VerifyReport } from './library/VerifyReport';
+import { TemplateGallery } from './library/TemplateGallery';
 import type { Plan } from './types';
 import { loadPlan } from './model/load';
 
@@ -112,6 +113,8 @@ export function Home() {
             </Link>
           ))}
         </div>
+
+        <TemplateGallery />
 
         <div className="library-head">
           <h2 className="section-title">Your projects</h2>
