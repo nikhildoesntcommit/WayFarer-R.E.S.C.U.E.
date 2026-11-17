@@ -287,6 +287,63 @@
                         "type": "number",
                         "minimum": 0.1,
                         "maximum": 100
+                      },
+                      "doorType": {
+                        "description": "What kind of door. Absent: a plain opening.",
+                        "enum": [
+                          "opening",
+                          "hinged",
+                          "double",
+                          "sliding",
+                          "revolving",
+                          "turnstile",
+                          "roller-shutter",
+                          "gate"
+                        ]
+                      },
+                      "leaves": {
+                        "description": "Number of leaves.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2
+                      },
+                      "swing": {
+                        "description": "Side the leaf swings into, walking from the wall's start to its end.",
+                        "enum": [
+                          "left",
+                          "right",
+                          "none"
+                        ]
+                      },
+                      "lockedFromS": {
+                        "description": "Locked or shut from this many seconds after the start; nobody passes after it.",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 86400
+                      },
+                      "selfClosing": {
+                        "description": "Closes by itself (matters for smoke).",
+                        "type": "boolean"
+                      },
+                      "capacityBasis": {
+                        "description": "Where the capacity comes from. Absent: the default for the door type.",
+                        "enum": [
+                          "sfpe",
+                          "emergent",
+                          "measured",
+                          "code"
+                        ]
+                      },
+                      "capacityPps": {
+                        "description": "Measured or code basis: persons per second through the whole door.",
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 100
+                      },
+                      "capacitySource": {
+                        "description": "Measured or code basis: where the value comes from.",
+                        "type": "string",
+                        "maxLength": 120
                       }
                     },
                     "required": [

@@ -273,21 +273,15 @@ export function rasterize(plan: Plan): Grid {
   };
 }
 
-/**
- * ENG-07: the links of the grid with every door narrower than `minWidthM` closed, as a wheelchair user meets them.
- * Returns null when no door is that narrow (the ordinary links serve everyone).
- */
-export function linksClosedAtNarrowDoors(g: Grid, minWidthM: number): { links: Uint8Array; diag: Uint8Array; narrow: Uint8Array } | null {
-  const narrow = new Uint8Array(g.doorLines.length);
-  g.doorLines.forEach((l, k) => { if (l.widthM < minWidthM - 1e-9) narrow[k] = 1; });
-  if (!narrow.some((v) => v)) return null;
-  const links = g.links.slice();
-  const diag = g.diag.slice();
+/** Close, in copies of `links` and `diag`, every grid link that crosses one of the given door lines. */
+export function closeLinksAtDoors(g: Grid, doorIdx: Iterable<number>, base?: { links: Uint8Array; diag: Uint8Array }): { links: Uint8Array; diag: Uint8Array } {
+  const links = (base?.links ?? g.links).slice();
+  const diag = (base?.diag ?? g.diag).slice();
   const { rows, cols, metresPerCell: m, originX, originY } = g;
   const cx = (c: number) => originX + (c + 0.5) * m;
   const cy = (r: number) => originY + (r + 0.5) * m;
-  g.doorLines.forEach((l, k) => {
-    if (!narrow[k]) return;
+  for (const k of doorIdx) {
+    const l = g.doorLines[k]!;
     const c0 = Math.max(0, Math.floor((Math.min(l.ax, l.bx) - originX) / m) - 2);
     const c1 = Math.min(cols - 1, Math.floor((Math.max(l.ax, l.bx) - originX) / m) + 2);
     const r0 = Math.max(0, Math.floor((Math.min(l.ay, l.by) - originY) / m) - 2);
@@ -299,6 +293,18 @@ export function linksClosedAtNarrowDoors(g: Grid, minWidthM: number): { links: U
       if (r + 1 < rows && c + 1 < cols && segmentsCrossProperly(cx(c), cy(r), cx(c + 1), cy(r + 1), l.ax, l.ay, l.bx, l.by)) diag[i] = diag[i]! | 1;
       if (r + 1 < rows && c > 0 && segmentsCrossProperly(cx(c), cy(r), cx(c - 1), cy(r + 1), l.ax, l.ay, l.bx, l.by)) diag[i] = diag[i]! | 2;
     }
-  });
-  return { links, diag, narrow };
+  }
+  return { links, diag };
+}
+
+/**
+ * ENG-07: the links of the grid with every door narrower than `minWidthM` closed, as a wheelchair user meets them.
+ * Returns null when no door is that narrow (the ordinary links serve everyone).
+ */
+export function linksClosedAtNarrowDoors(g: Grid, minWidthM: number): { links: Uint8Array; diag: Uint8Array; narrow: Uint8Array } | null {
+  const narrow = new Uint8Array(g.doorLines.length);
+  const idx: number[] = [];
+  g.doorLines.forEach((l, k) => { if (l.widthM < minWidthM - 1e-9) { narrow[k] = 1; idx.push(k); } });
+  if (idx.length === 0) return null;
+  return { ...closeLinksAtDoors(g, idx), narrow };
 }

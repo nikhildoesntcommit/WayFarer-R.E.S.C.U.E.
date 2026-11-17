@@ -5,7 +5,7 @@ import { dexp } from '../utils/dmath';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import { peopleSources } from '../utils/sources';
 import { stableJson, textHash } from '../uq/manifest';
-import { doorCapacity } from './doors';
+import { doorCapacity, doorCapacityOf } from './doors';
 import { cellCentre, cellOfPoint, linksClosedAtNarrowDoors, rasterize } from './grid';
 import { buildHazardRuntime, type HazardOptions } from './hazards';
 import type { ClusterInfo, SimContext } from './simTypes';
@@ -51,14 +51,16 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
   const exitIndex = new Map(exitIds.map((id, i) => [id, i]));
   const capacity = new Float64Array(exitIds.length);
   const doorCap = new Float64Array(grid.doorLines.length);
-  grid.doorLines.forEach((l, k) => { doorCap[k] = doorCapacity(l.widthM, DOOR.specificFlowDefault, l.id); });
+  const doorById = new Map(plan.doors.map((d) => [d.id, d]));
+  // ENG-12: each door's capacity comes from its own basis (handbook value for its type, measured, code, or not limited)
+  grid.doorLines.forEach((l, k) => { const d = doorById.get(l.id); doorCap[k] = d ? doorCapacityOf(d).pps : doorCapacity(l.widthM, DOOR.specificFlowDefault, l.id); });
   const exitDoor = new Int32Array(exitIds.length);
   exitIds.forEach((id, k) => { exitDoor[k] = grid.doorLines.findIndex((l) => l.id === id); });
   const exitCellFlag = exitIds.map((id, k) => {
     const flag = new Uint8Array(grid.rows * grid.cols);
     for (const c of grid.exits.get(id)!) flag[c.row * grid.cols + c.col] = 1;
     const door = plan.doors.find((d) => d.id === id)!;
-    capacity[k] = doorCapacity(door.widthM, DOOR.specificFlowDefault, id);
+    capacity[k] = doorCapacityOf(door).pps;
     return flag;
   });
   const narrow = prep.narrow;

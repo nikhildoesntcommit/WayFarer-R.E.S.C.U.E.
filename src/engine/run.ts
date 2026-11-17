@@ -182,6 +182,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const setShut = () => {
     doorShut.fill(0);
     for (let e = 0; e < E; e++) if (epoch.blockedExits.has(ctx.exitIds[e]!) && ctx.exitDoor[e]! >= 0) doorShut[ctx.exitDoor[e]!] = 1;
+    // ENG-12: a door locked from a given time stops everybody from then on
+    if (epoch.lockedDoors.size) for (let d = 0; d < nDoors; d++) if (epoch.lockedDoors.has(doorLines[d]!.id)) doorShut[d] = 1;
   };
   setShut();
   // ENG-07: wheelchair users route on fields in which doors narrower than a wheelchair are closed

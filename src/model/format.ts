@@ -7,7 +7,7 @@
  * Only what the user made is stored. Everything that can be derived (thick wall polygons, which doors are final exits,
  * the traced outline of closed walls) is rebuilt on load, so a file can never disagree with itself.
  */
-import { arr, exactly, int, json, map, num, obj, oneOf, str, type Desc } from './schema';
+import { arr, bool, exactly, int, json, map, num, obj, oneOf, str, type Desc } from './schema';
 
 export const FORMAT_NAME = 'wayfarer-project';
 export const FORMAT_VERSION = 3;
@@ -43,7 +43,15 @@ const wall = obj({ id: id(), a: point, b: point }, [], 'A wall centre-line. Wall
 const opening = obj({
   id: id(), wallId: id('The wall this opening is cut into.'), a: point, b: point,
   widthM: num(0.1, 100, 'Clear width. Below 0.4 m the engine refuses to simulate.'),
-}, [], 'A door or other opening. Whether it is a final exit is worked out from where it sits, never stored.');
+  doorType: oneOf(['opening', 'hinged', 'double', 'sliding', 'revolving', 'turnstile', 'roller-shutter', 'gate'], 'What kind of door. Absent: a plain opening.'),
+  leaves: int(1, 2, 'Number of leaves.'),
+  swing: oneOf(['left', 'right', 'none'], 'Side the leaf swings into, walking from the wall\'s start to its end.'),
+  lockedFromS: time('Locked or shut from this many seconds after the start; nobody passes after it.'),
+  selfClosing: bool('Closes by itself (matters for smoke).'),
+  capacityBasis: oneOf(['sfpe', 'emergent', 'measured', 'code'], 'Where the capacity comes from. Absent: the default for the door type.'),
+  capacityPps: num(0.01, 100, 'Measured or code basis: persons per second through the whole door.'),
+  capacitySource: str(LIMITS.label, 'Measured or code basis: where the value comes from.'),
+}, ['doorType', 'leaves', 'swing', 'lockedFromS', 'selfClosing', 'capacityBasis', 'capacityPps', 'capacitySource'], 'A door or other opening. Whether it is a final exit is worked out from where it sits, never stored.');
 const obstacle = obj({ id: id(), label: str(LIMITS.label), polygon: polygon() }, [], 'Furniture or a fixed object that people walk round.');
 const slowZone = obj({
   id: id(), kind: oneOf(['stairs', 'ramp', 'seating', 'rough']), label: str(LIMITS.label), polygon: polygon(),
@@ -126,7 +134,11 @@ export interface FileLevel {
   outline: FilePoint[];
   walls: { id: string; a: FilePoint; b: FilePoint }[];
   wallPolygons?: FilePoint[][];
-  openings: { id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number }[];
+  openings: {
+    id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number;
+    doorType?: import('../types').DoorType; leaves?: 1 | 2; swing?: 'left' | 'right' | 'none'; lockedFromS?: number; selfClosing?: boolean;
+    capacityBasis?: import('../types').CapacityBasis; capacityPps?: number; capacitySource?: string;
+  }[];
   obstacles: { id: string; label: string; polygon: FilePoint[] }[];
   slowZones: { id: string; kind: 'stairs' | 'ramp' | 'seating' | 'rough'; label: string; polygon: FilePoint[]; speedFactor: number }[];
   peopleAreas: { id: string; label: string; polygon: FilePoint[]; people: number; mix: FileMix }[];

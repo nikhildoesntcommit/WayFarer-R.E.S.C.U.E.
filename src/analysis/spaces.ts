@@ -136,7 +136,10 @@ export function buildSpaceGraph(ctx: SimContext): SpaceGraph {
     const inside = side(-1); // an exit's normal points out of the building
     const other = line.isExit ? -1 : side(1);
     let capacity = 0;
-    try { capacity = doorCapacity(line.widthM, DOOR.specificFlowDefault, line.id); } catch { capacity = 0; }
+    // the capacity the simulation holds this door to (its own basis, ENG-12); a locked-from-the-start door passes nobody
+    const k = grid.doorLines.indexOf(line);
+    try { capacity = ctx.doorCapacity[k] ?? doorCapacity(line.widthM, DOOR.specificFlowDefault, line.id); } catch { capacity = 0; }
+    if (ctx.hazards.epochs[0]!.lockedDoors.has(line.id)) capacity = 0;
     const a = inside >= 0 ? inside : other;
     const b = inside >= 0 ? other : -1;
     if (a < 0) continue;

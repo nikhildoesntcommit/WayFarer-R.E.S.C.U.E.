@@ -32,7 +32,7 @@ project file
 │            ├─ id, name, elevationM, heightM?, origin, metresPerCell?
 │            ├─ outline[]         used while the walls do not close (a scan keeps its measured outline)
 │            ├─ walls[]           { id, a, b }                       centre-lines, 0.2 m thick
-│            ├─ openings[]        { id, wallId, a, b, widthM }       doors; exits are derived, not stored
+│            ├─ openings[]        { id, wallId, a, b, widthM, ... }  doors; exits are derived, not stored
 │            ├─ obstacles[]       { id, label, polygon }             furniture, pillars
 │            ├─ slowZones[]       { id, kind, label, polygon, speedFactor }
 │            ├─ peopleAreas[]     { id, label, polygon, people, mix }
@@ -54,6 +54,9 @@ without moving anything that is already here.
 |---|---|
 | `origin` | `drawn`, `scan`, `typed` or `imported`. For `drawn` and `imported` the outline is always traced from the walls; for `scan` and `typed` the stored `outline` is used until the walls close. |
 | `openings[].wallId` | The wall the door is cut into. A door in the outer wall is a final exit; the app decides that from the geometry on every load. |
+| `openings[].doorType`, `leaves`, `swing`, `selfClosing` | Optional (added in app 4.x, still format version 3): what kind of door it is. Absent means a plain opening, which is how every older file reads. |
+| `openings[].lockedFromS` | Optional: the door is locked or shut from this many seconds after the start, and nobody passes it after that. |
+| `openings[].capacityBasis`, `capacityPps`, `capacitySource` | Optional: where the door's capacity comes from. `sfpe` (the default) uses the handbook value for its type; `emergent` sets no limit; `measured` and `code` use `capacityPps` (persons per second through the whole door) and say where it came from. |
 | `mix` | Shares of adults, children, older adults and wheelchair users. Normalised when used. |
 | `hazards[].kind` | `fire_origin` needs `at`; `blocked_exit` needs `openingId`; `no_go_zone` needs `polygon`. |
 | `hazards[].effect` | For a `no_go_zone`: `closed` (nobody may enter; people inside walk out), `slow` (passable at `speedFactor`), `lethal` (closed, and fatal after `lethalAfterS` seconds inside). **Absent means lethal at once**, which is what files written before this field existed always meant. |

@@ -856,8 +856,9 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
           title={dlg.exit ? 'Final exit' : 'Door'}
           hint={dlg.exit ? 'This door is in the outer wall, so people who reach it are out of the building.' : undefined}
           onCancel={close}
-          onOk={(w) => {
-            const door = placeDoor(plan, dlg.segmentId, dlg.at, w);
+          onOk={(w, props) => {
+            const placed = placeDoor(plan, dlg.segmentId, dlg.at, w);
+            const door = placed ? { ...placed, ...props } : null;
             if (!door) say(`That wall is shorter than ${w} m. Choose a narrower door or a longer wall.`);
             else {
               const exit = isFinalExitDoor(door, plan.buildingPerimeterWorld);
@@ -876,16 +877,18 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
         <DoorDialog
           title={d.isExit ? 'Edit final exit' : 'Edit door'}
           initialWidth={d.widthM}
+          initial={d}
           onCancel={close}
           onDelete={() => {
             edit((p) => rebuild(dropDoorRefs(p, [d.id])));
             close();
           }}
-          onOk={(w) => {
+          onOk={(w, props) => {
             const mid = { x: (d.startWorld.x + d.endWorld.x) / 2, y: (d.startWorld.y + d.endWorld.y) / 2 };
             const moved = placeDoor(plan, d.wallId, mid, w);
+            const keep = { id: d.id, wallId: d.wallId, isExit: d.isExit };
             if (!moved) say('That wall is too short for the new width.');
-            else edit((p) => rebuild({ ...p, doors: p.doors.map((x) => (x.id === d.id ? { ...moved, id: d.id } : x)) }));
+            else edit((p) => rebuild({ ...p, doors: p.doors.map((x) => (x.id === d.id ? { ...moved, ...keep, ...props } : x)) }));
             close();
           }}
         />

@@ -3,11 +3,15 @@ import { DOOR } from '../constants';
 import { DOOR_WIDTH_CHOICES_M } from '../draw/tools';
 import { OCCUPANCY_PRESETS } from '../draw/model';
 import { RESPONSE_PRESETS, SPEED_ZONES, type ResponsePreset, type SpeedZoneKind } from '../constants';
-import type { GroupMix } from '../types';
+import type { CapacityBasis, Door, DoorType, GroupMix } from '../types';
+import { CAPACITY_BASES, DOOR_TYPES, doorCapacityOf } from '../engine/doors';
 import { Modal } from './Modal';
+
+export type DoorProps = Pick<Door, 'doorType' | 'leaves' | 'swing' | 'lockedFromS' | 'selfClosing' | 'capacityBasis' | 'capacityPps' | 'capacitySource'>;
 
 export function DoorDialog({
   initialWidth = 1.0,
+  initial = {},
   title = 'Door',
   hint,
   onOk,
@@ -15,37 +19,90 @@ export function DoorDialog({
   onDelete,
 }: {
   initialWidth?: number;
+  initial?: DoorProps;
   title?: string;
   hint?: string;
-  onOk: (widthM: number) => void;
+  onOk: (widthM: number, props: DoorProps) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
   const [width, setWidth] = useState(String(initialWidth));
+  const [type, setType] = useState<DoorType>(initial.doorType ?? 'opening');
+  const [leaves, setLeaves] = useState<1 | 2>(initial.leaves ?? (initial.doorType === 'double' ? 2 : 1));
+  const [swing, setSwing] = useState<'left' | 'right' | 'none'>(initial.swing ?? 'none');
+  const [locked, setLocked] = useState(initial.lockedFromS !== undefined ? String(initial.lockedFromS) : '');
+  const [selfClosing, setSelfClosing] = useState(!!initial.selfClosing);
+  const [basis, setBasis] = useState<CapacityBasis>(initial.capacityBasis ?? 'sfpe');
+  const [pps, setPps] = useState(initial.capacityPps !== undefined ? String(initial.capacityPps) : '');
+  const [source, setSource] = useState(initial.capacitySource ?? '');
   const w = Number(width);
-  const valid = Number.isFinite(w) && w >= DOOR.minUsableWidthM && w <= 10;
+  const lockN = locked.trim() === '' ? undefined : Number(locked);
+  const ppsN = pps.trim() === '' ? undefined : Number(pps);
+  const needsValue = basis === 'measured' || basis === 'code';
+  const valid = Number.isFinite(w) && w >= DOOR.minUsableWidthM && w <= 10
+    && (lockN === undefined || (Number.isFinite(lockN) && lockN >= 0 && lockN <= 86_400))
+    && (!needsValue || (ppsN !== undefined && Number.isFinite(ppsN) && ppsN > 0 && ppsN <= 100));
+  const props: DoorProps = {
+    ...(type !== 'opening' ? { doorType: type } : {}), ...(type !== 'opening' ? { leaves } : {}), ...(swing !== 'none' ? { swing } : {}),
+    ...(lockN !== undefined ? { lockedFromS: lockN } : {}), ...(selfClosing ? { selfClosing } : {}),
+    ...(basis !== 'sfpe' ? { capacityBasis: basis } : {}), ...(needsValue && ppsN !== undefined ? { capacityPps: ppsN } : {}),
+    ...(needsValue && source.trim() ? { capacitySource: source.trim().slice(0, 120) } : {}),
+  };
+  let cap: ReturnType<typeof doorCapacityOf> | null = null;
+  try { cap = valid || Number.isFinite(w) ? doorCapacityOf({ id: 'preview', widthM: w, ...props }) : null; } catch { cap = null; }
   return (
     <Modal title={title} onClose={onCancel}>
       <div className="field">
         <label className="label" htmlFor="door-width">Clear width (m)</label>
-        <input
-          id="door-width"
-          list="door-widths"
-          inputMode="decimal"
-          value={width}
-          onChange={(e) => setWidth(e.target.value)}
-          aria-invalid={!valid}
-        />
+        <input id="door-width" list="door-widths" inputMode="decimal" value={width} onChange={(e) => setWidth(e.target.value)} aria-invalid={!(Number.isFinite(w) && w >= DOOR.minUsableWidthM && w <= 10)} />
         <datalist id="door-widths">
           {DOOR_WIDTH_CHOICES_M.map((v) => <option key={v} value={v} />)}
         </datalist>
-        {!valid ? <span className="danger">Enter a width between {DOOR.minUsableWidthM} and 10 m.</span> : null}
+        {!(Number.isFinite(w) && w >= DOOR.minUsableWidthM && w <= 10) ? <span className="danger">Enter a width between {DOOR.minUsableWidthM} and 10 m.</span> : null}
       </div>
+      <details className="field door-more" open={type !== 'opening' || basis !== 'sfpe' || lockN !== undefined}>
+        <summary>Kind of door, lock and capacity</summary>
+        <div className="field">
+          <label className="label" htmlFor="door-type">Kind</label>
+          <select id="door-type" value={type} onChange={(e) => { const t = e.target.value as DoorType; setType(t); if (t === 'double') setLeaves(2); }} data-testid="door-type">
+            {(Object.keys(DOOR_TYPES) as DoorType[]).map((k) => <option key={k} value={k}>{DOOR_TYPES[k].label}</option>)}
+          </select>
+        </div>
+        {type !== 'opening' ? (
+          <div className="field row-fields">
+            <label>Leaves <select value={leaves} onChange={(e) => setLeaves(Number(e.target.value) as 1 | 2)}><option value={1}>1</option><option value={2}>2</option></select></label>
+            <label>Swings to the <select value={swing} onChange={(e) => setSwing(e.target.value as 'left' | 'right' | 'none')}><option value="none">not shown</option><option value="left">left</option><option value="right">right</option></select></label>
+            <label><input type="checkbox" checked={selfClosing} onChange={(e) => setSelfClosing(e.target.checked)} /> Self-closing</label>
+          </div>
+        ) : null}
+        <div className="field">
+          <label className="label" htmlFor="door-locked">Locked or shut from (seconds after the start)</label>
+          <input id="door-locked" inputMode="numeric" placeholder="never" value={locked} onChange={(e) => setLocked(e.target.value)} data-testid="door-locked" />
+          <span className="muted">Nobody passes the door from that moment; people inside reroute if they can.</span>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="door-basis">Capacity from</label>
+          <select id="door-basis" value={basis} onChange={(e) => setBasis(e.target.value as CapacityBasis)} data-testid="door-basis">
+            {(Object.keys(CAPACITY_BASES) as CapacityBasis[]).map((k) => <option key={k} value={k}>{CAPACITY_BASES[k]}</option>)}
+          </select>
+          {needsValue ? (
+            <div className="row-fields">
+              <label>People per second <input inputMode="decimal" value={pps} onChange={(e) => setPps(e.target.value)} style={{ width: '6em' }} data-testid="door-pps" /></label>
+              <label>Source <input value={source} onChange={(e) => setSource(e.target.value)} placeholder={basis === 'code' ? 'clause and edition' : 'drill and date'} /></label>
+            </div>
+          ) : null}
+        </div>
+      </details>
+      {cap ? (
+        <p className={`door-capacity ${cap.assumed ? 'warn-text' : ''}`} data-testid="door-capacity">
+          Capacity: <strong>{cap.pps >= 1e6 ? 'not limited' : `${cap.pps.toFixed(2)} people per second`}</strong>. {cap.source}
+        </p>
+      ) : null}
       <p className="muted">{hint ?? 'A door in the outer wall is a final exit; a door between rooms is just a passage. The app works this out from where you put it.'}</p>
       <div className="actions">
         {onDelete ? <button className="btn danger" onClick={onDelete}>Delete</button> : null}
         <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={!valid} onClick={() => onOk(w)}>OK</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk(w, props)}>OK</button>
       </div>
     </Modal>
   );

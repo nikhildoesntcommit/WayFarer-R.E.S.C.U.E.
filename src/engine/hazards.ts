@@ -1,7 +1,7 @@
 import { CSM, FIRE, SIM, WEIDMANN } from '../constants';
 import type { Hazard, Plan, WorldPoint } from '../types';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
-import { cellCentre, type Grid } from './grid';
+import { cellCentre, closeLinksAtDoors, type Grid } from './grid';
 import { fastMarchingFlat } from './fmm';
 import { dcbrt, dexp, dpow, hyp } from '../utils/dmath';
 
@@ -14,6 +14,8 @@ export interface FieldEpoch {
   t: number;
   walk: Uint8Array;
   blockedExits: Set<string>;
+  /** ENG-12: doors (interior or exit) locked in this epoch; nobody passes them */
+  lockedDoors: Set<string>;
   /** Travel-time field per exit, indexed like `exitIds`. All Infinity for a blocked exit. */
   T: Float32Array[];
   /** ENG-07: the same for wheelchair users, with doors narrower than a wheelchair closed (absent when no door is that narrow). */
@@ -150,8 +152,12 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     }
   }
 
+  // ENG-12: doors locked from a given time
+  const lockAt = new Map<string, number>();
+  for (const d of plan.doors) if (d.lockedFromS !== undefined && grid.doorLines.some((l) => l.id === d.id)) lockAt.set(d.id, d.lockedFromS);
   // Epoch boundaries
   const times = new Set<number>([0]);
+  for (const t of lockAt.values()) times.add(t);
   for (const z of zones) times.add(z.activeAt);
   for (const t of blockedExitAt.values()) times.add(t);
   for (const f of fires) {
@@ -184,6 +190,10 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     for (const [id, at] of blockedExitAt) {
       if (t >= at) blocked.add(id); // the door line itself becomes solid for walkers (engine/agents.ts)
     }
+    const locked = new Set<string>();
+    for (const [id, at] of lockAt) if (t >= at) { locked.add(id); if (exitIds.includes(id)) blocked.add(id); }
+    const lockedIdx = grid.doorLines.map((l, k) => (locked.has(l.id) && !l.isExit ? k : -1)).filter((k) => k >= 0);
+    const open = lockedIdx.length ? closeLinksAtDoors(grid, lockedIdx) : { links: grid.links, diag: grid.diag };
     // Routing speed: full walking speed; slower in smoke and in a band around the flames so that routes bend away from them.
     let speed = base;
     if (slow) {
@@ -213,9 +223,10 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       const seed = src.map((c, k) => (dd[k] ?? 0) / Math.max(1e-3, speed[c]!));
       return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, links, seed, { diag });
     };
-    const T = exitIds.map((id) => field(id, grid.links, grid.diag));
+    const T = exitIds.map((id) => field(id, open.links, open.diag));
     const chair = opts.chair;
-    const Tchair = chair ? exitIds.map((id) => (chair.narrowExits.has(id) ? new Float32Array(rows * cols).fill(Infinity) : field(id, chair.links, chair.diag))) : undefined;
+    const chairOpen = chair && lockedIdx.length ? closeLinksAtDoors(grid, lockedIdx, chair) : chair;
+    const Tchair = chair && chairOpen ? exitIds.map((id) => (chair.narrowExits.has(id) ? new Float32Array(rows * cols).fill(Infinity) : field(id, chairOpen.links, chairOpen.diag))) : undefined;
     // The way out of a closed zone for whoever is inside when it closes. They head for the edge from which an exit can
     // still be reached soonest (walking distance through the zone plus the onward journey), not merely the nearest edge,
     // which might be on the side that is now cut off.
@@ -241,7 +252,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       if (usable.length > 0) escape = fastMarchingFlat(region, rows, cols, usable, 1, grid.metresPerCell, grid.links, onward.filter((v) => v < Infinity), { diag: grid.diag });
       else if (src.length > 0) escape = fastMarchingFlat(region, rows, cols, src, 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag });
     }
-    epochs.push({ t, walk, blockedExits: blocked, T, Tchair, escape, slow });
+    epochs.push({ t, walk, blockedExits: blocked, lockedDoors: locked, T, Tchair, escape, slow });
   }
   return { epochs, zones, fires, blockedExitAt };
 }

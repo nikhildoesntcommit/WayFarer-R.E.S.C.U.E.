@@ -8,6 +8,9 @@ export interface Cell {
 
 export type CellType = 'WALKABLE' | 'WALL' | 'OBSTACLE' | 'DOOR' | 'EXIT' | 'HAZARD';
 
+export type DoorType = 'opening' | 'hinged' | 'double' | 'sliding' | 'revolving' | 'turnstile' | 'roller-shutter' | 'gate';
+export type CapacityBasis = 'sfpe' | 'emergent' | 'measured' | 'code';
+
 export interface Door {
   id: string;
   wallId: string;
@@ -15,6 +18,20 @@ export interface Door {
   endWorld: WorldPoint;
   widthM: number;
   isExit: boolean;
+  // ---- ENG-12: doors as real objects. All optional: absent = a plain opening at the SFPE capacity, never locked. ----
+  doorType?: DoorType;
+  leaves?: 1 | 2;
+  /** which side of the wall the leaf swings into, as seen walking from the wall's start to its end */
+  swing?: 'left' | 'right' | 'none';
+  /** locked (or otherwise shut) from this many seconds after the start: no one passes after it */
+  lockedFromS?: number;
+  selfClosing?: boolean;
+  /** where the door's capacity comes from; absent = the type's default (doors.ts) */
+  capacityBasis?: CapacityBasis;
+  /** measured or code basis: persons per second through the whole door */
+  capacityPps?: number;
+  /** measured or code basis: where the value comes from (a drill, a clause) */
+  capacitySource?: string;
 }
 
 export interface GroupMix {
