@@ -57,3 +57,22 @@ test('library: a run is stored and reopens at once; scenarios run unattended and
   await page.getByTestId('undo-delete').click();
   await expect(page.getByTestId('project')).toHaveCount(1);
 });
+
+test('storage settings: backup, remove everything, restore', async ({ page }) => {
+  await buildRoom(page);
+  await page.waitForTimeout(800);
+  await page.goto('/settings');
+  await expect(page.getByTestId('storage-table')).toContainText('Untitled plan');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('storage-backup').click()]);
+  const path = await dl.path();
+  page.once('dialog', (d) => d.accept('DELETE'));
+  await page.getByTestId('storage-wipe').click();
+  await expect(page.getByTestId('storage-msg')).toContainText('removed');
+  await page.goto('/');
+  await expect(page.getByTestId('library-empty')).toBeVisible();
+  await page.goto('/settings');
+  await page.getByTestId('storage-restore-file').setInputFiles(path!);
+  await expect(page.getByTestId('storage-msg')).toContainText('1 plan added');
+  await page.goto('/');
+  await expect(page.getByTestId('project')).toHaveCount(1);
+});

@@ -7,6 +7,8 @@ import { fmtDuration } from '../ai/templates';
 import { APP, MAP } from '../constants';
 import type { BuildingAnalysis, Indicator } from '../analysis/analyse';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
+import { planFileText } from '../model/load';
+import { integrityOf } from './integrity';
 
 export interface ReportRow {
   label: string;
@@ -101,39 +103,46 @@ export function buildReport(args: {
   };
 }
 
-/** Machine-readable export: the inputs and the numbers, no raw per-person arrays. */
-export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | null; result: SimulationResult; findings: Finding[]; model: ReportModel }): string {
+/** Machine-readable export: the inputs and the numbers, no raw per-person arrays, with its integrity record (REP-04). */
+export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | null; result: SimulationResult; findings: Finding[]; model: ReportModel; now?: Date }): string {
   const { result } = args;
+  const summary = {
+    runs: result.runs,
+    p50: result.p50,
+    p95: result.p95,
+    mean: result.mean,
+    stdDev: result.stdDev,
+    ci95P50: [result.ci95P50Lower, result.ci95P50Upper],
+    ci95P95: [result.ci95P95Lower, result.ci95P95Upper],
+    evacuated: result.evacuated,
+    casualties: result.casualties,
+    remaining: result.remaining,
+    totalPeople: result.totalPeople,
+    exitLoads: result.exitLoads,
+    exitUtilisation: result.exitUtilisation,
+    exitQueueTimes: result.exitQueueTimes,
+    unreachable: result.unreachable,
+    conservationPass: result.conservationPass,
+    mapStats: result.mapStats,
+  };
+  // the summary is checksummed as it will be read back (JSON drops undefined and turns non-finite numbers into null)
+  const stored = JSON.parse(JSON.stringify(summary)) as unknown;
+  const planFile = args.plan ? planFileText(args.plan) : undefined;
   return JSON.stringify(
     {
       app: APP.name,
       version: APP.version,
       engine: APP.modelVersion,
-      generatedAt: new Date().toISOString(),
+      generatedAt: (args.now ?? new Date()).toISOString(),
       plan: args.plan,
+      planFile,
       scenario: args.scenario,
-      summary: {
-        runs: result.runs,
-        p50: result.p50,
-        p95: result.p95,
-        mean: result.mean,
-        stdDev: result.stdDev,
-        ci95P50: [result.ci95P50Lower, result.ci95P50Upper],
-        ci95P95: [result.ci95P95Lower, result.ci95P95Upper],
-        evacuated: result.evacuated,
-        casualties: result.casualties,
-        remaining: result.remaining,
-        totalPeople: result.totalPeople,
-        exitLoads: result.exitLoads,
-        exitUtilisation: result.exitUtilisation,
-        exitQueueTimes: result.exitQueueTimes,
-        unreachable: result.unreachable,
-        conservationPass: result.conservationPass,
-        mapStats: result.mapStats,
-      },
+      summary: stored,
       status: args.model.status,
+      indicators: args.model.indicators,
       findings: args.findings,
       footer: args.model.footer,
+      integrity: args.plan && planFile ? integrityOf(planFile, args.plan, stored, result) : undefined,
     },
     null,
     2,

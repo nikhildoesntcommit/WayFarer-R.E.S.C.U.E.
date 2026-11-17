@@ -6,6 +6,7 @@ import { statusKind } from '../results/NumbersPanel';
 import { ContourMap } from '../results/ContourMap';
 import { IndicatorTiles, useAnalysis } from '../results/Indicators';
 import { useApp } from '../store';
+import { planHash } from '../uq/manifest';
 import { buildReport, reportJSON } from './generator';
 import './print.css';
 import { downloadText } from '../utils/download';
@@ -136,6 +137,9 @@ export function ReportStage() {
           <footer className="report-foot">
             Engine: {model.footer.model} · v{model.footer.version} · seed {model.footer.seed} · {model.footer.runs} trials · generated {model.footer.generated}
             {model.footer.dataTier ? <> · data tier: {model.footer.dataTier}</> : null}
+            {plan && !result.mapStats ? (
+              <><br /><span data-testid="report-fingerprint">Plan fingerprint {planHash(plan)} · constants {result.manifest?.constantsHash ?? '—'}. The JSON copy of this report carries the plan itself and checksums; “Verify a report” on the home screen checks it.</span></>
+            ) : null}
             <br />
             {model.footer.disclaimer}
           </footer>

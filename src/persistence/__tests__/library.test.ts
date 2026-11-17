@@ -59,3 +59,25 @@ describe('a stored result survives reading the plan back (MODEL-07)', () => {
     }
   });
 });
+
+describe('backup and restore (MODEL-09)', () => {
+  it('round-trips every plan with its scenario grouping, never overwriting what is already there', async () => {
+    const { makeBackup, readBackup } = await import('../library');
+    const { parsePlanFile, planFileText } = await import('../../model/load');
+    const a = room('Block A', 1);
+    const s = duplicateAsScenario(a, 2);
+    const gone = room('Gone', 3);
+    const metas: LibraryMeta[] = [defaultMeta(a), { id: s.id, projectId: a.id, scenarioName: 'Stair closed' }, { ...defaultMeta(gone), deletedAt: 4 }];
+    const text = JSON.stringify(makeBackup([a, s, gone], metas, planFileText));
+    const parse = (t: string) => parsePlanFile(t).plan;
+    const fresh = readBackup(text, parse, new Set());
+    expect(fresh.map((x) => x.plan.id)).toEqual([a.id, s.id]);
+    expect(fresh[1]!.meta).toMatchObject({ projectId: a.id, scenarioName: 'Stair closed' });
+    expect(planHash(fresh[1]!.plan)).toBe(planHash(s));
+    // restoring onto a library that already holds them: copies, regrouped under the copied project
+    const again = readBackup(text, parse, new Set([a.id, s.id]));
+    expect(again.every((x) => x.plan.id !== a.id && x.plan.id !== s.id)).toBe(true);
+    expect(again[1]!.meta.projectId).toBe(again[0]!.plan.id);
+    expect(() => readBackup('{"format":"other"}', parse, new Set())).toThrow(/not a WayFarer backup/);
+  });
+});

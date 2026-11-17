@@ -202,3 +202,101 @@ export async function purgeDeleted(olderThanMs: number, now = Date.now()): Promi
   }
   return n;
 }
+
+// ------------------------------------------------------------------------------------------------ backup (MODEL-09)
+
+export interface Backup {
+  format: 'wayfarer-backup';
+  version: 1;
+  createdAt: string;
+  plans: { meta: LibraryMeta; file: string }[];
+}
+
+/** Every plan in the library (not deleted ones), each as a validated project file, with its scenario grouping. */
+export function makeBackup(plans: Plan[], metas: LibraryMeta[], fileText: (p: Plan) => string, now = new Date()): Backup {
+  const metaOf = new Map(metas.map((m) => [m.id, m]));
+  return {
+    format: 'wayfarer-backup', version: 1, createdAt: now.toISOString(),
+    plans: plans.filter((p) => !metaOf.get(p.id)?.deletedAt).map((p) => {
+      const { lastResult: _drop, deletedAt: _d, ...meta } = metaOf.get(p.id) ?? defaultMeta(p);
+      void _drop; void _d;
+      return { meta, file: fileText(p) };
+    }),
+  };
+}
+
+/**
+ * Read a backup back. Nothing already in the library is overwritten: a plan whose id is taken comes in as a copy with
+ * a new id (and its scenarios follow it into the copied project).
+ */
+export function readBackup(text: string, parse: (file: string) => Plan, existingIds: Set<string>): { plan: Plan; meta: LibraryMeta }[] {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error('This is not a backup file (it is not JSON).'); }
+  const b = raw as Partial<Backup>;
+  if (b.format !== 'wayfarer-backup' || b.version !== 1 || !Array.isArray(b.plans)) throw new Error('This is not a WayFarer backup file.');
+  const remap = new Map<string, string>();
+  const out: { plan: Plan; meta: LibraryMeta }[] = [];
+  for (const entry of b.plans) {
+    const plan = parse(String(entry?.file ?? ''));
+    const id = existingIds.has(plan.id) || remap.has(plan.id) ? uid('plan') : plan.id;
+    remap.set(plan.id, id);
+    out.push({ plan: { ...plan, id }, meta: { id, projectId: String(entry?.meta?.projectId ?? plan.id), scenarioName: String(entry?.meta?.scenarioName ?? 'Base').slice(0, 80), archived: !!entry?.meta?.archived } });
+  }
+  for (const o of out) o.meta.projectId = remap.get(o.meta.projectId) ?? o.meta.projectId;
+  return out;
+}
+
+export async function exportBackup(fileText: (p: Plan) => string): Promise<string> {
+  const d = await db();
+  const [plans, metas] = await Promise.all([d.getAll('plans'), d.getAll('meta')]);
+  return JSON.stringify(makeBackup(plans, metas as LibraryMeta[], fileText));
+}
+
+export async function importBackup(text: string, parse: (file: string) => Plan): Promise<number> {
+  const d = await db();
+  const existing = new Set(await d.getAllKeys('plans'));
+  const items = readBackup(text, parse, existing);
+  for (const it of items) await savePlanWithMeta(it.plan, it.meta);
+  return items.length;
+}
+
+/** Per project: plans, stored results and their approximate size (MODEL-09). */
+export async function storageReport(): Promise<{ name: string; projectId: string; plans: number; results: number; bytes: number }[]> {
+  const d = await db();
+  const projects = await listLibrary();
+  const out = [];
+  for (const p of projects) {
+    let results = 0;
+    let bytes = p.sizeBytes;
+    for (const s of p.scenarios) {
+      const rs = await d.getAllFromIndex('results', 'by-plan', s.plan.id);
+      results += rs.length;
+      for (const r of rs) bytes += resultBytes(r.result);
+    }
+    out.push({ name: p.name, projectId: p.projectId, plans: p.scenarios.length, results, bytes });
+  }
+  return out;
+}
+
+/** Bytes a result takes: its typed arrays by their length, everything else as text. */
+export function resultBytes(r: SimulationResult): number {
+  let n = 0;
+  const walk = (v: unknown): void => {
+    if (v === null || v === undefined) return;
+    if (ArrayBuffer.isView(v)) { n += (v as ArrayBufferView).byteLength; return; }
+    if (typeof v === 'string') { n += v.length; return; }
+    if (typeof v === 'number' || typeof v === 'boolean') { n += 8; return; }
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    if (typeof v === 'object') for (const [k, x] of Object.entries(v)) { n += k.length; walk(x); }
+  };
+  walk(r);
+  return n;
+}
+
+/** Remove everything the app stores on this device: plans, results, scenarios, settings. */
+export async function wipeEverything(): Promise<void> {
+  const d = await db();
+  const tx = d.transaction(['plans', 'results', 'meta', 'scenarios', 'settings'], 'readwrite');
+  await Promise.all([tx.objectStore('plans').clear(), tx.objectStore('results').clear(), tx.objectStore('meta').clear(), tx.objectStore('scenarios').clear(), tx.objectStore('settings').clear()]);
+  await tx.done;
+}

@@ -8,6 +8,7 @@ import {
 } from './persistence/library';
 import { restoreResult } from './persistence/db';
 import { PlanThumb } from './library/PlanThumb';
+import { VerifyReport } from './library/VerifyReport';
 import type { Plan } from './types';
 import { loadPlan } from './model/load';
 
@@ -166,6 +167,7 @@ export function Home() {
         {archivedCount > 0 || showArchived ? (
           <button className="btn small" onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Show current projects' : `Show archived (${archivedCount})`}</button>
         ) : null}
+        <VerifyReport />
       </main>
     </div>
   );

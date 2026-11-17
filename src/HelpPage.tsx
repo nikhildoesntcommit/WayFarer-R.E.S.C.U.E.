@@ -151,6 +151,12 @@ function Build() {
         <li><strong>Assumed, not measured:</strong> shelter capacity (10 % of a town’s population), the share of people ordered to leave, the smoke dose times, group sizes and how long companions wait for each other. Behaviour is not yet calibrated against recorded drills.</li>
         <li><strong>“Caught on the way”</strong> on the map path means exposed to the hazard on a road when it arrived. It is not a death count.</li>
       </ul>
+      <h2>Privacy</h2>
+      <div data-testid="help-privacy">
+        <p>There are no accounts, no analytics and no advertising. Plans, results, reports and settings are stored in this browser on this device and nowhere else.</p>
+        <p>The app makes no network request of its own after it has loaded, except one you ask for (for example downloading a language model for the optional re-wording). A test in the app's build fails if any other request leaves the device.</p>
+        <p>The camera, when you scan, is processed in memory; no picture is stored or sent. Files you export go where you save them.</p>
+      </div>
       <h2>{INTENDED_USE.title}</h2>
       <div className="callout" data-testid="help-intended-use">
         {INTENDED_USE.paragraphs.map((p) => <p key={p} style={{ margin: '4px 0' }}>{p}</p>)}

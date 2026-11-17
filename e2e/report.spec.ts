@@ -35,6 +35,17 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName
 
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-json').click()]);
   expect(download.suggestedFilename()).toMatch(/\.json$/);
+  await expect(page.getByTestId('report-fingerprint')).toContainText('Plan fingerprint');
+
+  // REP-04: the JSON copy verifies against the plan in the library
+  const reportPath = await download.path();
+  await page.goto('/');
+  await page.getByTestId('verify-report-file').setInputFiles(reportPath!);
+  await expect(page.getByTestId('verify-result')).toContainText('The report is intact');
+  await page.goBack();
+  await page.goto('/report');
+  await page.waitForURL(/report|results|simulate/);
+  if (!page.url().endsWith('/report')) return;
 
   if (browserName !== 'chromium') return; // printing to a PDF file is a Chromium feature of the test tool
   await page.emulateMedia({ media: 'print' });

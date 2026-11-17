@@ -26,7 +26,7 @@ export function SettingsPage({ extra }: { extra?: ReactNode }) {
         <button className="btn small" onClick={reset} data-testid="settings-reset">Reset all</button>
       </header>
       <main className="page" aria-label="Settings">
-        <p className="muted">Accessibility options. They apply everywhere in the app, are kept on this device only, and take effect immediately.</p>
+        <p className="muted">Accessibility options apply everywhere in the app, are kept on this device only, and take effect immediately. Storage and the example plan are further down.</p>
 
         <div className="setting">
           <h3 id="ts-t">Text size</h3>
