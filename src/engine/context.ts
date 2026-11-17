@@ -4,14 +4,49 @@ import type { Plan } from '../types';
 import { dexp } from '../utils/dmath';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import { peopleSources } from '../utils/sources';
+import { stableJson, textHash } from '../uq/manifest';
 import { doorCapacity } from './doors';
 import { cellCentre, cellOfPoint, linksClosedAtNarrowDoors, rasterize } from './grid';
 import { buildHazardRuntime, type HazardOptions } from './hazards';
 import type { ClusterInfo, SimContext } from './simTypes';
 
+/**
+ * ENG-18. The grid and the routing fields depend only on the geometry, the hazards and whether anybody uses a wheelchair.
+ * A change that leaves those alone (a head count, the reaction, the alarm time, an exit assignment) reuses them.
+ */
+interface Prepared { grid: ReturnType<typeof rasterize>; hazards: ReturnType<typeof buildHazardRuntime>; narrow: ReturnType<typeof linksClosedAtNarrowDoors> }
+const prepared = new Map<string, Prepared>();
+const PREPARED_KEEP = 4;
+let preparedHits = 0;
+/** How many contexts reused prepared geometry (for tests and the diagnostics page). */
+export function preparedReuseCount(): number { return preparedHits; }
+
+function geometryKey(plan: Plan, anyChairs: boolean, hazardOpts: HazardOptions): string {
+  return textHash(stableJson({
+    m: plan.metresPerCell, per: plan.buildingPerimeterWorld, walls: plan.wallSegments ?? plan.wallsWorld, src: plan.source, obs: plan.obstaclesWorld,
+    doors: plan.doors, hz: plan.hazards, zones: plan.zones ?? [], chairs: anyChairs, opts: { fa: hazardOpts.fireAvoidance !== false },
+  }));
+}
+
 export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): SimContext {
-  const grid = rasterize(plan);
   for (const d of plan.doors) doorCapacity(d.widthM, DOOR.specificFlowDefault, d.id); // throws InvalidDoorError
+  // ENG-07: wheelchair users route on their own fields, in which every door narrower than a wheelchair is closed
+  const anyChairs = peopleSources(plan).some((c) => c.people > 0 && c.groupMix.wheelchair > 0);
+  const key = geometryKey(plan, anyChairs, hazardOpts);
+  let prep = prepared.get(key);
+  if (prep) preparedHits++;
+  else {
+    const g = rasterize(plan);
+    const nr = anyChairs ? linksClosedAtNarrowDoors(g, ACCESS.wheelchairClearWidthM) : null;
+    const exitIds0 = plan.doors.filter((d) => d.isExit && g.exits.has(d.id)).map((d) => d.id);
+    const chairOpts = nr
+      ? { links: nr.links, diag: nr.diag, narrowExits: new Set(g.doorLines.filter((_, k) => nr.narrow[k]).filter((l) => l.isExit).map((l) => l.id)) }
+      : undefined;
+    prep = { grid: g, hazards: buildHazardRuntime(plan, g, exitIds0, { ...hazardOpts, chair: chairOpts }), narrow: nr };
+    prepared.set(key, prep);
+    if (prepared.size > PREPARED_KEEP) prepared.delete(prepared.keys().next().value!);
+  }
+  const grid = prep.grid;
   const exitIds = plan.doors.filter((d) => d.isExit && grid.exits.has(d.id)).map((d) => d.id);
   const exitIndex = new Map(exitIds.map((id, i) => [id, i]));
   const capacity = new Float64Array(exitIds.length);
@@ -26,13 +61,8 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
     capacity[k] = doorCapacity(door.widthM, DOOR.specificFlowDefault, id);
     return flag;
   });
-  // ENG-07: wheelchair users route on their own fields, in which every door narrower than a wheelchair is closed
-  const anyChairs = peopleSources(plan).some((c) => c.people > 0 && c.groupMix.wheelchair > 0);
-  const narrow = anyChairs ? linksClosedAtNarrowDoors(grid, ACCESS.wheelchairClearWidthM) : null;
-  const chairOpts = narrow
-    ? { links: narrow.links, diag: narrow.diag, narrowExits: new Set(grid.doorLines.filter((_, k) => narrow.narrow[k]).filter((l) => l.isExit).map((l) => l.id)) }
-    : undefined;
-  const hazards = buildHazardRuntime(plan, grid, exitIds, { ...hazardOpts, chair: chairOpts });
+  const narrow = prep.narrow;
+  const hazards = prep.hazards;
   const T0 = hazards.epochs[0]!.T;
   // People are placed on the building's floor as drawn. A zone that is already closed at t = 0 still has the people who
   // were standing in it: they walk out by the zone's escape field (hazards.ts).

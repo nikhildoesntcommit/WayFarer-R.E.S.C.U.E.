@@ -60,3 +60,23 @@ describe('wheelchairs and narrow doors (ENG-07)', () => {
     expect(ctx.hazards.epochs[0]!.Tchair).toBeUndefined();
   });
 });
+
+describe('incremental re-simulation (ENG-18)', () => {
+  it('a change of head count, reaction or alarm reuses the grid and the fields; a door change does not', async () => {
+    const { preparedReuseCount } = await import('../context');
+    const plan = vvPlan({ walls: rectWalls(0, 0, 12, 8), doors: [{ id: 'out', wall: 'w-right', at: [12, 4], width: 1.0 }], areas: [{ rect: [1, 1, 8, 7], people: 30 }] });
+    const a = buildSimContext(plan);
+    const n0 = preparedReuseCount();
+    const b = buildSimContext({ ...plan, clusters: plan.clusters.map((c) => ({ ...c, people: 45 })), response: 'slow', alarmTimeSeconds: 30 });
+    expect(preparedReuseCount()).toBe(n0 + 1);
+    expect(b.grid).toBe(a.grid);
+    expect(b.hazards).toBe(a.hazards);
+    expect(b.totalPeople).toBe(45);
+    const c = buildSimContext({ ...plan, doors: plan.doors.map((d) => ({ ...d, widthM: 1.2 })) });
+    expect(c.grid).not.toBe(a.grid);
+    // and the results are those of a fresh build
+    const fresh = runMonteCarloSync({ ...plan, clusters: plan.clusters.map((x) => ({ ...x, people: 45 })) }, 3, 9).result;
+    const reused = runMonteCarloSync(buildSimContext({ ...plan, clusters: plan.clusters.map((x) => ({ ...x, people: 45 })) }), 3, 9).result;
+    expect(Array.from(reused.exitTimes)).toEqual(Array.from(fresh.exitTimes));
+  });
+});
