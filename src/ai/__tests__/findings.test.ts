@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRoomPlan } from '../../engine/__tests__/helpers';
 import type { MapScenario, Plan, SimulationResult } from '../../types';
 import { runMonteCarloSync } from '../../engine/pipeline';
-import { applyAction, evaluateWhatIf, overallStatus } from '../findings';
+import { applyAction, evaluateWhatIf } from '../findings';
 import { situationSummary } from '../summary';
 import { generateFindings } from '../rules';
 
@@ -25,59 +25,30 @@ const plan: Plan = makeRoomPlan({
   clusters: [{ rect: [2, 2, 10, 8], people: 300 }],
 });
 
-describe('rule-based findings', () => {
-  it('a balanced, healthy result produces no findings and PASS', () => {
+describe('findings from the analysis (ANL-04)', () => {
+  it('a balanced, healthy result produces no warning or critical finding', () => {
     const f = generateFindings(baseResult(), plan, null);
-    expect(f).toEqual([]);
-    expect(overallStatus(baseResult(), f)).toBe('PASS');
+    expect(f.filter((x) => x.severity !== 'note')).toEqual([]);
   });
 
-  it('1. exit overload (warning): 72% on A, 10% on B, reassign a zone', () => {
-    const r = baseResult({
-      exitLoads: { 'exit-A': 216, 'exit-B': 30 }, exitUtilisation: { 'exit-A': 0.72, 'exit-B': 0.1 },
-      exitQueueTimes: { 'exit-A': 252, 'exit-B': 1 }, clusterExitShare: { 'zone-1': { 'exit-A': 0.72, 'exit-B': 0.1 } },
-    });
-    const f = generateFindings(r, plan, null).find((x) => x.id === 'exit_overload_exit-A')!;
-    expect(f.severity).toBe('warning');
-    expect(f.message).toContain('72% of the crowd (216 of 300)');
-    expect(f.message).toContain('0.60 m'); // 0.9 m door minus 2 × 0.15 m boundary layer
-    expect(f.recommendation).toContain('Zone 1');
-    expect(f.action?.kind).toBe('reassign_cluster');
-  });
-
-  it('2. critical exit overload (>90%) recommends widening', () => {
-    const r = baseResult({ exitUtilisation: { 'exit-A': 0.95, 'exit-B': 0.05 }, exitLoads: { 'exit-A': 285, 'exit-B': 15 } });
-    const f = generateFindings(r, plan, null).find((x) => x.id === 'exit_overload_critical_exit-A')!;
-    expect(f.severity).toBe('critical');
-    expect(f.action).toEqual({ kind: 'widen_exit', doorId: 'exit-A', newWidthM: 1.35 });
-    expect(overallStatus(r, [f])).toBe('CRITICAL');
-  });
-
-  it('3. density bottleneck > 3.5 persons/m² for > 10 s is critical and cites the cell', () => {
-    const r = baseResult({ bottleneckSeconds: 24, bottleneckCell: { row: 5, col: 6 }, peakDensity: 4.6 });
-    const f = generateFindings(r, plan, null).find((x) => x.id === 'bottleneck_density')!;
-    expect(f.severity).toBe('critical');
-    expect(f.evidence.secondsAbove).toBe(24);
-    expect(f.message).toContain('24.0 s');
-  });
-
-  it('4. queue > 120 s is critical, 60–120 s is a warning', () => {
-    const crit = generateFindings(baseResult({ exitQueueMaxTimes: { 'exit-A': 150, 'exit-B': 10 } }), plan, null);
-    expect(crit.find((x) => x.id === 'queue_critical_exit-A')?.severity).toBe('critical');
-    const warn = generateFindings(baseResult({ exitQueueMaxTimes: { 'exit-A': 80, 'exit-B': 10 } }), plan, null);
-    expect(warn.find((x) => x.id === 'queue_warning_exit-A')?.severity).toBe('warning');
-  });
-
-  it('5. an unreachable zone is critical and names the wall side; conservation failure is flagged', () => {
+  it('an unreachable area is critical with a proposed exit; a conservation failure is flagged', () => {
     const r = baseResult({ unreachable: ['zone-1'], remaining: 200 * 300, evacuated: 0 });
-    const f = generateFindings(r, plan, null).find((x) => x.id === 'unreachable_zone-1')!;
+    const f = generateFindings(r, plan, null).find((x) => x.id === 'cut_off_zone-1')!;
     expect(f.severity).toBe('critical');
-    expect(f.recommendation).toMatch(/Add an exit on the (north|south|east|west) wall of Zone 1/);
+    expect(f.message).toContain('300 people');
     expect(f.action?.kind).toBe('add_exit');
     const bad = generateFindings(baseResult({ conservationPass: false }), plan, null);
     expect(bad[0]!.id).toBe('conservation_failure');
   });
 
+  it('a single exit is a point about resilience, never critical on its own', () => {
+    const small = makeRoomPlan({ w: 8, h: 6, exits: [{ side: 'bottom', width: 0.9 }], clusters: [{ rect: [1, 1, 7, 5], people: 20 }] });
+    const r = runMonteCarloSync(small, 4, 3).result;
+    const f = generateFindings(r, small, null);
+    expect(f.some((x) => x.severity === 'critical')).toBe(false);
+    const single = f.find((x) => x.id === 'single_exit')!;
+    expect(single.severity).toBe('note');
+  });
   it('map rules: shelter overload, road bottleneck and flood timing', () => {
     const scenario: MapScenario = { id: 's', disasterKind: 'flood', originLat: 26, originLon: 85, waterLevelM: 60, masterSeed: 42, createdAt: 0 };
     const r = baseResult({

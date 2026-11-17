@@ -74,6 +74,8 @@ function exitRows(e: E): EvidenceRow[] {
 
 export function describeEvidence(f: Finding, ctx: { runs?: number } = {}): EvidenceView {
   const e = f.evidence as E;
+  // findings from the analysis layer (ANL-04) bring their own plain-language evidence
+  if (Array.isArray(e.rows) && typeof e.summary === 'string') return { summary: e.summary, rows: e.rows as EvidenceRow[], basis: typeof e.basis === 'string' ? e.basis : '' };
   const runs = ctx.runs ? `${ctx.runs} simulated evacuations` : 'the simulated evacuations';
   const basis = `Each figure is an average over ${runs}. People start at different times and walk at different speeds in every one, so no single run is quoted.`;
 

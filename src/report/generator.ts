@@ -5,6 +5,7 @@ import { exitLabels } from '../ai/rules';
 import { overallStatus, type Status } from '../ai/findings';
 import { fmtDuration } from '../ai/templates';
 import { APP, MAP } from '../constants';
+import type { BuildingAnalysis, Indicator } from '../analysis/analyse';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
 
 export interface ReportRow {
@@ -15,7 +16,9 @@ export interface ReportRow {
 export interface ReportModel {
   title: string;
   subtitle: string;
+  /** regional results only: buildings carry indicators instead of one word (ANL-08) */
   status: Status;
+  indicators: Indicator[];
   rows: ReportRow[];
   exits: { name: string; share: string; load: string; queue: string }[];
   findings: { n: number; severity: Finding['severity']; category: string; message: string; recommendation: string }[];
@@ -41,6 +44,7 @@ export function buildReport(args: {
   seed: number;
   dataTier?: string;
   now?: Date;
+  analysis?: BuildingAnalysis | null;
 }): ReportModel {
   const { plan, scenario, result, findings, seed } = args;
   const status = overallStatus(result, findings);
@@ -81,6 +85,7 @@ export function buildReport(args: {
     title: isMap && scenario ? describeScenario(scenario) : plan?.name ?? 'Evacuation analysis',
     subtitle: isMap ? 'Regional evacuation analysis' : 'Building evacuation analysis',
     status,
+    indicators: args.analysis?.indicators ?? [],
     rows,
     exits: isMap ? [] : exits,
     findings: findings.map((f, i) => ({ n: i + 1, severity: f.severity, category: f.category.replace(/_/g, ' '), message: f.message, recommendation: f.recommendation })),

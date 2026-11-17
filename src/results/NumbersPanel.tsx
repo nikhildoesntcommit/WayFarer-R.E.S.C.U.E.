@@ -5,6 +5,7 @@ import { fmtDuration } from '../ai/templates';
 import { Num, Stamp } from '../components/Modal';
 import type { Finding, Plan, SimulationResult } from '../types';
 import { fmtRange } from '../utils/stats';
+import { IndicatorTiles, useAnalysis } from './Indicators';
 
 export function statusKind(s: ReturnType<typeof overallStatus>): 'pass' | 'warn' | 'critical' {
   return s === 'PASS' ? 'pass' : s === 'CRITICAL' ? 'critical' : 'warn';
@@ -12,6 +13,7 @@ export function statusKind(s: ReturnType<typeof overallStatus>): 'pass' | 'warn'
 
 export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; result: SimulationResult; findings: Finding[] }) {
   const status = overallStatus(result, findings);
+  const analysis = useAnalysis(plan, result);
   const names = exitLabels(plan);
   const total = result.totalPeople ?? 0;
   const per = (n: number) => n / result.runs;
@@ -39,8 +41,9 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
             </div>
           ) : null}
         </div>
-        <Stamp kind={statusKind(status)}>{status}</Stamp>
+        {isMap ? <Stamp kind={statusKind(status)}>{status}</Stamp> : null}
       </div>
+      {analysis ? <IndicatorTiles indicators={analysis.indicators} /> : null}
 
       <table className="data" style={{ marginTop: 10 }}>
         <tbody>

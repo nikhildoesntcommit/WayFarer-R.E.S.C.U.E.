@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { generateFindings } from '../ai/findings';
+import { analyseBuilding } from '../analysis/analyse';
 import { Num } from '../components/Modal';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { MONTE_CARLO } from '../constants';
@@ -54,8 +54,9 @@ export function SimulationStage() {
     handle.promise
       .then(({ result }) => {
         if (!alive) return;
-        const findings = generateFindings(result, plan, null);
-        setResult(result, findings);
+        // findings come from the analysis of what was measured; the recorded trial tells how many people stood in each queue
+        const analysis = analyseBuilding(plan, result, { trace: trace.current ?? undefined });
+        setResult(result, analysis.findings, analysis);
         setDone(true);
       })
       .catch((e: SimulationError) => {

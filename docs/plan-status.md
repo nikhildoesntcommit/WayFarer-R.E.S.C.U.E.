@@ -37,3 +37,21 @@ A task is never marked done on the strength of something that was not measured.
 **Phase 0 gate** ("CI green in three engines; no known wrong statement in the interface; every stored plan migrates;
 phone timings and first scan errors in the repository; the matrix exists"): met except for the two measurements that
 need phones (ENG-13, SCAN-01).
+
+## Phase 1: excellence of what exists
+
+| Task | State | Evidence, or what is needed |
+|---|---|---|
+| ENG-05 routing accuracy | Done | `src/engine/__tests__/fmm.test.ts`: at most 0.83 % path-length error on 20 analytic geometries, 1.8 times the old cost |
+| ENG-07 body shape and real blocking | Done in part | Body centre keeps its wall clearance under pressure. Open: per-profile body dimensions, wheelchair stopped by a narrow door |
+| ENG-08 density measured properly | Done | Voronoi density clipped at walls, level-of-service time; `src/engine/__tests__/density.test.ts` |
+| ENG-09 crowd-danger indicators | Done | Pressure, crush and counter-flow maps; stop-and-go case flags, free flow does not |
+| ANL-01 per-person timeline | Done | React, free and delayed parts sum to each person's total |
+| ANL-02 where the time goes | Done | Planted bottleneck ranked first in six test buildings (`src/analysis/__tests__/analysis.test.ts`) |
+| ANL-03 capacity network | Done | Minimum cut matches hand analysis on the test buildings |
+| ANL-04 findings rebuilt | Done | `src/analysis/analyse.ts`; `src/analysis/__tests__/findings.test.ts`: no single-exit or ordinary-queue "critical", every finding states people and time, no identifiers in sentences |
+| ANL-06 single failures (N−1) | Done (screen only) | Door-capacity estimate per exit and limiting opening; confirming the worst by simulation waits for the mesoscopic model (ENG-23) |
+| ANL-07 equity | Done | By kind of person and by people area, with the gap and its main reason |
+| ANL-08 graded status | Done | Six indicators replace PASS / CRITICAL for buildings (`e2e/report.spec.ts`); the regional path keeps its stamp until REG-60 |
+| UQ-01 to UQ-04, UQ-06 to UQ-08 | Done | `src/uq/__tests__` |
+| UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |

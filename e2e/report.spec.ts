@@ -8,6 +8,9 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName
   await page.waitForURL('**/simulate');
   await page.getByTestId('view-results').click({ timeout: 90_000 });
   await page.waitForURL('**/results');
+  // ANL-08: indicators, each with its basis, instead of one word for the building
+  await expect(page.getByTestId('indicators')).toBeVisible();
+  await expect(page.getByTestId('indicator-everyone-out')).toBeVisible();
   const before = Number((await page.getByTestId('p95').innerText()).replace(/[^0-9.]/g, ''));
 
   // what-if: take the first finding that carries an automatic change

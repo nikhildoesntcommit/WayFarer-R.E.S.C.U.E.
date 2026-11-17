@@ -111,6 +111,8 @@ export interface RunResult {
   kindOut: Float64Array;
   kindTimeSum: Float64Array;
   kindLast: Float64Array;
+  /** Summed react, free and delayed time of those of each kind who got out: [kind * 3 + part]. */
+  kindSplit: Float64Array;
   /** When the last person of each people area got out (NaN if nobody did). */
   clusterLast: Float64Array;
   /** Person-seconds lost at each grid cell, and the same weighted by the walking time still to go from there. */

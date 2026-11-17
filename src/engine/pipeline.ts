@@ -125,6 +125,7 @@ export interface Tally {
   kindPeople: Float64Array;
   kindOut: Float64Array;
   kindTimeSum: Float64Array;
+  kindSplit: Float64Array;
 }
 
 /** Names of the columns of the per-trial table. */
@@ -149,7 +150,7 @@ export function newTally(meta: AggMeta): Tally {
     densSum: new Float64Array(cells), occS: new Float64Array(cells), congS: new Float64Array(cells), pressPeak: new Float64Array(cells),
     pressS: new Float64Array(cells), shearS: new Float64Array(cells), delayS: new Float64Array(cells), delayTau: new Float64Array(cells),
     losPersonS: new Float64Array(6), crushPeople: 0, clusterSplit: new Float64Array(C * 3),
-    rows: [], kindPeople: new Float64Array(4), kindOut: new Float64Array(4), kindTimeSum: new Float64Array(4),
+    rows: [], kindPeople: new Float64Array(4), kindOut: new Float64Array(4), kindTimeSum: new Float64Array(4), kindSplit: new Float64Array(12),
   };
 }
 
@@ -196,6 +197,7 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
   addInto(tally.kindPeople, r.kindPeople);
   addInto(tally.kindOut, r.kindOut);
   addInto(tally.kindTimeSum, r.kindTimeSum);
+  addInto(tally.kindSplit, r.kindSplit);
   tally.rows.push(index, r.evacuationTimes.length > 0 ? r.lastCompletion : NaN, r.t95People, r.params.preMovement, r.params.speed, r.params.doorFlow, r.params.timeGap, r.casualties, r.remaining);
   for (const id of meta.exitIds) tally.rows.push(r.exitLoads.get(id) ?? 0);
   for (let e = 0; e < E; e++) tally.rows.push(r.queueMax[e]!);
@@ -247,6 +249,7 @@ export function absorb(into: Tally, other: Tally): void {
   addTo(into.kindPeople, other.kindPeople);
   addTo(into.kindOut, other.kindOut);
   addTo(into.kindTimeSum, other.kindTimeSum);
+  addTo(into.kindSplit, other.kindSplit);
   for (const v of other.rows) into.rows.push(v);
 }
 
@@ -345,6 +348,9 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, m
     people: runs > 0 ? tally.kindPeople[k]! / runs : 0,
     out: runs > 0 ? tally.kindOut[k]! / runs : 0,
     meanTime: tally.kindOut[k]! > 0 ? tally.kindTimeSum[k]! / tally.kindOut[k]! : NaN,
+    react: tally.kindOut[k]! > 0 ? tally.kindSplit[3 * k]! / tally.kindOut[k]! : NaN,
+    free: tally.kindOut[k]! > 0 ? tally.kindSplit[3 * k + 1]! / tally.kindOut[k]! : NaN,
+    delayed: tally.kindOut[k]! > 0 ? tally.kindSplit[3 * k + 2]! / tally.kindOut[k]! : NaN,
     lastP50: pct(`last:${kind}`, 50),
     lastP95: pct(`last:${kind}`, 95),
   })).filter((k) => k.people > 0);

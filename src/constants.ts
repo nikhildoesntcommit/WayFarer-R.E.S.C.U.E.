@@ -233,6 +233,29 @@ export const SANITY = {
   wideDoorM: 6,
 } as const;
 
+/**
+ * Analysis thresholds (ANL-04, ANL-06, ANL-08). A finding is graded by what it costs (people affected, time lost, how
+ * often), not by one fixed number. The few thresholds that remain decide only what is worth mentioning, and each is a
+ * judgement (ASSUMED) until the selected code pack supplies a value for the building's use (CODE-06).
+ */
+export const ANALYSIS = {
+  bottleneckMinShare: 0.15, // a queue is reported when it holds at least this share of all the time lost in the building...
+  bottleneckMinMeanS: 10, // ...and costs the people of the building at least this many seconds each on average
+  bottleneckSeriousMeanS: 60, // above this (seconds per person in the building) it is graded serious
+  unusedExitShare: 0.05, // an exit carrying less than this share of the crowd while another has a long queue is pointed out
+  unusedExitQueueS: 30,
+  equityGapS: 30, // a kind of person whose last member is out this much later than everyone else's (and 20 % later) is pointed out
+  equityGapRel: 0.2,
+  resilienceAttention: 1.5, // losing one opening multiplies the doors-only time by at least this: attention
+  singleExitPeople: 50, // a single exit is pointed out above this many people (most codes ask for a second way out near here; the pack value replaces it)
+  crushPeopleAttention: 1, // mean people per trial held above the crush density: worth a look
+  // Serious only when a large part of the crowd is held there: every queue at a door is dense for a while in this
+  // model (its queue densities are not yet calibrated, ENG-04), so a dense queue alone is not graded as danger.
+  crushPeopleSerious: 10,
+  crushShareSerious: 0.5,
+  widenFactor: 1.5, // "Try this" widens an opening by this factor
+} as const;
+
 export const FINDINGS = {
   overloadUtilisation: 0.7,
   underusedUtilisation: 0.4,

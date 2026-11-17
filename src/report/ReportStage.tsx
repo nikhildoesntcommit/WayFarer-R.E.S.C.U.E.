@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Stamp } from '../components/Modal';
 import { statusKind } from '../results/NumbersPanel';
 import { ContourMap } from '../results/ContourMap';
+import { IndicatorTiles, useAnalysis } from '../results/Indicators';
 import { useApp } from '../store';
 import { buildReport, reportJSON } from './generator';
 import './print.css';
@@ -36,7 +37,8 @@ export function ReportStage() {
   }, [result]);
 
   const seed = plan?.masterSeed ?? scenario?.masterSeed ?? 0;
-  const model = useMemo(() => (result ? buildReport({ plan, scenario, result, findings, seed, dataTier }) : null), [plan, scenario, result, findings, seed, dataTier]);
+  const analysis = useAnalysis(plan, result);
+  const model = useMemo(() => (result ? buildReport({ plan, scenario, result, findings, seed, dataTier, analysis }) : null), [plan, scenario, result, findings, seed, dataTier, analysis]);
   if (!result || !model) return <div className="page"><p className="muted">Loading…</p></div>;
 
   const download = () => {
@@ -67,8 +69,14 @@ export function ReportStage() {
               <span className="label">{model.subtitle}</span>
               <h1>{model.title}</h1>
             </div>
-            <Stamp kind={statusKind(model.status)}>{model.status}</Stamp>
+            {result.mapStats ? <Stamp kind={statusKind(model.status)}>{model.status}</Stamp> : null}
           </header>
+          {model.indicators.length > 0 ? (
+            <>
+              <h2>Indicators</h2>
+              <IndicatorTiles indicators={model.indicators} />
+            </>
+          ) : null}
 
           <h2>Results</h2>
           <table className="data">
