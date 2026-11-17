@@ -9,16 +9,16 @@
  },
  {
   "id": "rooms-zone-fire",
-  "hash": "b0f476a7",
-  "p95": 147.5824960431218,
-  "evacuated": 148,
-  "casualties": 2,
+  "hash": "76502d1f",
+  "p95": 151.25559103330667,
+  "evacuated": 147,
+  "casualties": 3,
   "remaining": 0
  },
  {
   "id": "demo",
-  "hash": "99a805b6",
-  "p95": 233.21868932666348,
+  "hash": "af680470",
+  "p95": 234.3114632418081,
   "evacuated": 1090,
   "casualties": 0,
   "remaining": 0

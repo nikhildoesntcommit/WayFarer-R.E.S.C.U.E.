@@ -56,7 +56,7 @@ Reference: 200 people, two exits, step 0.1 s, cell 0.25 m: last person out 108.5
 
 ## 5. Walls, interior doors and corners
 
-- 120 people in a room whose only way out is through a 0.9 m interior door into the next room: flow through the building 0.77 p/s (SFPE capacity of that door 0.78 p/s), 120 out, 0 left inside, 0 wall crossings.
+- 120 people in a room whose only way out is through a 0.9 m interior door into the next room: flow through the building 0.78 p/s (SFPE capacity of that door 0.78 p/s), 120 out, 0 left inside, 0 wall crossings.
 - 20 people round the corner of an L-shaped corridor 2 m wide: 20 out, 0 wall crossings, last out at 27.8 s.
 
 ## 6. Cost of a trial
@@ -147,7 +147,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `two-exit-choice`, emergent.* 1,000 people fill the left of a 30 m by 20 m room at about 3.4 persons/m². Two 1 m exits on one wall, exit 1 nearer to the crowd, exit 2 five metres beyond it.
 
 - Expected: the nearer exit is preferred and a queue forms there; some people use the farther exit instead.
-- Measured: 64 % by the nearer exit (mean wait there 328 s), 36 % by the farther; all 1000 out in 707 s.
+- Measured: 66 % by the nearer exit (mean wait there 326 s), 34 % by the farther; all 1000 out in 734 s.
 - **Met.**
 
 ### A wider passage passes more people

@@ -24,6 +24,21 @@ export interface FieldEpoch {
   escape: Float32Array | null;
   /** Walking-speed factor per cell from 'slow' zones in force (null = none). */
   slow: Float32Array | null;
+  /** What the fields were made with, so that the run can remake them with the crowd taken into account (ENG-06). */
+  speed: Float32Array;
+  links: Uint8Array;
+  diag: Uint8Array;
+  chairLinks?: { links: Uint8Array; diag: Uint8Array };
+  narrowExits?: Set<string>;
+}
+
+/** The travel-time field to one exit over a floor, with the exit's opening cells as sources. */
+export function exitField(grid: Grid, id: string, walk: Uint8Array, speed: Float32Array, links: Uint8Array, diag: Uint8Array, scheme: 'first' | 'multi1' | 'multi2' = 'multi2'): Float32Array {
+  const { rows, cols } = grid;
+  const src = (grid.exits.get(id) ?? []).map((c) => c.row * cols + c.col);
+  const dd = grid.doorDist.get(id) ?? [];
+  const seed = src.map((c, k) => (dd[k] ?? 0) / Math.max(1e-3, speed[c]!));
+  return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, links, seed, { diag, scheme });
 }
 
 interface ZoneHazard {
@@ -216,13 +231,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         speed[i] = slowBase[i]! * k;
       }
     }
-    const field = (id: string, links: Uint8Array, diag: Uint8Array) => {
-      if (blocked.has(id)) return new Float32Array(rows * cols).fill(Infinity);
-      const src = (grid.exits.get(id) ?? []).map((c) => c.row * cols + c.col);
-      const dd = grid.doorDist.get(id) ?? [];
-      const seed = src.map((c, k) => (dd[k] ?? 0) / Math.max(1e-3, speed[c]!));
-      return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, links, seed, { diag });
-    };
+    const field = (id: string, links: Uint8Array, diag: Uint8Array) => (blocked.has(id) ? new Float32Array(rows * cols).fill(Infinity) : exitField(grid, id, walk, speed, links, diag));
     const T = exitIds.map((id) => field(id, open.links, open.diag));
     const chair = opts.chair;
     const chairOpen = chair && lockedIdx.length ? closeLinksAtDoors(grid, lockedIdx, chair) : chair;
@@ -252,7 +261,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       if (usable.length > 0) escape = fastMarchingFlat(region, rows, cols, usable, 1, grid.metresPerCell, grid.links, onward.filter((v) => v < Infinity), { diag: grid.diag });
       else if (src.length > 0) escape = fastMarchingFlat(region, rows, cols, src, 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag });
     }
-    epochs.push({ t, walk, blockedExits: blocked, lockedDoors: locked, T, Tchair, escape, slow });
+    epochs.push({ t, walk, blockedExits: blocked, lockedDoors: locked, T, Tchair, escape, slow, speed, links: open.links, diag: open.diag, chairLinks: chairOpen, narrowExits: chair?.narrowExits });
   }
   return { epochs, zones, fires, blockedExitAt };
 }

@@ -111,6 +111,16 @@ export const ROUTE = {
   switchPenaltyS: 3, // s, the cost of turning around
   maxSwitches: 2, // a person changes their mind at most this often
   enRouteWeight: 0.5, // people walking toward an exit count this much (each) as if already waiting in its queue
+  // ENG-06: routes refreshed with the crowd as it stands, so people go round a jammed inner door
+  congestionAware: true,
+  congestionRefreshS: 10, // s between refreshes of the routing fields
+  congestionBlockM: 1, // m: density is measured over squares of about this size
+  congestionMemory: 0.5, // weight of the previous measurement (smoothing against flip-flopping)
+  congestionMinFactor: 0.15, // the slowest a crowd makes a route look, as a share of free walking speed
+  congestionScheme: 'multi2' as 'first' | 'multi1' | 'multi2', // solver for the refreshed fields (cheaper than the static ones; ENG-05 measures each)
+  congestionMinDensity: 1.5, // people/m²: below this a crowd is moving, not jammed, and routes ignore it (Fruin level E starts at 1.08)
+  congestionExitZoneS: 5, // s of walking from a final exit inside which crowding is left to the exit-queue estimate
+  congestionRebuildChange: 0.1, // the fields are remade only when some square's speed factor has moved by more than this
 } as const;
 
 // ---- Simulation numerics (not in the original table; named here so nothing is magic) ----

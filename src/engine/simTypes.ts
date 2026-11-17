@@ -151,6 +151,8 @@ export interface RunResult {
 export interface SimOptions {
   /** V1 behaviour: everyone walks to the exit that was quickest at the start and never reconsiders (for comparisons and tests). */
   staticRouting?: boolean;
+  /** ENG-06 off: routes ignore the crowd (for comparison and for cases that test the movement model alone). */
+  noCongestionRouting?: boolean;
   trace?: boolean;
   /** Test hook: no pre-movement delay, everyone starts at t = alarm time. */
   noPreMovement?: boolean;

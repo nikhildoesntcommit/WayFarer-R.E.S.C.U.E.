@@ -5,7 +5,8 @@ import { createDensitySampler, newDensityRecord, type DensitySampler } from './d
 import { fieldAt } from './fields';
 import { moveBlocked, nearestSolid, segmentsCross } from './geometry';
 import { cellOfPoint } from './grid';
-import { epochIndexAt, inHazard, smokeDoseRate, zoneDoseRate } from './hazards';
+import { epochIndexAt, exitField, inHazard, smokeDoseRate, zoneDoseRate } from './hazards';
+import { weidmannSpeed } from './speed';
 import type { AgentSample, RunResult, SimContext, SimOptions, TraceFrame, TrialParams } from './simTypes';
 
 const PENDING = 0;
@@ -190,7 +191,10 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const chairNarrow = ctx.narrowForChair;
   const isChair = new Uint8Array(N);
   if (chairNarrow) for (let i = 0; i < N; i++) if (agents[i]!.kind === 3) isChair[i] = 1;
-  const fieldsOf = (i: number): Float32Array[] => (isChair[i] && epoch.Tchair ? epoch.Tchair : epoch.T);
+  // ENG-06: fields remade every few seconds with the crowd as it stands (null = the epoch's own fields still serve)
+  let dynT: Float32Array[] | null = null;
+  let dynTc: Float32Array[] | null = null;
+  const fieldsOf = (i: number): Float32Array[] => (isChair[i] && epoch.Tchair ? (dynTc ?? epoch.Tchair) : (dynT ?? epoch.T));
   // wheelchair users who have no way out a wheelchair can pass, although others standing where they stand do
   let chairBlocked = 0;
   if (chairNarrow) {
@@ -223,6 +227,86 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (status[i] === PENDING) pendingCount--;
       status[i] = STUCK;
     }
+  };
+
+  // ---- ENG-06: congestion-aware routing ----
+  // Density is measured over squares of about a metre and smoothed over time; it slows the routing speed of the floor by
+  // the speed-density relation, and the fields are remade. People then head round a jammed inner door instead of
+  // walking into it, and exits behind a crowd look further away. Exit changes still go through the hysteresis below.
+  const congestion = ROUTE.congestionAware && !opts.staticRouting && !opts.noCongestionRouting && (E > 1 || doorLines.some((l) => !l.isExit));
+  const congestionEvery = Math.max(1, Math.round(ROUTE.congestionRefreshS / dt));
+  const bk = Math.max(1, Math.round(ROUTE.congestionBlockM / m));
+  const bRows = Math.ceil(rows / bk);
+  const bCols = Math.ceil(cols / bk);
+  const blockCount = new Float32Array(bRows * bCols);
+  const blockRho = new Float32Array(bRows * bCols);
+  const blockArea = new Float32Array(bRows * bCols);
+  // squares within a few seconds' walk of a final exit are left out: the queue at an exit is already weighed by the
+  // exit-queue estimate below, and counting it twice would make people abandon an exit too readily
+  const nearExit = new Uint8Array(bRows * bCols);
+  {
+    const T0 = hazards.epochs[0]!.T;
+    for (let i = 0; i < rows * cols; i++) {
+      if (!grid.walk[i]) continue;
+      const b = (((i / cols) | 0) / bk | 0) * bCols + ((i % cols) / bk | 0);
+      blockArea[b] = blockArea[b]! + m * m;
+      if (congestion) for (const f of T0) if (f[i]! < ROUTE.congestionExitZoneS) { nearExit[b] = 1; break; }
+    }
+  }
+  const builtFactor = new Float32Array(bRows * bCols).fill(1); // the factors the current fields were made with
+  const blockFactor = new Float32Array(bRows * bCols);
+  const wanted = new Uint8Array(E);
+  // per square: which exits' current fields were made with it slowed, and which exits the people in it are heading for
+  const masked = E <= 31;
+  const builtWith = new Int32Array(bRows * bCols);
+  const heading = new Int32Array(bRows * bCols);
+  const refreshCongestion = (): void => {
+    blockCount.fill(0);
+    heading.fill(0);
+    wanted.fill(0);
+    for (let i = 0; i < N; i++) {
+      if (status[i] !== MOVING) continue;
+      if (exitIdx[i]! >= 0) wanted[exitIdx[i]!] = 1;
+      const c = cell[i]!;
+      const b = (((c / cols) | 0) / bk | 0) * bCols + ((c % cols) / bk | 0);
+      blockCount[b] = blockCount[b]! + 1;
+      if (masked && exitIdx[i]! >= 0) heading[b] = heading[b]! | (1 << exitIdx[i]!);
+    }
+    let slowed = false;
+    let changed = false;
+    let dirty = 0; // exits whose fields the change touches
+    for (let b = 0; b < blockRho.length; b++) {
+      const rho = blockArea[b]! > 0 ? blockCount[b]! / Math.max(blockArea[b]!, 0.25) : 0;
+      blockRho[b] = ROUTE.congestionMemory * blockRho[b]! + (1 - ROUTE.congestionMemory) * rho;
+      const f = nearExit[b] || blockRho[b]! < ROUTE.congestionMinDensity ? 1 : Math.max(ROUTE.congestionMinFactor, Math.min(1, weidmannSpeed(blockRho[b]!) / WEIDMANN.v0));
+      blockFactor[b] = f;
+      if (blockFactor[b]! < 1) slowed = true;
+      if (Math.abs(blockFactor[b]! - builtFactor[b]!) > ROUTE.congestionRebuildChange) { changed = true; dirty |= heading[b]! | builtWith[b]!; }
+    }
+    if (!slowed) { dynT = null; dynTc = null; builtFactor.fill(1); builtWith.fill(0); return; }
+    // the fields are remade only when the crowd picture has changed enough to matter, and only for exits someone is
+    // heading to whose routes the change touches (the people in a changed square are heading there, or its field was
+    // made with that square slowed)
+    if (!changed && dynT) return;
+    const redo = (e: number): boolean => wanted[e] === 1 && (!masked || !dynT || ((dirty >> e) & 1) === 1);
+    builtFactor.set(blockFactor);
+    if (masked) for (let b = 0; b < builtWith.length; b++) {
+      let mk = builtWith[b]!;
+      for (let e = 0; e < E; e++) if (redo(e)) mk = blockFactor[b]! < 1 ? mk | (1 << e) : mk & ~(1 << e);
+      builtWith[b] = mk;
+    }
+    const sp = epoch.speed.slice();
+    for (let i = 0; i < sp.length; i++) {
+      const f = blockFactor[(((i / cols) | 0) / bk | 0) * bCols + ((i % cols) / bk | 0)]!;
+      if (f < 1) sp[i] = sp[i]! * f;
+    }
+    const prev = dynT;
+    dynT = ctx.exitIds.map((id, e) => (epoch.blockedExits.has(id) ? epoch.T[e]! : redo(e) ? exitField(grid, id, epoch.walk, sp, epoch.links, epoch.diag, ROUTE.congestionScheme) : (prev?.[e] ?? epoch.T[e]!)));
+    const cl = epoch.chairLinks;
+    const prevC = dynTc;
+    dynTc = epoch.Tchair && cl
+      ? ctx.exitIds.map((id, e) => (epoch.blockedExits.has(id) || epoch.narrowExits?.has(id) ? epoch.Tchair![e]! : redo(e) ? exitField(grid, id, epoch.walk, sp, cl.links, cl.diag, ROUTE.congestionScheme) : (prevC?.[e] ?? epoch.Tchair![e]!)))
+      : null;
   };
 
   // ---- bounded-rational re-routing (V2) ----
@@ -411,6 +495,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     if (ei !== epochI) {
       epochI = ei;
       epoch = hazards.epochs[ei]!;
+      dynT = null;
+      dynTc = null;
       setShut();
       for (let i = 0; i < N; i++) if (status[i] === MOVING) reroute(i);
     }
@@ -815,6 +901,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       exitsThisWindow = 0;
       if (quietWindows >= 3) { gaveUp = true; break; } // nobody can make progress any more: the rest are counted as trapped
     }
+
+    // ---- ENG-06: every few seconds, routes take the crowd into account ----
+    if (congestion && step % congestionEvery === 0) refreshCongestion();
 
     // ---- once a second: measure the crowd (density, level of service, crowd pressure, counter-flow) ----
     if (sampler && step % sampleEvery === 0) {

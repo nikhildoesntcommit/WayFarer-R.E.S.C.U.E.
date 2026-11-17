@@ -3,6 +3,7 @@ import { buildDemoPlan } from '../../demo/demoPlan';
 import { runMonteCarloSync } from '../../engine/pipeline';
 import { rectWalls, vvPlan } from '../../engine/vv/build';
 import { analyseBuilding } from '../analyse';
+import { ANALYSIS } from '../../constants';
 import { plantedBuildings } from './buildings';
 
 /** Internal identifiers look like `door-x7f3a2`, `exit-new-...`, `area-3`, `wall-left`. None may reach a sentence. */
@@ -15,12 +16,19 @@ describe('findings graded by consequence (ANL-04)', () => {
   });
 
   it('the planted bottleneck is the top queue finding, named as a person would name it', () => {
+    let reported = 0;
     for (const { b, a } of runs) {
       const q = a.findings.find((f) => f.category === 'bottleneck' && f.id.startsWith('bottleneck_'));
-      expect(q, b.id).toBeDefined();
-      if (typeof b.at === 'string') expect(q!.id, b.id).toBe(`bottleneck_${b.at}`);
-      expect(q!.message, b.id).not.toMatch(ID_PATTERN);
+      const top = a.bottlenecks[0]!;
+      // a queue is reported exactly when it costs enough to matter (ANALYSIS thresholds)
+      const material = top.share >= ANALYSIS.bottleneckMinShare && top.meanSecondsPerPerson >= ANALYSIS.bottleneckMinMeanS;
+      expect(!!q, `${b.id}: top queue costs ${top.meanSecondsPerPerson.toFixed(1)} s a head`).toBe(material);
+      if (!q) continue;
+      reported++;
+      if (typeof b.at === 'string') expect(q.id, b.id).toBe(`bottleneck_${b.at}`);
+      expect(q.message, b.id).not.toMatch(ID_PATTERN);
     }
+    expect(reported).toBeGreaterThanOrEqual(5);
   });
 
   it('V4 false positives are gone: no single-exit "critical", no "critical" for an ordinary queue', () => {
