@@ -54,4 +54,11 @@ need phones (ENG-13, SCAN-01).
 | ANL-07 equity | Done | By kind of person and by people area, with the gap and its main reason |
 | ANL-08 graded status | Done | Six indicators replace PASS / CRITICAL for buildings (`e2e/report.spec.ts`); the regional path keeps its stamp until REG-60 |
 | UQ-01 to UQ-04, UQ-06 to UQ-08 | Done | `src/uq/__tests__` |
+| RES-01 clearance curve | Done | Per trial arrivals on 200 time bins for everyone, each exit, kind and area; median and 5–95 band; crosshair, table view (`src/engine/__tests__/curves.test.ts`, `e2e/results.spec.ts`). Per level waits for VERT-01 |
+| RES-02 distributions | Done | Histograms of last-out per trial and of every person's time, percentiles marked |
+| RES-03 flow at every opening | Done | Mean passages per second at every door against its SFPE capacity |
+| RES-04 replay | Done | Typical, quickest, slowest or any trial re-run from its seed in a worker; play, scrub, speed; colour by activity, kind or delay so far. Colour by exit and "follow one person" are not built yet |
+| RES-06 tables | Done | By area, exit, kind and opening; sortable; CSV (`src/results/__tests__/tables.test.ts`) |
+| RES-11 export | Done in part | Result JSON, per-trial CSV, curves CSV, tables CSV, trajectories in PedPy's text form. Reading the export with PedPy itself is not yet in CI; maps as grids not yet exported |
+| RES-16 provenance | Done | Every figure in the key numbers opens what it is, how it was worked out, and the manifest |
 | UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |

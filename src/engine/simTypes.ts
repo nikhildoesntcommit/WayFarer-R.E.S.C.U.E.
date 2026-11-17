@@ -115,6 +115,11 @@ export interface RunResult {
   kindSplit: Float64Array;
   /** When the last person of each people area got out (NaN if nobody did). */
   clusterLast: Float64Array;
+  /**
+   * RES-01, RES-03: arrivals outside per time bin (bin width timeLimitS / CURVES.bins), for the series
+   * [everyone, each exit, each kind, each people area], and passages through each door (either way) per bin.
+   */
+  curves: { out: Uint32Array; door: Uint32Array };
   /** Person-seconds lost at each grid cell, and the same weighted by the walking time still to go from there. */
   delayCell: Float32Array;
   delayTau: Float32Array;

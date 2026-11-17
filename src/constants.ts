@@ -53,6 +53,11 @@ export const DENSITY = {
  * described afterwards. Values marked UNCONFIRMED are quoted from memory of the source and must be checked against it
  * before they are cited in the app or a report (plan, appendix B).
  */
+/** Results over time (RES-01, RES-03): every trial records arrivals and door passages on this many equal time bins. */
+export const CURVES = {
+  bins: 200,
+} as const;
+
 export const CROWD = {
   cutoffM: 1.0, // m: a person's Voronoi cell is cut off at this distance, so somebody alone reads about 0.32 persons/m²
   sampleS: 1.0, // s between measurements of the crowd

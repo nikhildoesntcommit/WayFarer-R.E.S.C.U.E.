@@ -6,12 +6,15 @@ import { NumbersPanel } from './NumbersPanel';
 import { WhatIfPanel } from './WhatIfPanel';
 import { MapResultPanel } from '../map/MapResultPanel';
 import { SummaryCard } from './SummaryCard';
+import { useAnalysis } from './Indicators';
+import { Workspace } from './Workspace';
 import { useApp } from '../store';
 import type { Finding, FindingAction } from '../types';
 
 export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
   const nav = useNavigate();
   const { plan, result, findings, hydrated, scenario } = useApp();
+  const analysis = useAnalysis(plan, result);
   const [whatIf, setWhatIf] = useState<{ open: boolean; pick: { finding: Finding; action: FindingAction } | null }>({ open: whatIfOpen, pick: null });
 
   // a plan that was restored from storage has no result: results are cheap to regenerate from the seed
@@ -41,6 +44,7 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
               <ContourMap plan={plan} result={result} />
             </div>
           ) : null}
+          {!isMap && plan ? <Workspace plan={plan} result={result} analysis={analysis} /> : null}
         </div>
         <FindingsPanel findings={findings} plan={plan} runs={result.runs} onTry={(finding, action) => setWhatIf({ open: true, pick: { finding, action } })} />
       </div>

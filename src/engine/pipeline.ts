@@ -1,4 +1,5 @@
-import { APP, MONTE_CARLO, SIM } from '../constants';
+import { combineCurves } from './curves';
+import { APP, CURVES, MONTE_CARLO, SIM } from '../constants';
 import type { Cell, Plan, SimulationResult } from '../types';
 import { bootstrapPercentileCI, mean, percentileSorted, stdDev } from '../utils/stats';
 import { deriveSeed, SeededRandom } from '../utils/seeds';
@@ -65,6 +66,9 @@ export interface AggMeta {
   capacities: number[];
   timeLimitS: number;
   clusterIds: string[];
+  /** every door of the plan, in the order the engine indexes them, and its handbook capacity */
+  doorIds: string[];
+  doorCapacities: number[];
   clusterPeople: number[];
   unreachable: string[];
   totalPeople: number;
@@ -78,6 +82,8 @@ export function metaOf(ctx: SimContext): AggMeta {
     capacities: Array.from(ctx.capacity),
     timeLimitS: ctx.timeLimitS,
     clusterIds: ctx.clusters.map((c) => c.id),
+    doorIds: ctx.grid.doorLines.map((l) => l.id),
+    doorCapacities: Array.from(ctx.doorCapacity),
     clusterPeople: ctx.clusters.map((c) => c.people),
     unreachable: [...ctx.unreachableClusters],
     totalPeople: ctx.totalPeople,
@@ -126,6 +132,10 @@ export interface Tally {
   kindOut: Float64Array;
   kindTimeSum: Float64Array;
   kindSplit: Float64Array;
+  /** RES-01: each trial's arrivals per series and bin, with its trial index; RES-03: door passages summed over trials */
+  curveIdx: number[];
+  curveOut: Uint32Array[];
+  doorPass: Float64Array;
 }
 
 /** Names of the columns of the per-trial table. */
@@ -151,6 +161,7 @@ export function newTally(meta: AggMeta): Tally {
     pressS: new Float64Array(cells), shearS: new Float64Array(cells), delayS: new Float64Array(cells), delayTau: new Float64Array(cells),
     losPersonS: new Float64Array(6), crushPeople: 0, clusterSplit: new Float64Array(C * 3),
     rows: [], kindPeople: new Float64Array(4), kindOut: new Float64Array(4), kindTimeSum: new Float64Array(4), kindSplit: new Float64Array(12),
+    curveIdx: [], curveOut: [], doorPass: new Float64Array(meta.doorIds.length * CURVES.bins),
   };
 }
 
@@ -198,6 +209,9 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
   addInto(tally.kindOut, r.kindOut);
   addInto(tally.kindTimeSum, r.kindTimeSum);
   addInto(tally.kindSplit, r.kindSplit);
+  tally.curveIdx.push(index);
+  tally.curveOut.push(r.curves.out);
+  addInto(tally.doorPass, r.curves.door);
   tally.rows.push(index, r.evacuationTimes.length > 0 ? r.lastCompletion : NaN, r.t95People, r.params.preMovement, r.params.speed, r.params.doorFlow, r.params.timeGap, r.casualties, r.remaining);
   for (const id of meta.exitIds) tally.rows.push(r.exitLoads.get(id) ?? 0);
   for (let e = 0; e < E; e++) tally.rows.push(r.queueMax[e]!);
@@ -250,6 +264,9 @@ export function absorb(into: Tally, other: Tally): void {
   addTo(into.kindOut, other.kindOut);
   addTo(into.kindTimeSum, other.kindTimeSum);
   addTo(into.kindSplit, other.kindSplit);
+  into.curveIdx.push(...other.curveIdx);
+  into.curveOut.push(...other.curveOut);
+  addTo(into.doorPass, other.doorPass);
   for (const v of other.rows) into.rows.push(v);
 }
 
@@ -356,7 +373,10 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, m
   })).filter((k) => k.people > 0);
   const clusterLastP95: Record<string, number> = {};
   for (const id of meta.clusterIds) clusterLastP95[id] = pct(`areaLast:${id}`, 95);
+  const curveOrder = tally.curveIdx.map((_, k) => k).sort((a, b) => tally.curveIdx[a]! - tally.curveIdx[b]!);
+  const curves = combineCurves(curveOrder.map((k) => tally.curveOut[k]!), tally.doorPass, meta);
   return {
+    curves,
     trials: { columns, data: table },
     byKind,
     clusterLastP95,
@@ -437,11 +457,12 @@ function withTrialParams(opts: SimOptions, masterSeed: number, index: number): S
  * Any trial again, with its animation: because trial k is fully determined by (plan, seed, k), a stored result can be
  * replayed without ever having stored the trajectories.
  */
-export function replayTrial(planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext, masterSeed: number, index: number, opts: SimOptions = {}): { run: RunResult; trace: TraceFrame[] } {
+export function replayTrial(planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext, masterSeed: number, index: number, opts: SimOptions = {}): { run: RunResult; trace: TraceFrame[]; kinds: Uint8Array } {
   const ctx = 'grid' in planOrCtx && 'hazards' in planOrCtx ? (planOrCtx as SimContext) : buildSimContext(planOrCtx);
   const rng = new SeededRandom(deriveSeed(masterSeed, index));
-  const run = simulateRun(ctx, sampleAgents(ctx, rng, withTrialParams(opts, masterSeed, index)), { ...opts, trace: true });
-  return { run, trace: run.trace ?? [] };
+  const agents = sampleAgents(ctx, rng, withTrialParams(opts, masterSeed, index));
+  const run = simulateRun(ctx, agents, { ...opts, trace: true });
+  return { run, trace: run.trace ?? [], kinds: Uint8Array.from(agents, (a) => a.kind ?? 0) };
 }
 
 /** The whole Monte Carlo pipeline, synchronously. The worker fallback, the tests and the what-if comparison use this. */

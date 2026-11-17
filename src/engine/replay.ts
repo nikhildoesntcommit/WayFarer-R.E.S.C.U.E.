@@ -1,0 +1,47 @@
+import type { Plan } from '../types';
+import { replayTrial } from './pipeline';
+import type { TraceFrame } from './simTypes';
+
+export interface Replay { trace: TraceFrame[]; kinds: Uint8Array }
+
+/**
+ * Seconds each person has spent queueing (held up) up to each frame: [frame][person]. Drawn as "delay so far".
+ */
+export function delaySoFar(trace: TraceFrame[]): Float32Array[] {
+  const out: Float32Array[] = [];
+  let acc = new Float32Array(trace[0]?.status.length ?? 0);
+  trace.forEach((f, k) => {
+    const dt = k > 0 ? f.t - trace[k - 1]!.t : 0;
+    const next = acc.slice();
+    if (k > 0) for (let i = 0; i < next.length; i++) if (trace[k - 1]!.status[i] === 2) next[i] = next[i]! + dt;
+    out.push(next);
+    acc = next;
+  });
+  return out;
+}
+
+/** Which trial to show: the one nearest the median clearance time, the quickest, the slowest. */
+export function pickTrials(lastOut: ArrayLike<number>): { typical: number; best: number; worst: number } {
+  const idx = Array.from({ length: lastOut.length }, (_, k) => k).filter((k) => Number.isFinite(lastOut[k]!));
+  if (idx.length === 0) return { typical: 0, best: 0, worst: 0 };
+  const sorted = [...idx].sort((a, b) => lastOut[a]! - lastOut[b]! || a - b);
+  return { typical: sorted[Math.floor((sorted.length - 1) / 2)]!, best: sorted[0]!, worst: sorted[sorted.length - 1]! };
+}
+
+/** Replay a trial in a worker (falls back to this thread where workers are not available, as in the unit tests). */
+export function replayInWorker(plan: Plan, masterSeed: number, index: number): { promise: Promise<Replay>; cancel: () => void } {
+  if (typeof Worker === 'undefined') {
+    return { promise: Promise.resolve().then(() => { const r = replayTrial(plan, masterSeed, index); return { trace: r.trace, kinds: r.kinds }; }), cancel: () => {} };
+  }
+  const w = new Worker(new URL('./replay.worker.ts', import.meta.url), { type: 'module' });
+  const promise = new Promise<Replay>((resolve, reject) => {
+    w.onmessage = (e: MessageEvent<{ type: string; trace?: TraceFrame[]; kinds?: Uint8Array; message?: string }>) => {
+      w.terminate();
+      if (e.data.type === 'done') resolve({ trace: e.data.trace!, kinds: e.data.kinds! });
+      else reject(new Error(e.data.message ?? 'Replay failed'));
+    };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'Replay failed')); };
+  });
+  w.postMessage({ plan, masterSeed, index });
+  return { promise, cancel: () => w.terminate() };
+}

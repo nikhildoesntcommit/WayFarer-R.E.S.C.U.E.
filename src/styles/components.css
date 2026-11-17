@@ -368,3 +368,56 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .indicator details summary { cursor: pointer; min-height: 24px; }
 .indicator details p { margin: 4px 0 0; }
 @media print { .indicator details > summary { display: none; } .indicator details > p { display: block; } }
+
+/* results workspace (RES-01 to RES-16) */
+:root {
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100;
+  --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948;
+}
+.workspace .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.chart { margin: 8px 0 14px; position: relative; }
+.chart-title { font-weight: 600; margin-bottom: 4px; }
+.chart-svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.chart-svg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.chart-svg .grid { stroke: var(--paper-edge); stroke-width: 1; }
+.chart-svg .axis { stroke: var(--ink-faint); stroke-width: 1; }
+.chart-svg .tick { font-size: 11px; fill: var(--ink-faint); font-family: var(--font-mono); }
+.chart-svg .axis-label { font-size: 11px; fill: var(--ink-soft); }
+.chart-svg .direct { font-size: 11px; fill: var(--ink-soft); paint-order: stroke; stroke: var(--paper); stroke-width: 3px; }
+.chart-svg .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.chart-svg .band { opacity: 0.16; }
+.chart-svg .reference { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart-svg .crosshair line { stroke: var(--ink-faint); stroke-width: 1; }
+.chart-svg .crosshair circle { stroke: var(--paper); stroke-width: 2; }
+.chart-svg .hbar { fill: var(--series-1); }
+.chart-svg .hbar.on { fill: var(--ink-soft); }
+.chart-svg .marker line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; margin: 0 0 4px; font-size: 0.85rem; color: var(--ink-soft); }
+.chart-legend .swatch, .legend-item .swatch { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.chart-legend .swatch.band { height: 10px; background: var(--ink-faint); opacity: 0.3; }
+.legend-item { margin-right: 12px; }
+.chart-tip { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.85rem; padding: 4px 8px; background: var(--paper-edge); border-radius: var(--radius); }
+.chart-note { font-size: 0.82rem; margin: 2px 0 8px; }
+.chart-table summary { cursor: pointer; font-size: 0.85rem; min-height: 24px; }
+.table-block { margin-bottom: 14px; }
+.table-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.table-scroll { overflow-x: auto; }
+.th-sort { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; text-align: left; }
+.export-list ul { list-style: none; padding: 0; }
+.export-list li { margin-bottom: 8px; }
+.export-list li .btn { margin-right: 6px; margin-bottom: 4px; }
+label.inline { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 0.9rem; }
+.replay-canvas { height: 320px; border: var(--hairline); margin: 8px 0; display: flex; }
+.replay-canvas > * { flex: 1; }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+details.why { display: inline-block; position: relative; margin-left: 4px; font-size: 0.8rem; font-weight: 400; vertical-align: middle; }
+details.why > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ink-faint); color: var(--ink-soft); text-align: center; line-height: 19px; font-family: var(--font-sans); }
+details.why > summary::-webkit-details-marker { display: none; }
+details.why[open] > summary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+details.why .why-body { position: absolute; z-index: 20; right: 0; top: 26px; width: min(340px, 80vw); background: var(--paper); border: var(--heavy); border-radius: var(--radius); padding: 8px 10px; text-align: left; box-shadow: 0 4px 16px rgba(0,0,0,0.15); }
+details.why .why-body p { margin: 0 0 6px; }
+details.why dl { margin: 0; display: grid; gap: 2px; }
+details.why dl div { display: grid; grid-template-columns: 9em 1fr; gap: 6px; }
+details.why dt { color: var(--ink-faint); }
+details.why dd { margin: 0; word-break: break-word; }
+@media print { .workspace, details.why { display: none; } }

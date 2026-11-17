@@ -252,6 +252,8 @@ export interface SimulationResult {
   manifest?: import('./uq/manifest').ResultManifest;
   /** UQ-01: whether the 95th-percentile figure had settled when the run stopped. */
   convergence?: { converged: boolean; targetRel: number; halfWidthRel: number; trials: number; maxTrials: number };
+  /** RES-01, RES-03: people out over time (with the band across trials) and flow through every door. */
+  curves?: import('./engine/curves').ResultCurves;
   /** Present for regional (map) results. */
   mapStats?: MapSimStats;
 }

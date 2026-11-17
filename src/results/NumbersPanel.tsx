@@ -6,6 +6,7 @@ import { Num, Stamp } from '../components/Modal';
 import type { Finding, Plan, SimulationResult } from '../types';
 import { fmtRange } from '../utils/stats';
 import { IndicatorTiles, useAnalysis } from './Indicators';
+import { Why, type FigureKey } from './provenance';
 
 export function statusKind(s: ReturnType<typeof overallStatus>): 'pass' | 'warn' | 'critical' {
   return s === 'PASS' ? 'pass' : s === 'CRITICAL' ? 'critical' : 'warn';
@@ -23,6 +24,7 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
   const T = (v: number) => (isMap ? v / 3600 : v);
   const u = isMap ? 'h' : 's';
   const d = isMap ? 1 : 0;
+  const why = (k: FigureKey) => (isMap ? null : <Why k={k} result={result} plan={plan} />);
   return (
     <section className="panel" aria-label="Key numbers">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
@@ -31,6 +33,7 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
           <div className="headline" data-testid="p95">
             {Number.isFinite(result.p95) ? T(result.p95).toFixed(d) : '—'}
             <span className="unit" style={{ fontSize: '1.1rem' }}>{u}</span>
+            {why('p95')}
           </div>
           <div className="muted num" style={{ fontSize: '0.85rem' }}>
             95% CI {fmtRange(T(result.ci95P95Lower), T(result.ci95P95Upper), d)} {u} · {fmtDuration(result.p95)}
@@ -49,51 +52,51 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
         <tbody>
           <tr>
             <th scope="row">Median (P50)</th>
-            <td className="n"><Num v={T(result.p50)} unit={u} digits={d} /> <span className="muted">({fmtRange(T(result.ci95P50Lower), T(result.ci95P50Upper), d)})</span></td>
+            <td className="n"><Num v={T(result.p50)} unit={u} digits={d} /> <span className="muted">({fmtRange(T(result.ci95P50Lower), T(result.ci95P50Upper), d)})</span> {why('p50')}</td>
           </tr>
           {result.p05 !== undefined && Number.isFinite(result.p05) ? (
             <tr>
               <th scope="row" title="Each trial draws its own reaction time, walking speed and door flow within plausible limits, so this spread includes what is not known about the crowd.">Likely range (5 in 100 to 95 in 100 trials)</th>
-              <td className="n" data-testid="range">{fmtRange(T(result.p05), T(result.p95), d)} <span className="unit">{u}</span></td>
+              <td className="n" data-testid="range">{fmtRange(T(result.p05), T(result.p95), d)} <span className="unit">{u}</span> {why('range')}</td>
             </tr>
           ) : null}
           {result.t95People !== undefined && Number.isFinite(result.t95People) ? (
             <tr>
               <th scope="row">95% of the people are out by</th>
-              <td className="n"><Num v={T(result.t95People)} unit={u} digits={d} /></td>
+              <td className="n"><Num v={T(result.t95People)} unit={u} digits={d} /> {why('t95')}</td>
             </tr>
           ) : null}
           <tr>
             <th scope="row">Trials</th>
-            <td className="n"><Num v={result.runs} /></td>
+            <td className="n"><Num v={result.runs} /> {why('trials')}</td>
           </tr>
           <tr>
             <th scope="row">Mean ± σ</th>
-            <td className="n"><Num v={T(result.mean)} unit={u} digits={d} /> ± <Num v={T(result.stdDev)} unit={u} digits={d} /></td>
+            <td className="n"><Num v={T(result.mean)} unit={u} digits={d} /> ± <Num v={T(result.stdDev)} unit={u} digits={d} /> {why('mean')}</td>
           </tr>
           <tr>
             <th scope="row">{isMap ? 'People modelled' : 'People (per trial)'}</th>
-            <td className="n"><Num v={total} /></td>
+            <td className="n"><Num v={total} /> {why('people')}</td>
           </tr>
           <tr>
             <th scope="row">Evacuated</th>
-            <td className="n"><Num v={per(result.evacuated)} digits={isMap ? 0 : 1} /></td>
+            <td className="n"><Num v={per(result.evacuated)} digits={isMap ? 0 : 1} /> {why('evacuated')}</td>
           </tr>
           <tr>
             <th scope="row">{isMap ? 'Caught on the way' : 'Casualties'}</th>
-            <td className={`n ${result.casualties > 0 ? 'danger' : ''}`}><Num v={per(result.casualties)} digits={isMap ? 0 : 1} /></td>
+            <td className={`n ${result.casualties > 0 ? 'danger' : ''}`}><Num v={per(result.casualties)} digits={isMap ? 0 : 1} /> {why('casualties')}</td>
           </tr>
           {result.trapped !== undefined && result.notFinished !== undefined ? (
             <>
               <tr>
                 <th scope="row" title="People with no usable way out: cut off by a hazard, a blocked exit, or a crowd that could make no further progress.">Trapped (no way out)</th>
-                <td className={`n ${result.trapped > 0 ? 'danger' : ''}`} data-testid="trapped"><Num v={per(result.trapped)} digits={1} /></td>
+                <td className={`n ${result.trapped > 0 ? 'danger' : ''}`} data-testid="trapped"><Num v={per(result.trapped)} digits={1} /> {why('trapped')}</td>
               </tr>
               <tr>
                 <th scope="row" title="People still on their way when the run reached its time limit. They are not trapped: give the run longer under Alarm and response.">
                   Not finished at the time limit{result.timeLimitS ? <> ({fmtDuration(result.timeLimitS)})</> : null}
                 </th>
-                <td className={`n ${result.notFinished > 0 ? 'warn-text' : ''}`} data-testid="not-finished"><Num v={per(result.notFinished)} digits={1} /></td>
+                <td className={`n ${result.notFinished > 0 ? 'warn-text' : ''}`} data-testid="not-finished"><Num v={per(result.notFinished)} digits={1} /> {why('notFinished')}</td>
               </tr>
             </>
           ) : (
@@ -105,7 +108,7 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
           {result.peakDensity !== undefined ? (
             <tr>
               <th scope="row">Peak density</th>
-              <td className="n"><Num v={result.peakDensity} digits={2} unit="/m²" /></td>
+              <td className="n"><Num v={result.peakDensity} digits={2} unit="/m²" /> {why('peakDensity')}</td>
             </tr>
           ) : null}
         </tbody>
@@ -113,7 +116,7 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
 
       {exits.length > 0 ? (
         <>
-          <h3 style={{ marginTop: 12 }}>Exits</h3>
+          <h3 style={{ marginTop: 12 }}>Exits {why('exit')}</h3>
           {exits.map((id) => {
             const u = result.exitUtilisation[id] ?? 0;
             const cls = u >= 0.9 ? 'critical' : u >= 0.7 ? 'warn' : '';

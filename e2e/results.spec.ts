@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+import { buildRoom } from './helpers';
+
+test('results workspace: curves, spread, doors, replay, tables, export and the why behind every number', async ({ page }) => {
+  await buildRoom(page);
+  await page.getByTestId('next').click();
+  await page.waitForURL('**/simulate');
+  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await page.waitForURL('**/results');
+
+  // RES-16: every figure in the key numbers has its why
+  const whys = page.locator('[data-testid^="why-"]');
+  expect(await whys.count()).toBeGreaterThanOrEqual(10);
+  await page.getByTestId('why-p95').locator('summary').click();
+  await expect(page.getByTestId('why-p95')).toContainText('Plan fingerprint');
+  await page.getByTestId('why-p95').locator('summary').click();
+
+  // RES-01: clearance curve with a readable crosshair and a table
+  const chart = page.getByTestId('clearance-chart');
+  await expect(chart).toBeVisible();
+  await chart.locator('svg').scrollIntoViewIfNeeded();
+  const box = (await chart.locator('svg').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await expect(page.getByTestId('clearance-chart-tip')).toContainText('Everyone');
+  await page.getByTestId('curve-exit').click();
+  await expect(chart.locator('.chart-legend')).toContainText('Exit A');
+
+  // RES-02, RES-03
+  await page.getByTestId('tab-spread').click();
+  await expect(page.getByTestId('hist-last')).toBeVisible();
+  await page.getByTestId('tab-doors').click();
+  await expect(page.getByTestId('door-chart')).toContainText('capacity');
+
+  // RES-04: the slowest trial replays from its seed and can be scrubbed
+  await page.getByTestId('tab-replay').click();
+  await page.getByTestId('replay-worst').click();
+  await expect(page.getByTestId('replay-play')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('replay-scrub').fill('40');
+  await expect(page.getByTestId('replay-clock')).not.toHaveText(/T\+0 s/);
+  await page.getByTestId('replay-colour').selectOption('kind');
+
+  // RES-06, RES-11
+  await page.getByTestId('tab-tables').click();
+  await expect(page.getByTestId('table-exits')).toContainText('Exit A');
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('csv-exits').click()]);
+  expect(csv.suggestedFilename()).toMatch(/exits\.csv$/);
+  await page.getByTestId('tab-export').click();
+  const [traj] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('export-trajectories').click()]);
+  expect(traj.suggestedFilename()).toMatch(/trajectories\.txt$/);
+});

@@ -1,5 +1,5 @@
 /** One evacuation from start to finish: the movement model, door capacity, hazards, route choice and the bookkeeping. */
-import { CROWD, CSM, DENSITY, FIRE, ROUTE, SIM, WEIDMANN } from '../constants';
+import { CROWD, CSM, CURVES, DENSITY, FIRE, ROUTE, SIM, WEIDMANN } from '../constants';
 import { dcos, dsin, fastExp, hyp } from '../utils/dmath';
 import { createDensitySampler, newDensityRecord, type DensitySampler } from './density';
 import { fieldAt } from './fields';
@@ -128,6 +128,10 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const kindLast = new Float64Array(4).fill(NaN);
   const kindSplit = new Float64Array(12); // [kind * 3 + (react, free, delayed)]
   for (let i = 0; i < N; i++) { const k = agents[i]!.kind ?? 0; kindPeople[k] = kindPeople[k]! + 1; }
+  const CB = CURVES.bins;
+  const binOf = (t: number): number => Math.min(CB - 1, Math.max(0, Math.floor((t / ctx.timeLimitS) * CB)));
+  const outHist = new Uint32Array((1 + E + 4 + nCl) * CB);
+  const doorHist = new Uint32Array(nDoors * CB);
   const clusterSplit = new Float64Array(3 * nCl); // per people area: summed react, free and delayed time of those who got out
   const density = newDensityRecord(rows * cols, N);
   const sampler = opts.noDensity ? null : samplerFor(ctx, N);
@@ -344,6 +348,14 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     kindSplit[3 * kd] = kindSplit[3 * kd]! + react;
     kindSplit[3 * kd + 1] = kindSplit[3 * kd + 1]! + free1;
     kindSplit[3 * kd + 2] = kindSplit[3 * kd + 2]! + (when - react - free1);
+    {
+      const b = binOf(when);
+      outHist[b] = outHist[b]! + 1;
+      outHist[(1 + e) * CB + b] = outHist[(1 + e) * CB + b]! + 1;
+      outHist[(1 + E + kd) * CB + b] = outHist[(1 + E + kd) * CB + b]! + 1;
+      const cb = (1 + E + 4 + agents[i]!.clusterIdx) * CB + b;
+      outHist[cb] = outHist[cb]! + 1;
+    }
     kindOut[kd] = kindOut[kd]! + 1;
     kindTimeSum[kd] = kindTimeSum[kd]! + when;
     if (!(kindLast[kd]! >= when)) kindLast[kd] = when;
@@ -721,6 +733,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
             if (!segmentsCross(px, py, nx, ny, L.ax, L.ay, L.bx, L.by)) continue;
             if (doorShut[d] || tokens[d]! < 1) { moved = false; break; }
             tokens[d] = tokens[d]! - 1;
+            { const db2 = d * CB + binOf(t); doorHist[db2] = doorHist[db2]! + 1; }
             const xe = exitOfDoor[d]!;
             if (xe >= 0) {
               const s0 = (px - L.ax) * L.nx + (py - L.ay) * L.ny;
@@ -864,6 +877,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     kindLast,
     kindSplit,
     clusterLast,
+    curves: { out: outHist, door: doorHist },
     timeline: { react: tlReact, free: tlFree, delayed: tlDelayed },
     clusterSplit,
     delayCell,
