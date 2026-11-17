@@ -1,8 +1,8 @@
 /** Everything about a plan that is the same in every trial: the grid, the routing fields, the capacities, where people start. */
-import { ACCESS, DOOR, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
+import { ACCESS, ASSEMBLY, DOOR, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
 import type { Plan } from '../types';
 import { dexp } from '../utils/dmath';
-import { pointInPolygon, polygonCentroid } from '../utils/geo';
+import { pointInPolygon, polygonArea, polygonCentroid } from '../utils/geo';
 import { peopleSources } from '../utils/sources';
 import { stableJson, textHash } from '../uq/manifest';
 import { doorCapacity, doorCapacityOf } from './doors';
@@ -147,6 +147,10 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
   return {
     plan, grid, exitIds, exitIndex, capacity, exitCellFlag, exitDoor, doorCapacity: doorCap, hazards, clusters, unreachableClusters,
     narrowForChair: narrow ? narrow.narrow : null,
+    assembly: (plan.assemblyAreas ?? []).filter((a) => a.polygonWorld.length >= 3).map((a) => {
+      const c = polygonCentroid(a.polygonWorld);
+      return { id: a.id, label: a.label, x: c.x, y: c.y, capacity: a.capacity ?? Math.floor(Math.abs(polygonArea(a.polygonWorld)) * ASSEMBLY.standingDensity), capacityAssumed: a.capacity === undefined };
+    }),
     totalPeople,
     timeLimitS: plan.maxTimeS && plan.maxTimeS > 0 ? plan.maxTimeS : timeLimitFor(plan, T0, clusters, capacity, totalPeople),
   };

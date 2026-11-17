@@ -467,6 +467,60 @@
                   },
                   "maxItems": 2000
                 },
+                "assemblyAreas": {
+                  "description": "Where people gather once they are out (optional).",
+                  "type": "array",
+                  "items": {
+                    "description": "An assembly area outside the building.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "polygon": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -50000,
+                              "maximum": 50000
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        },
+                        "maxItems": 2000,
+                        "minItems": 3
+                      },
+                      "capacity": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "polygon"
+                    ]
+                  },
+                  "maxItems": 2000
+                },
                 "peopleAreas": {
                   "type": "array",
                   "items": {

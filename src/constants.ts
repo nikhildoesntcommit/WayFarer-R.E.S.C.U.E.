@@ -62,6 +62,14 @@ export const ACCESS = {
   wheelchairClearWidthM: 0.8,
 } as const;
 
+/**
+ * ENG-10. Assembly after leaving the building. People walk from their exit to the nearest assembly area in a straight
+ * line at their own speed; crowding outside is not modelled (stated wherever the time is shown).
+ */
+export const ASSEMBLY = {
+  standingDensity: 2.0, // people per m² an assembly area holds when no capacity is given. ASSUMED (0.5 m² a person, a common planning figure)
+} as const;
+
 /** Results over time (RES-01, RES-03): every trial records arrivals and door passages on this many equal time bins. */
 export const CURVES = {
   bins: 200,

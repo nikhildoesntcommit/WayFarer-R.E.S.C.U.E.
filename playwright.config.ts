@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  // the README pictures are refreshed on demand (npm run docshots), alone, so that they never compete with the simulations of other tests
+  testIgnore: process.env.DOCSHOTS ? [] : ['**/docshots.spec.ts'],
   timeout: 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

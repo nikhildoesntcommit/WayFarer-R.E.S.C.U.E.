@@ -66,6 +66,12 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
               <td className="n"><Num v={T(result.t95People)} unit={u} digits={d} /> {why('t95')}</td>
             </tr>
           ) : null}
+          {result.assembly && Number.isFinite(result.assembly.p95) ? (
+            <tr>
+              <th scope="row" title="From the exit to the nearest assembly area in a straight line at each person's own speed; crowding outside is not modelled.">Everyone at the assembly point by</th>
+              <td className="n" data-testid="assembly-p95"><Num v={T(result.assembly.p95)} unit={u} digits={d} /> {why('assembly')}</td>
+            </tr>
+          ) : null}
           <tr>
             <th scope="row">Trials</th>
             <td className="n"><Num v={result.runs} /> {why('trials')}</td>

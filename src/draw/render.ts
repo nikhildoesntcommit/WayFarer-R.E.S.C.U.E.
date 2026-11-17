@@ -165,6 +165,20 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
     if (o.labels !== false) label(g, `${z.label} ×${z.speedFactor.toFixed(2)}`, polygonCentroid(z.polygonWorld), { colour: COLOURS.inkSoft, size: 10 });
   }
 
+  // ENG-10: assembly areas outside the building
+  for (const a of plan.assemblyAreas ?? []) {
+    if (a.polygonWorld.length < 3) continue;
+    polyPath(g, a.polygonWorld);
+    ctx.fillStyle = rgba(COLOURS.olive, 0.12);
+    ctx.fill();
+    ctx.setLineDash([6, 4]);
+    ctx.lineWidth = o.selectedId === a.id ? 2.5 : 1.5;
+    ctx.strokeStyle = COLOURS.olive;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (o.labels !== false) label(g, `${a.label}${a.capacity !== undefined ? ` (${a.capacity})` : ''}`, polygonCentroid(a.polygonWorld), { colour: COLOURS.olive, size: 11 });
+  }
+
   // walls
   ctx.globalAlpha = faint;
   ctx.fillStyle = COLOURS.ink;

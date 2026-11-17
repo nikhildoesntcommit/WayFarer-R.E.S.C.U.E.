@@ -6,7 +6,7 @@ import { RESPONSE_PRESETS } from '../constants';
 import type { Plan, SimulationResult } from '../types';
 
 export type FigureKey =
-  | 'p95' | 'p50' | 'range' | 't95' | 'trials' | 'mean' | 'people' | 'evacuated' | 'casualties' | 'trapped' | 'notFinished' | 'peakDensity' | 'exit';
+  | 'p95' | 'p50' | 'range' | 't95' | 'trials' | 'mean' | 'people' | 'evacuated' | 'casualties' | 'trapped' | 'notFinished' | 'peakDensity' | 'exit' | 'assembly';
 
 interface Why { what: string; how: string }
 
@@ -23,6 +23,7 @@ const WHY: Record<FigureKey, Why> = {
   trapped: { what: 'People with no usable way out at the end, per trial on average.', how: 'People still inside whose route was closed by a hazard or blocked exit, or who could make no further progress.' },
   notFinished: { what: 'People still on their way when the run reached its time limit, per trial on average.', how: 'Counted separately from trapped people: they had a way out but the run stopped first.' },
   peakDensity: { what: 'The highest local crowd density, averaged over trials.', how: 'Each person\'s Voronoi cell (clipped at walls and at 1 m) gives their density; the peak over the floor is taken in each trial and averaged.' },
+  assembly: { what: 'When everyone who got out had reached an assembly area, in 95 of 100 trials.', how: 'Each person walks from the exit they used to the nearest assembly area in a straight line at their own walking speed. Paths, gates and crowding outside the building are not modelled yet, so this is a lower bound.' },
   exit: { what: 'How the crowd used each exit: share, people, mean queue wait, and flow against capacity.', how: 'Counted at each exit line in every trial and averaged. Capacity is the SFPE handbook value for the door\'s usable width.' },
 };
 

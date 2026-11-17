@@ -114,6 +114,14 @@ export interface WallSegment {
   b: WorldPoint;
 }
 
+export interface AssemblyArea {
+  id: string;
+  label: string;
+  polygonWorld: WorldPolygon;
+  /** how many people it holds; absent = area × ASSEMBLY.standingDensity (ASSUMED) */
+  capacity?: number;
+}
+
 export interface Plan {
   /**
    * 3 = the validated model of format version 3 (src/model/format.ts). Plans are held in memory in this shape; files and
@@ -159,6 +167,8 @@ export interface Plan {
   container?: { buildingId: string; buildingName: string; levelId: string; levelName: string; elevationM: number; heightM?: number };
   /** Data a later version of the format stored in the file; kept and written back, never interpreted. */
   extras?: { project?: unknown; level?: unknown };
+  /** ENG-10: assembly areas outside the building, where people go once they are out. */
+  assemblyAreas?: AssemblyArea[];
   /** Simulated time (s) after which a run is stopped. Absent = chosen from the size of the building and the crowd (engine/context). */
   maxTimeS?: number;
 }
@@ -271,6 +281,8 @@ export interface SimulationResult {
   manifest?: import('./uq/manifest').ResultManifest;
   /** UQ-01: whether the 95th-percentile figure had settled when the run stopped. */
   convergence?: { converged: boolean; targetRel: number; halfWidthRel: number; trials: number; maxTrials: number };
+  /** ENG-10: when everyone who got out had reached an assembly area (median and 95th percentile over trials), and each area's load against its capacity */
+  assembly?: { p50: number; p95: number; areas: { id: string; label: string; capacity: number; capacityAssumed: boolean; load: number }[] };
   /** ENG-07: wheelchair users (sum over trials) who could not get out because every way out passes a door narrower than a wheelchair. Part of `trapped`. */
   wheelchairBlocked?: number;
   /** RES-01, RES-03: people out over time (with the band across trials) and flow through every door. */

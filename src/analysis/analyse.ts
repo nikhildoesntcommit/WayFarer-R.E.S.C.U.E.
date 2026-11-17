@@ -6,7 +6,7 @@
  * A single exit is a statement about resilience, not an alarm; a queue is reported for the time it costs, not because a
  * cell was dense. No single word sums a building up: there is a small set of indicators, each with its basis.
  */
-import { ACCESS, ANALYSIS, CROWD, DOOR } from '../constants';
+import { ACCESS, ANALYSIS, ASSEMBLY, CROWD, DOOR } from '../constants';
 import { buildSimContext } from '../engine/context';
 import type { SimContext } from '../engine/simTypes';
 import type { Door, Finding, Plan, SimulationResult } from '../types';
@@ -407,6 +407,19 @@ export function analyseBuilding(
       summary: 'Clearance time was worked out separately for each kind of person.',
       basis: `95th percentile over ${runs} trials of the time the last person of each kind got out.`,
       rows: equityByKind.map((k) => ({ label: k.who, value: `last out at ${fmtT(k.lastP95S)} (mean ${fmtT(k.meanTimeS)})`, bar: Math.min(1, k.lastP95S / Math.max(1, result.p95)) })),
+    });
+  }
+
+  // ENG-10: assembly areas too small for the people who reach them
+  for (const a of result.assembly?.areas ?? []) {
+    if (a.load <= a.capacity + 0.5) continue;
+    add({
+      id: `assembly_full_${a.id}`, severity: 'warning', category: 'exit_overload',
+      message: `${a.label} is the nearest assembly area for ${people(a.load)}, but holds about ${people(a.capacity)}.`,
+      recommendation: `Enlarge ${a.label}, or send some exits to another assembly area (and say so in the drill briefing).`,
+      summary: 'Everyone who leaves goes to the assembly area nearest their exit. This one receives more people than it holds.',
+      basis: a.capacityAssumed ? `Capacity from its area at ${ASSEMBLY.standingDensity} people per m² (ASSUMED). Mean of ${runs} trials.` : `Capacity as entered. Mean of ${runs} trials.`,
+      rows: [{ label: 'People arriving', value: `${n1(a.load)} per trial` }, { label: 'Capacity', value: String(a.capacity) }],
     });
   }
 

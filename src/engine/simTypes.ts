@@ -39,6 +39,8 @@ export interface SimContext {
   unreachableClusters: string[];
   /** ENG-07: per door (indexed like grid.doorLines), 1 where a wheelchair cannot pass; null when every door is wide enough or nobody uses a wheelchair */
   narrowForChair: Uint8Array | null;
+  /** ENG-10: assembly areas (centre, capacity); empty when none is drawn */
+  assembly: { id: string; label: string; x: number; y: number; capacity: number; capacityAssumed: boolean }[];
   totalPeople: number;
   /** Simulated seconds after which a run stops (the plan's own value, or chosen from the building and the crowd). */
   timeLimitS: number;
@@ -126,6 +128,8 @@ export interface RunResult {
   curves: { out: Uint32Array; door: Uint32Array };
   /** ENG-07: wheelchair users with no way out that a wheelchair can pass (others could have left from where they stood) */
   chairBlocked: number;
+  /** ENG-10: when the last person reached an assembly area (NaN with none), and how many reached each */
+  assembly: { last: number; counts: Float64Array };
   /** RES-05: seconds people spent moving on each cell, and the summed speeds and number of samples behind a mean speed */
   usage: { usageS: Float32Array; speedSum: Float32Array; speedN: Float32Array };
   /** Person-seconds lost at each grid cell, and the same weighted by the walking time still to go from there. */

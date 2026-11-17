@@ -136,6 +136,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const clusterSplit = new Float64Array(3 * nCl); // per people area: summed react, free and delayed time of those who got out
   const density = newDensityRecord(rows * cols, N);
   const usageS = new Float32Array(rows * cols);
+  const nAsm = ctx.assembly.length;
+  const asmCount = new Float64Array(nAsm);
+  let asmLast = NaN;
   const speedSum = new Float32Array(rows * cols);
   const speedN = new Float32Array(rows * cols);
   const sampler = opts.noDensity ? null : samplerFor(ctx, N);
@@ -447,6 +450,18 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     tlReact[i] = react;
     tlFree[i] = free1;
     tlDelayed[i] = when - react - free1;
+    if (nAsm > 0) {
+      // ENG-10: from the exit to the nearest assembly area, in a straight line at the person's own speed
+      const dl = doorLines[ctx.exitDoor[e]!];
+      const ox = dl ? (dl.ax + dl.bx) / 2 : x[i]!;
+      const oy = dl ? (dl.ay + dl.by) / 2 : y[i]!;
+      let best = 0;
+      let bd = Infinity;
+      for (let k = 0; k < nAsm; k++) { const a = ctx.assembly[k]!; const d = hyp(a.x - ox, a.y - oy); if (d < bd) { bd = d; best = k; } }
+      const arrive = when + bd / Math.max(0.1, free[i]!);
+      asmCount[best] = asmCount[best]! + 1;
+      if (!(asmLast >= arrive)) asmLast = arrive;
+    }
     const kd = agents[i]!.kind ?? 0;
     kindSplit[3 * kd] = kindSplit[3 * kd]! + react;
     kindSplit[3 * kd + 1] = kindSplit[3 * kd + 1]! + free1;
@@ -996,6 +1011,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     curves: { out: outHist, door: doorHist },
     chairBlocked,
     usage: { usageS, speedSum, speedN },
+    assembly: { last: asmLast, counts: asmCount },
     timeline: { react: tlReact, free: tlFree, delayed: tlDelayed },
     clusterSplit,
     delayCell,

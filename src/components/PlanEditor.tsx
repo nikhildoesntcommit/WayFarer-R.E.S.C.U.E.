@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DEFAULT_MIX, DistanceDialog, DoorDialog, FurnitureDialog, PeopleDialog, ScenarioDialog, TimeDialog, ZoneDialog, ZoneHazardDialog } from './Dialogs';
+import { AssemblyDialog, DEFAULT_MIX, DistanceDialog, DoorDialog, FurnitureDialog, PeopleDialog, ScenarioDialog, TimeDialog, ZoneDialog, ZoneHazardDialog } from './Dialogs';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from './PlanCanvas';
 import { RESPONSE_PRESETS, SPEED_ZONES } from '../constants';
 import { COLOURS, label as drawLabel, onUnderlayLoaded, polyPath, renderPlan, scaleBar } from '../draw/render';
@@ -20,7 +20,7 @@ import type { Door, Hazard, Plan, WorldPoint, WorldPolygon } from '../types';
 import { closestOnSegment, dist, pointInPolygon, polygonArea } from '../utils/geo';
 
 export type EditorMode = 'draw' | 'mark';
-type Tool = 'wall' | 'room' | 'door' | 'furniture' | 'stairs' | 'measure' | 'erase' | 'calibrate' | 'pan' | 'exit' | 'area' | 'hotspot' | 'fire' | 'block' | 'nogo' | 'select';
+type Tool = 'wall' | 'room' | 'door' | 'furniture' | 'stairs' | 'measure' | 'erase' | 'calibrate' | 'pan' | 'exit' | 'area' | 'hotspot' | 'fire' | 'block' | 'nogo' | 'assembly' | 'select';
 type HazardKind = Hazard['kind'];
 type AreaShape = 'rect' | 'poly' | 'room';
 
@@ -42,6 +42,7 @@ type Dlg =
   | { k: 'zoneEdit'; id: string }
   | { k: 'zoneHaz'; poly?: WorldPolygon; editId?: string }
   | { k: 'scenario' }
+  | { k: 'assembly'; poly?: WorldPolygon; editId?: string }
   | null;
 
 /** What is being dragged with the Select tool. Every move is computed from `origin`, the plan as it was when the drag began. */
@@ -519,6 +520,16 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
             break;
           }
           setDlg({ k: 'zoneHaz', poly: rectPoly(start, p) });
+          break;
+        }
+        case 'assembly': {
+          if (Math.abs(p.x - start.x) < 0.5 || Math.abs(p.y - start.y) < 0.5) {
+            const a = (cur.assemblyAreas ?? []).find((x) => pointInPolygon(w, x.polygonWorld));
+            if (a) setDlg({ k: 'assembly', editId: a.id });
+            else say('Drag a box outside the building where people gather.');
+            break;
+          }
+          setDlg({ k: 'assembly', poly: rectPoly(start, p) });
           break;
         }
         case 'block': {
@@ -1028,6 +1039,21 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
         />
       );
     }
+    if (dlg.k === 'assembly') {
+      const existing = dlg.editId ? (plan.assemblyAreas ?? []).find((a) => a.id === dlg.editId) : undefined;
+      return (
+        <AssemblyDialog
+          initial={existing}
+          onCancel={close}
+          onDelete={existing ? () => { edit((p) => ({ ...p, assemblyAreas: (p.assemblyAreas ?? []).filter((a) => a.id !== existing.id) })); close(); } : undefined}
+          onOk={(label, capacity) => {
+            if (existing) edit((p) => ({ ...p, assemblyAreas: (p.assemblyAreas ?? []).map((a) => (a.id === existing.id ? { ...a, label, capacity } : a)) }));
+            else if (dlg.poly) edit((p) => ({ ...p, assemblyAreas: [...(p.assemblyAreas ?? []), { id: uid('assembly'), label, polygonWorld: dlg.poly!, capacity }] }));
+            close();
+          }}
+        />
+      );
+    }
     if (dlg.k === 'zoneNew') {
       return (
         <ZoneDialog
@@ -1104,6 +1130,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
     { id: 'fire', text: 'Fire' },
     { id: 'block', text: 'Block exit' },
     { id: 'nogo', text: 'Hazard zone' },
+    { id: 'assembly', text: 'Assembly' },
     { id: 'erase', text: 'Erase' },
     { id: 'select', text: 'Select' },
     { id: 'pan', text: 'Pan' },
@@ -1138,6 +1165,7 @@ export function PlanEditor({ mode }: { mode: EditorMode }) {
     fire: 'Tap where the fire starts. People will avoid it.',
     block: 'Tap a final exit to put it out of use from a time you choose. Tap it again to change or remove the block.',
     nogo: 'Drag a box over floor that closes, slows people or becomes dangerous at a time you choose. Tap a zone to edit it.',
+    assembly: 'Drag a box outside the building where people gather once they are out. Tap one to rename it, set its capacity or remove it.',
     erase: mode === 'draw' ? 'Tap a door, a wall, furniture or stairs to remove it.' : 'Tap an exit, area, hotspot, fire or hazard zone to delete it. On a blocked exit the first tap removes the block.',
     calibrate: 'Tap two points whose real distance you know.',
     select: mode === 'draw'

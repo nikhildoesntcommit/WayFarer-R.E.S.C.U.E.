@@ -76,6 +76,13 @@ export function buildFromSpec(name: string, spec: TemplateSpec, base: GroupMix =
   plan.masterSeed = SEEDS.master;
   plan.name = name;
   plan.origin = 'drawn';
+  // ENG-10: an assembly area south of the building, 5 m clear of it, deep enough for everyone at 2 people per m²
+  const xs = plan.wallSegments!.flatMap((w) => [w.a.x, w.b.x]);
+  const ys = plan.wallSegments!.flatMap((w) => [w.a.y, w.b.y]);
+  const x0 = Math.min(...xs); const x1 = Math.max(...xs); const y0 = Math.min(...ys);
+  const total = plan.clusters.reduce((s, c) => s + c.people, 0) + plan.hotspots.reduce((s, h) => s + h.people, 0);
+  const depth = Math.max(8, Math.ceil((1.2 * total) / (2 * (x1 - x0))));
+  plan.assemblyAreas = [{ id: sid('assembly'), label: 'Assembly point', polygonWorld: rectPoly([x0, y0 - 5 - depth, x1, y0 - 5]) }];
   return plan;
 }
 

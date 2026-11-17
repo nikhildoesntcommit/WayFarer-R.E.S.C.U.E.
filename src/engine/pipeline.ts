@@ -69,6 +69,7 @@ export interface AggMeta {
   /** every door of the plan, in the order the engine indexes them, and its handbook capacity */
   doorIds: string[];
   doorCapacities: number[];
+  assembly: { id: string; label: string; capacity: number; capacityAssumed: boolean }[];
   clusterPeople: number[];
   unreachable: string[];
   totalPeople: number;
@@ -84,6 +85,7 @@ export function metaOf(ctx: SimContext): AggMeta {
     clusterIds: ctx.clusters.map((c) => c.id),
     doorIds: ctx.grid.doorLines.map((l) => l.id),
     doorCapacities: Array.from(ctx.doorCapacity),
+    assembly: ctx.assembly.map((a) => ({ id: a.id, label: a.label, capacity: a.capacity, capacityAssumed: a.capacityAssumed })),
     clusterPeople: ctx.clusters.map((c) => c.people),
     unreachable: [...ctx.unreachableClusters],
     totalPeople: ctx.totalPeople,
@@ -140,6 +142,8 @@ export interface Tally {
   usageS: Float64Array;
   speedSum: Float64Array;
   speedN: Float64Array;
+  asmLast: number[];
+  asmCount: Float64Array;
 }
 
 /** Names of the columns of the per-trial table. */
@@ -166,6 +170,7 @@ export function newTally(meta: AggMeta): Tally {
     losPersonS: new Float64Array(6), crushPeople: 0, clusterSplit: new Float64Array(C * 3),
     rows: [], kindPeople: new Float64Array(4), kindOut: new Float64Array(4), kindTimeSum: new Float64Array(4), kindSplit: new Float64Array(12),
     curveIdx: [], curveOut: [], doorPass: new Float64Array(meta.doorIds.length * CURVES.bins), chairBlocked: 0, usageS: new Float64Array(cells), speedSum: new Float64Array(cells), speedN: new Float64Array(cells),
+    asmLast: [], asmCount: new Float64Array(meta.assembly.length),
   };
 }
 
@@ -220,6 +225,8 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
   addInto(tally.usageS, r.usage.usageS);
   addInto(tally.speedSum, r.usage.speedSum);
   addInto(tally.speedN, r.usage.speedN);
+  tally.asmLast.push(r.assembly.last);
+  addInto(tally.asmCount, r.assembly.counts);
   tally.rows.push(index, r.evacuationTimes.length > 0 ? r.lastCompletion : NaN, r.t95People, r.params.preMovement, r.params.speed, r.params.doorFlow, r.params.timeGap, r.casualties, r.remaining);
   for (const id of meta.exitIds) tally.rows.push(r.exitLoads.get(id) ?? 0);
   for (let e = 0; e < E; e++) tally.rows.push(r.queueMax[e]!);
@@ -279,6 +286,8 @@ export function absorb(into: Tally, other: Tally): void {
   addTo(into.usageS, other.usageS);
   addTo(into.speedSum, other.speedSum);
   addTo(into.speedN, other.speedN);
+  into.asmLast.push(...other.asmLast);
+  addTo(into.asmCount, other.asmCount);
   for (const v of other.rows) into.rows.push(v);
 }
 
@@ -390,6 +399,13 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, m
   return {
     curves,
     wheelchairBlocked: tally.chairBlocked,
+    assembly: meta.assembly.length ? (() => {
+      const s = Float64Array.from(tally.asmLast.filter((v) => Number.isFinite(v))).sort();
+      return {
+        p50: percentileSorted(s, 50), p95: percentileSorted(s, 95),
+        areas: meta.assembly.map((a, k) => ({ ...a, load: runs > 0 ? tally.asmCount[k]! / runs : 0 })),
+      };
+    })() : undefined,
     trials: { columns, data: table },
     byKind,
     clusterLastP95,

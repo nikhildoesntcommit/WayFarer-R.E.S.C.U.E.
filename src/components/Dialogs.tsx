@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DOOR } from '../constants';
+import { ASSEMBLY, DOOR } from '../constants';
 import { DOOR_WIDTH_CHOICES_M } from '../draw/tools';
 import { OCCUPANCY_PRESETS } from '../draw/model';
 import { RESPONSE_PRESETS, SPEED_ZONES, type ResponsePreset, type SpeedZoneKind } from '../constants';
@@ -450,6 +450,36 @@ export function ZoneHazardDialog({ initial, onOk, onCancel, onDelete }: {
         {onDelete ? <button className="btn danger" onClick={onDelete}>Delete</button> : null}
         <button className="btn" onClick={onCancel}>Cancel</button>
         <button className="btn primary" disabled={!valid} onClick={() => onOk({ activeAtSeconds: tv, effect, speedFactor: fv, lethalAfterS: av })}>OK</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** ENG-10: an assembly area outside the building: its name and how many people it holds. */
+export function AssemblyDialog({ initial, onOk, onCancel, onDelete }: {
+  initial?: { label: string; capacity?: number; polygonWorld?: { x: number; y: number }[] };
+  onOk: (label: string, capacity: number | undefined) => void; onCancel: () => void; onDelete?: () => void;
+}) {
+  const [label, setLabel] = useState(initial?.label ?? 'Assembly point');
+  const [cap, setCap] = useState(initial?.capacity !== undefined ? String(initial.capacity) : '');
+  const capN = cap.trim() === '' ? undefined : Number(cap);
+  const valid = label.trim().length > 0 && (capN === undefined || (Number.isInteger(capN) && capN >= 0 && capN <= 1_000_000));
+  return (
+    <Modal title="Assembly area" onClose={onCancel}>
+      <div className="field">
+        <label className="label" htmlFor="asm-label">Name</label>
+        <input id="asm-label" value={label} onChange={(e) => setLabel(e.target.value)} data-testid="assembly-label" />
+      </div>
+      <div className="field">
+        <label className="label" htmlFor="asm-cap">People it holds</label>
+        <input id="asm-cap" inputMode="numeric" placeholder={`from its area at ${ASSEMBLY.standingDensity} per m²`} value={cap} onChange={(e) => setCap(e.target.value)} data-testid="assembly-capacity" />
+        <span className="muted">Leave empty to work it out from the area at {ASSEMBLY.standingDensity} people per m² (an assumed planning figure).</span>
+      </div>
+      <p className="muted">People walk from the exit they used to the nearest assembly area in a straight line at their own pace. Paths, gates and crowding outside are not modelled yet.</p>
+      <div className="actions">
+        {onDelete ? <button className="btn danger" onClick={onDelete}>Delete</button> : null}
+        <button className="btn" onClick={onCancel}>Cancel</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk(label.trim().slice(0, 120), capN)}>OK</button>
       </div>
     </Modal>
   );

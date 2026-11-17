@@ -51,7 +51,7 @@ export function planHash(plan: Plan): string {
     metresPerCell: plan.metresPerCell, perimeter: plan.buildingPerimeterWorld, walls: plan.wallSegments ?? plan.wallsWorld, source: plan.source,
     obstacles: plan.obstaclesWorld, doors: plan.doors, areas: plan.clusters, hotspots: plan.hotspots, hazards: plan.hazards,
     alarm: plan.alarmTimeSeconds, seed: plan.masterSeed, assignment: plan.clusterExitAssignment ?? {}, zones: plan.zones ?? [],
-    response: plan.response ?? 'typical', maxTimeS: plan.maxTimeS ?? null,
+    response: plan.response ?? 'typical', maxTimeS: plan.maxTimeS ?? null, assembly: plan.assemblyAreas ?? [],
   }));
 }
 
