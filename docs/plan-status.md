@@ -43,7 +43,7 @@ need phones (ENG-13, SCAN-01).
 | Task | State | Evidence, or what is needed |
 |---|---|---|
 | ENG-05 routing accuracy | Done | `src/engine/__tests__/fmm.test.ts`: at most 0.83 % path-length error on 20 analytic geometries, 1.8 times the old cost |
-| ENG-07 body shape and real blocking | Done in part | Body centre keeps its wall clearance under pressure. Open: per-profile body dimensions, wheelchair stopped by a narrow door |
+| ENG-07 body shape and real blocking | Done in part | Body centre keeps its wall clearance under pressure. Wheelchair users route on fields with doors narrower than 0.80 m closed, are stopped at such a door, hold up those behind, and are reported as "cannot get out" with a finding (`src/engine/__tests__/access.test.ts`). Open: per-profile body dimensions and a data-based shoulder-turning rule (with OCC-01) |
 | ENG-08 density measured properly | Done | Voronoi density clipped at walls, level-of-service time; `src/engine/__tests__/density.test.ts` |
 | ENG-09 crowd-danger indicators | Done | Pressure, crush and counter-flow maps; stop-and-go case flags, free flow does not |
 | ANL-01 per-person timeline | Done | React, free and delayed parts sum to each person's total |

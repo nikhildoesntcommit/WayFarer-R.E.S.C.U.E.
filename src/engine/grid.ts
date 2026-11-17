@@ -272,3 +272,33 @@ export function rasterize(plan: Plan): Grid {
     walk, wallBlocked, doors, exits, doorDist, links, diag, solid, doorLines, doorIndex, wallDist, tight, speedFactor,
   };
 }
+
+/**
+ * ENG-07: the links of the grid with every door narrower than `minWidthM` closed, as a wheelchair user meets them.
+ * Returns null when no door is that narrow (the ordinary links serve everyone).
+ */
+export function linksClosedAtNarrowDoors(g: Grid, minWidthM: number): { links: Uint8Array; diag: Uint8Array; narrow: Uint8Array } | null {
+  const narrow = new Uint8Array(g.doorLines.length);
+  g.doorLines.forEach((l, k) => { if (l.widthM < minWidthM - 1e-9) narrow[k] = 1; });
+  if (!narrow.some((v) => v)) return null;
+  const links = g.links.slice();
+  const diag = g.diag.slice();
+  const { rows, cols, metresPerCell: m, originX, originY } = g;
+  const cx = (c: number) => originX + (c + 0.5) * m;
+  const cy = (r: number) => originY + (r + 0.5) * m;
+  g.doorLines.forEach((l, k) => {
+    if (!narrow[k]) return;
+    const c0 = Math.max(0, Math.floor((Math.min(l.ax, l.bx) - originX) / m) - 2);
+    const c1 = Math.min(cols - 1, Math.floor((Math.max(l.ax, l.bx) - originX) / m) + 2);
+    const r0 = Math.max(0, Math.floor((Math.min(l.ay, l.by) - originY) / m) - 2);
+    const r1 = Math.min(rows - 1, Math.floor((Math.max(l.ay, l.by) - originY) / m) + 2);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const i = r * cols + c;
+      if (c + 1 < cols && segmentsCrossProperly(cx(c), cy(r), cx(c + 1), cy(r), l.ax, l.ay, l.bx, l.by)) links[i] = links[i]! | 1;
+      if (r + 1 < rows && segmentsCrossProperly(cx(c), cy(r), cx(c), cy(r + 1), l.ax, l.ay, l.bx, l.by)) links[i] = links[i]! | 2;
+      if (r + 1 < rows && c + 1 < cols && segmentsCrossProperly(cx(c), cy(r), cx(c + 1), cy(r + 1), l.ax, l.ay, l.bx, l.by)) diag[i] = diag[i]! | 1;
+      if (r + 1 < rows && c > 0 && segmentsCrossProperly(cx(c), cy(r), cx(c - 1), cy(r + 1), l.ax, l.ay, l.bx, l.by)) diag[i] = diag[i]! | 2;
+    }
+  });
+  return { links, diag, narrow };
+}

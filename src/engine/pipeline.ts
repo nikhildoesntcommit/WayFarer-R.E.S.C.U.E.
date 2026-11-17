@@ -136,6 +136,7 @@ export interface Tally {
   curveIdx: number[];
   curveOut: Uint32Array[];
   doorPass: Float64Array;
+  chairBlocked: number;
 }
 
 /** Names of the columns of the per-trial table. */
@@ -161,7 +162,7 @@ export function newTally(meta: AggMeta): Tally {
     pressS: new Float64Array(cells), shearS: new Float64Array(cells), delayS: new Float64Array(cells), delayTau: new Float64Array(cells),
     losPersonS: new Float64Array(6), crushPeople: 0, clusterSplit: new Float64Array(C * 3),
     rows: [], kindPeople: new Float64Array(4), kindOut: new Float64Array(4), kindTimeSum: new Float64Array(4), kindSplit: new Float64Array(12),
-    curveIdx: [], curveOut: [], doorPass: new Float64Array(meta.doorIds.length * CURVES.bins),
+    curveIdx: [], curveOut: [], doorPass: new Float64Array(meta.doorIds.length * CURVES.bins), chairBlocked: 0,
   };
 }
 
@@ -212,6 +213,7 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
   tally.curveIdx.push(index);
   tally.curveOut.push(r.curves.out);
   addInto(tally.doorPass, r.curves.door);
+  tally.chairBlocked += r.chairBlocked;
   tally.rows.push(index, r.evacuationTimes.length > 0 ? r.lastCompletion : NaN, r.t95People, r.params.preMovement, r.params.speed, r.params.doorFlow, r.params.timeGap, r.casualties, r.remaining);
   for (const id of meta.exitIds) tally.rows.push(r.exitLoads.get(id) ?? 0);
   for (let e = 0; e < E; e++) tally.rows.push(r.queueMax[e]!);
@@ -267,6 +269,7 @@ export function absorb(into: Tally, other: Tally): void {
   into.curveIdx.push(...other.curveIdx);
   into.curveOut.push(...other.curveOut);
   addTo(into.doorPass, other.doorPass);
+  into.chairBlocked += other.chairBlocked;
   for (const v of other.rows) into.rows.push(v);
 }
 
@@ -377,6 +380,7 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, m
   const curves = combineCurves(curveOrder.map((k) => tally.curveOut[k]!), tally.doorPass, meta);
   return {
     curves,
+    wheelchairBlocked: tally.chairBlocked,
     trials: { columns, data: table },
     byKind,
     clusterLastP95,

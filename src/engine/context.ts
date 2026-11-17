@@ -1,11 +1,11 @@
 /** Everything about a plan that is the same in every trial: the grid, the routing fields, the capacities, where people start. */
-import { DOOR, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
+import { ACCESS, DOOR, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
 import type { Plan } from '../types';
 import { dexp } from '../utils/dmath';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import { peopleSources } from '../utils/sources';
 import { doorCapacity } from './doors';
-import { cellCentre, cellOfPoint, rasterize } from './grid';
+import { cellCentre, cellOfPoint, linksClosedAtNarrowDoors, rasterize } from './grid';
 import { buildHazardRuntime, type HazardOptions } from './hazards';
 import type { ClusterInfo, SimContext } from './simTypes';
 
@@ -26,7 +26,13 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
     capacity[k] = doorCapacity(door.widthM, DOOR.specificFlowDefault, id);
     return flag;
   });
-  const hazards = buildHazardRuntime(plan, grid, exitIds, hazardOpts);
+  // ENG-07: wheelchair users route on their own fields, in which every door narrower than a wheelchair is closed
+  const anyChairs = peopleSources(plan).some((c) => c.people > 0 && c.groupMix.wheelchair > 0);
+  const narrow = anyChairs ? linksClosedAtNarrowDoors(grid, ACCESS.wheelchairClearWidthM) : null;
+  const chairOpts = narrow
+    ? { links: narrow.links, diag: narrow.diag, narrowExits: new Set(grid.doorLines.filter((_, k) => narrow.narrow[k]).filter((l) => l.isExit).map((l) => l.id)) }
+    : undefined;
+  const hazards = buildHazardRuntime(plan, grid, exitIds, { ...hazardOpts, chair: chairOpts });
   const T0 = hazards.epochs[0]!.T;
   // People are placed on the building's floor as drawn. A zone that is already closed at t = 0 still has the people who
   // were standing in it: they walk out by the zone's escape field (hazards.ts).
@@ -90,6 +96,8 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
       for (let e = 0; e < exitIds.length; e++) if (!hazards.epochs[0]!.blockedExits.has(exitIds[e]!)) reachable.push(e);
     }
     if (reachable.length === 0) unreachableClusters.push(cl.id);
+    const Tc = hazards.epochs[0]!.Tchair;
+    const chairReachable = !Tc || cells.some((i) => Tc.some((f) => Number.isFinite(f[i]!)));
     const pref = plan.clusterExitAssignment?.[cl.id];
     clusters.push({
       id: cl.id,
@@ -100,11 +108,13 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
       cum,
       reachableExitIdx: reachable,
       preferredExitIdx: pref !== undefined ? (exitIndex.get(pref) ?? -1) : -1,
+      chairReachable,
     });
   }
   const totalPeople = clusters.reduce((s, c) => s + c.people, 0);
   return {
     plan, grid, exitIds, exitIndex, capacity, exitCellFlag, exitDoor, doorCapacity: doorCap, hazards, clusters, unreachableClusters,
+    narrowForChair: narrow ? narrow.narrow : null,
     totalPeople,
     timeLimitS: plan.maxTimeS && plan.maxTimeS > 0 ? plan.maxTimeS : timeLimitFor(plan, T0, clusters, capacity, totalPeople),
   };

@@ -16,6 +16,8 @@ export interface FieldEpoch {
   blockedExits: Set<string>;
   /** Travel-time field per exit, indexed like `exitIds`. All Infinity for a blocked exit. */
   T: Float32Array[];
+  /** ENG-07: the same for wheelchair users, with doors narrower than a wheelchair closed (absent when no door is that narrow). */
+  Tchair?: Float32Array[];
   /** Inside a closed or lethal zone: walking distance (m) to the nearest floor outside it, so that people caught inside walk out. */
   escape: Float32Array | null;
   /** Walking-speed factor per cell from 'slow' zones in force (null = none). */
@@ -114,6 +116,8 @@ export function baseSpeedField(grid: Grid): Float32Array {
 }
 
 export interface HazardOptions {
+  /** ENG-07: links with the doors a wheelchair cannot pass closed, and the exits that are themselves too narrow */
+  chair?: { links: Uint8Array; diag: Uint8Array; narrowExits: Set<string> };
   /** Penalise routes that pass close to a fire (default true). false = the V1 behaviour: only the burning cells are blocked. */
   fireAvoidance?: boolean;
 }
@@ -202,13 +206,16 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         speed[i] = slowBase[i]! * k;
       }
     }
-    const T = exitIds.map((id) => {
+    const field = (id: string, links: Uint8Array, diag: Uint8Array) => {
       if (blocked.has(id)) return new Float32Array(rows * cols).fill(Infinity);
       const src = (grid.exits.get(id) ?? []).map((c) => c.row * cols + c.col);
       const dd = grid.doorDist.get(id) ?? [];
       const seed = src.map((c, k) => (dd[k] ?? 0) / Math.max(1e-3, speed[c]!));
-      return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, grid.links, seed, { diag: grid.diag });
-    });
+      return fastMarchingFlat(walk, rows, cols, src, speed, grid.metresPerCell, links, seed, { diag });
+    };
+    const T = exitIds.map((id) => field(id, grid.links, grid.diag));
+    const chair = opts.chair;
+    const Tchair = chair ? exitIds.map((id) => (chair.narrowExits.has(id) ? new Float32Array(rows * cols).fill(Infinity) : field(id, chair.links, chair.diag))) : undefined;
     // The way out of a closed zone for whoever is inside when it closes. They head for the edge from which an exit can
     // still be reached soonest (walking distance through the zone plus the onward journey), not merely the nearest edge,
     // which might be on the side that is now cut off.
@@ -234,7 +241,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       if (usable.length > 0) escape = fastMarchingFlat(region, rows, cols, usable, 1, grid.metresPerCell, grid.links, onward.filter((v) => v < Infinity), { diag: grid.diag });
       else if (src.length > 0) escape = fastMarchingFlat(region, rows, cols, src, 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag });
     }
-    epochs.push({ t, walk, blockedExits: blocked, T, escape, slow });
+    epochs.push({ t, walk, blockedExits: blocked, T, Tchair, escape, slow });
   }
   return { epochs, zones, fires, blockedExitAt };
 }

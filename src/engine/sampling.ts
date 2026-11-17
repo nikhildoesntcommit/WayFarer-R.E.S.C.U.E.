@@ -47,6 +47,9 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
         slowest = Math.min(slowest, out[i + k]!.freeSpeed);
         latest = Math.max(latest, out[i + k]!.preMovementDelay);
       }
+      // a group with a wheelchair user goes the way the wheelchair can go
+      const chairMember = ctx.narrowForChair ? out.slice(i, i + size).find((a) => a.kind === 3 && a.exitIdx >= 0) : undefined;
+      if (chairMember) { lead.exitIdx = chairMember.exitIdx; lead.exitChoice = chairMember.exitChoice; }
       for (let k = 0; k < size; k++) {
         const a = out[i + k]!;
         a.freeSpeed = slowest;
@@ -60,7 +63,9 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
           const okSpot = gc !== null && ctx.grid.walk[gc.row * ctx.grid.cols + gc.col] === 1 && !moveBlocked(ctx.grid.solid, lead.x, lead.y, gx, gy);
           a.x = okSpot ? gx : lead.x;
           a.y = okSpot ? gy : lead.y;
-          a.exitChoice = lead.exitChoice; a.exitIdx = lead.exitIdx; a.perceive = lead.perceive; a.replans = lead.replans;
+          // a wheelchair user with no way out keeps that (-1) rather than following companions through a door it cannot pass
+          if (!(a.kind === 3 && ctx.narrowForChair && a.exitIdx < 0)) { a.exitChoice = lead.exitChoice; a.exitIdx = lead.exitIdx; }
+          a.perceive = lead.perceive; a.replans = lead.replans;
         }
       }
     }
@@ -123,13 +128,15 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
       const replanRoll = rng.next();
       const staticMode = opts.staticRouting === true;
       const perceive = staticMode ? perceiveRaw.map(() => 1) : perceiveRaw;
-      const forced = cl.preferredExitIdx >= 0 && Number.isFinite(fieldAt(T0[cl.preferredExitIdx]!, grid, idx));
+      // ENG-07: a wheelchair user only considers ways out that a wheelchair can pass
+      const Tk = kind === 'wheelchair' ? (ctx.hazards.epochs[0]!.Tchair ?? T0) : T0;
+      const forced = cl.preferredExitIdx >= 0 && Number.isFinite(fieldAt(Tk[cl.preferredExitIdx]!, grid, idx));
       let exitIdx = -1;
       if (forced) exitIdx = cl.preferredExitIdx;
       else {
         let best = Infinity;
         for (let e = 0; e < ctx.exitIds.length; e++) {
-          const v = fieldAt(T0[e]!, grid, idx) * perceive[e]!;
+          const v = fieldAt(Tk[e]!, grid, idx) * perceive[e]!;
           if (v < best) { best = v; exitIdx = e; }
         }
       }

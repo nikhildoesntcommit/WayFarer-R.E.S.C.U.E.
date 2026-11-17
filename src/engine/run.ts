@@ -184,16 +184,30 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     for (let e = 0; e < E; e++) if (epoch.blockedExits.has(ctx.exitIds[e]!) && ctx.exitDoor[e]! >= 0) doorShut[ctx.exitDoor[e]!] = 1;
   };
   setShut();
+  // ENG-07: wheelchair users route on fields in which doors narrower than a wheelchair are closed
+  const chairNarrow = ctx.narrowForChair;
+  const isChair = new Uint8Array(N);
+  if (chairNarrow) for (let i = 0; i < N; i++) if (agents[i]!.kind === 3) isChair[i] = 1;
+  const fieldsOf = (i: number): Float32Array[] => (isChair[i] && epoch.Tchair ? epoch.Tchair : epoch.T);
+  // wheelchair users who have no way out a wheelchair can pass, although others standing where they stand do
+  let chairBlocked = 0;
+  if (chairNarrow) {
+    for (let i = 0; i < N; i++) {
+      if (!isChair[i] || agents[i]!.exitIdx >= 0) continue;
+      const c0 = cell0[i]!;
+      if (epoch.T.some((f) => Number.isFinite(fieldAt(f, grid, c0)))) chairBlocked++;
+    }
+  }
 
   /** Pick (or keep) an exit for agent i under the current epoch; mark it stuck if none can be reached. */
   const reroute = (i: number): void => {
     const cur = exitIdx[i]!;
-    if (cur >= 0 && !epoch.blockedExits.has(ctx.exitIds[cur]!) && Number.isFinite(fieldAt(epoch.T[cur]!, grid, cell[i]!))) return;
+    if (cur >= 0 && !epoch.blockedExits.has(ctx.exitIds[cur]!) && Number.isFinite(fieldAt(fieldsOf(i)[cur]!, grid, cell[i]!))) return;
     let best = -1;
     let bestT = Infinity;
     for (let e = 0; e < E; e++) {
       if (epoch.blockedExits.has(ctx.exitIds[e]!)) continue;
-      const v = fieldAt(epoch.T[e]!, grid, cell[i]!);
+      const v = fieldAt(fieldsOf(i)[e]!, grid, cell[i]!);
       if (v < bestT) { bestT = v; best = e; }
     }
     if (best < 0 && epoch.escape && epoch.escape[cell[i]!]! < Infinity) {
@@ -221,10 +235,10 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const considerSwitch = (i: number): number => {
     const cur = exitIdx[i]!;
     const c = cell[i]!;
-    if (!(fieldAt(epoch.T[cur]!, grid, c) > ROUTE.commitTimeS)) return cur;
+    if (!(fieldAt(fieldsOf(i)[cur]!, grid, c) > ROUTE.commitTimeS)) return cur;
     const per = agents[i]!.perceive;
     const cost = (e: number): number => {
-      const tt = fieldAt(epoch.T[e]!, grid, c);
+      const tt = fieldAt(fieldsOf(i)[e]!, grid, c);
       if (!Number.isFinite(tt)) return Infinity;
       return tt * per[e]! + (tt <= ROUTE.viewTimeS ? queueEst[e]! : 0);
     };
@@ -338,7 +352,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     // "Free" is what the walk to this exit would have taken with nobody in the way: the route time from where the
     // person started, at their own walking speed. Everything beyond that, once they had set off, is delay.
     const react = Math.min(when, startT[i]!);
-    const route = fieldAt(hazards.epochs[0]!.T[e]!, grid, cell0[i]!);
+    const route = fieldAt((isChair[i] && hazards.epochs[0]!.Tchair ? hazards.epochs[0]!.Tchair : hazards.epochs[0]!.T)[e]!, grid, cell0[i]!);
     const nominal = Number.isFinite(route) ? route * (WEIDMANN.v0 / free[i]!) : Infinity;
     const free1 = Math.min(nominal, Math.max(0, when - react));
     tlReact[i] = react;
@@ -456,7 +470,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         const e = exitIdx[i]!;
         if (e < 0) continue;
         if (slow[i]) waiting[e] = waiting[e]! + 1;
-        else if (fieldAt(epoch.T[e]!, grid, cell[i]!) <= ROUTE.viewTimeS) enRoute[e] = enRoute[e]! + 1;
+        else if (fieldAt(fieldsOf(i)[e]!, grid, cell[i]!) <= ROUTE.viewTimeS) enRoute[e] = enRoute[e]! + 1;
       }
       for (let e = 0; e < E; e++) queueEst[e] = (waiting[e]! + ROUTE.enRouteWeight * enRoute[e]!) / ctx.capacity[e]!;
     }
@@ -500,7 +514,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         if (ne !== e) { exitIdx[i] = ne; switches[i] = switches[i]! + 1; e = ne; }
       }
       if (e < 0) { reroute(i); continue; }
-      const T = epoch.T[e]!;
+      const T = fieldsOf(i)[e]!;
 
       // -- where do I want to go? --
       let haveDir = false;
@@ -545,7 +559,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
           const before = exitIdx[i]!;
           exitIdx[i] = -1;
           reroute(i);
-          if (status[i] === MOVING && exitIdx[i] === before && !(fieldAt(epoch.T[before]!, grid, ci) < Infinity)) { status[i] = STUCK; active--; }
+          if (status[i] === MOVING && exitIdx[i] === before && !(fieldAt(fieldsOf(i)[before]!, grid, ci) < Infinity)) { status[i] = STUCK; active--; }
           stall[i] = 0;
         }
         continue;
@@ -731,7 +745,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
             const d = grid.doorIndex.items[k]!;
             const L = doorLines[d]!;
             if (!segmentsCross(px, py, nx, ny, L.ax, L.ay, L.bx, L.by)) continue;
-            if (doorShut[d] || tokens[d]! < 1) { moved = false; break; }
+            if (doorShut[d] || tokens[d]! < 1 || (isChair[i] && chairNarrow && chairNarrow[d])) { moved = false; break; }
             tokens[d] = tokens[d]! - 1;
             { const db2 = d * CB + binOf(t); doorHist[db2] = doorHist[db2]! + 1; }
             const xe = exitOfDoor[d]!;
@@ -878,6 +892,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     kindSplit,
     clusterLast,
     curves: { out: outHist, door: doorHist },
+    chairBlocked,
     timeline: { react: tlReact, free: tlFree, delayed: tlDelayed },
     clusterSplit,
     delayCell,

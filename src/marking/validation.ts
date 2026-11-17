@@ -128,7 +128,7 @@ export function validatePlan(plan: Plan): Validation {
     if (drainS > SANITY.drainTimeS) warnings.push({ id: 'drain', level: 'warn', text: `The exits are small for this crowd: even with no walking and no delay, ${people} people need ${(drainS / 60).toFixed(1)} min to pass through ${exits.length === 1 ? 'it' : 'them'} (${capacity.toFixed(1)} people per second in total).` });
     const wheel = peopleSources(plan).some((c) => c.people > 0 && (c.groupMix?.wheelchair ?? 0) > 0);
     const tight = plan.doors.filter((d) => d.widthM < SANITY.wheelchairDoorM);
-    if (wheel && tight.length > 0) warnings.push({ id: 'wheelchair', level: 'warn', text: `${tight.length} door(s) are narrower than ${SANITY.wheelchairDoorM} m, and some of the people are wheelchair users. A wheelchair needs about ${SANITY.wheelchairDoorM} m of clear width; the simulation does not stop a wheelchair at a narrow door, so check these doors by hand.` });
+    if (wheel && tight.length > 0) warnings.push({ id: 'wheelchair', level: 'warn', text: `${tight.length} door(s) are narrower than ${SANITY.wheelchairDoorM} m, and some of the people are wheelchair users. A wheelchair needs about ${SANITY.wheelchairDoorM} m of clear width; the simulation sends wheelchair users round these doors, and reports anyone who has no other way out.` });
   }
   if (plan.buildingPerimeterWorld.length >= 3 && closed) {
     const a = polygonArea(plan.buildingPerimeterWorld);

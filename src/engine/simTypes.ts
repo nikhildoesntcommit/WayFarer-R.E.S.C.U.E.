@@ -16,6 +16,8 @@ export interface ClusterInfo {
   /** Exit indices that at least one of the cluster's cells can reach (before any hazard fires). */
   reachableExitIdx: number[];
   preferredExitIdx: number;
+  /** ENG-07: a wheelchair user starting here can reach an exit without passing a door narrower than a wheelchair */
+  chairReachable: boolean;
 }
 
 /** Everything that is identical across Monte Carlo runs of one plan (grid, routing fields, capacities). */
@@ -35,6 +37,8 @@ export interface SimContext {
   hazards: HazardRuntime;
   clusters: ClusterInfo[];
   unreachableClusters: string[];
+  /** ENG-07: per door (indexed like grid.doorLines), 1 where a wheelchair cannot pass; null when every door is wide enough or nobody uses a wheelchair */
+  narrowForChair: Uint8Array | null;
   totalPeople: number;
   /** Simulated seconds after which a run stops (the plan's own value, or chosen from the building and the crowd). */
   timeLimitS: number;
@@ -120,6 +124,8 @@ export interface RunResult {
    * [everyone, each exit, each kind, each people area], and passages through each door (either way) per bin.
    */
   curves: { out: Uint32Array; door: Uint32Array };
+  /** ENG-07: wheelchair users with no way out that a wheelchair can pass (others could have left from where they stood) */
+  chairBlocked: number;
   /** Person-seconds lost at each grid cell, and the same weighted by the walking time still to go from there. */
   delayCell: Float32Array;
   delayTau: Float32Array;

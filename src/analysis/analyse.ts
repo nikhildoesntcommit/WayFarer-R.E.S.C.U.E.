@@ -6,7 +6,7 @@
  * A single exit is a statement about resilience, not an alarm; a queue is reported for the time it costs, not because a
  * cell was dense. No single word sums a building up: there is a small set of indicators, each with its basis.
  */
-import { ANALYSIS, CROWD, DOOR } from '../constants';
+import { ACCESS, ANALYSIS, CROWD, DOOR } from '../constants';
 import { buildSimContext } from '../engine/context';
 import type { SimContext } from '../engine/simTypes';
 import type { Door, Finding, Plan, SimulationResult } from '../types';
@@ -244,7 +244,23 @@ export function analyseBuilding(
       rows: [{ label: 'People affected', value: `${n1(casualtiesPerTrial)} per trial on average` }, ...(Number.isFinite(share) ? [{ label: 'How often', value: `${pct(share)} of trials`, bar: share }] : [])],
     });
   }
-  const trappedOther = Math.max(0, trappedPerTrial - result.unreachable.reduce((s, id) => s + (ctx.clusters.find((c) => c.id === id)?.people ?? 0), 0));
+  const chairsPerTrial = (result.wheelchairBlocked ?? 0) / runs;
+  if (chairsPerTrial > 0) {
+    const narrow = plan.doors.filter((d) => d.widthM < ACCESS.wheelchairClearWidthM - 1e-9);
+    add({
+      id: 'wheelchair_blocked', severity: 'critical', category: 'unreachable',
+      message: `On average ${n1(chairsPerTrial)} wheelchair ${chairsPerTrial === 1 ? 'user' : 'users'} per trial cannot get out: every way out from where they are passes a door narrower than a wheelchair needs (${ACCESS.wheelchairClearWidthM.toFixed(2)} m). They wait in front of it, and the people behind them wait too.`,
+      recommendation: `Widen ${narrow.length === 1 ? labels[narrow[0]!.id] ?? 'the narrow door' : 'the narrow doors on their route'} to at least ${ACCESS.wheelchairClearWidthM.toFixed(2)} m, or give these people a route without one, and plan who helps them.`,
+      action: narrow.length === 1 ? { kind: 'widen_exit', doorId: narrow[0]!.id, newWidthM: Math.max(ACCESS.wheelchairClearWidthM, Math.round(narrow[0]!.widthM * ANALYSIS.widenFactor * 100) / 100) } : undefined,
+      summary: 'Wheelchair users are routed only through openings a wheelchair fits through. These had none.',
+      basis: `A wheelchair needs ${ACCESS.wheelchairClearWidthM.toFixed(2)} m of clear width (ASSUMED, common accessibility guidance). ${runs} trials.`,
+      rows: [
+        { label: 'People affected', value: `${n1(chairsPerTrial)} per trial on average` },
+        ...narrow.slice(0, 6).map((d) => ({ label: labels[d.id] ?? 'A door', value: `${d.widthM.toFixed(2)} m wide` })),
+      ],
+    });
+  }
+  const trappedOther = Math.max(0, trappedPerTrial - chairsPerTrial - result.unreachable.reduce((s, id) => s + (ctx.clusters.find((c) => c.id === id)?.people ?? 0), 0));
   if (trappedOther > 0.05) {
     const share = shareOfTrials('remaining');
     add({

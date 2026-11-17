@@ -53,6 +53,15 @@ export const DENSITY = {
  * described afterwards. Values marked UNCONFIRMED are quoted from memory of the source and must be checked against it
  * before they are cited in the app or a report (plan, appendix B).
  */
+/**
+ * ENG-07. Who fits through an opening. A wheelchair cannot pass a door narrower than this clear width and stops in front
+ * of it. ASSUMED: 0.8 m is the common minimum in accessibility guidance (for example 32 inches, 0.81 m, in the US ADA
+ * standards); UNCONFIRMED against a cited clause until the code packs (CODE-02) supply one.
+ */
+export const ACCESS = {
+  wheelchairClearWidthM: 0.8,
+} as const;
+
 /** Results over time (RES-01, RES-03): every trial records arrivals and door passages on this many equal time bins. */
 export const CURVES = {
   bins: 200,
@@ -232,7 +241,7 @@ export const SANITY = {
   singleExitPeople: 50, // most codes want a second way out above roughly this many people
   travelDistanceM: 30, // m, a typical code limit on travel distance (codes range from about 20 to 45 m)
   drainTimeS: 480, // s: if the doors alone need longer than this to pass the crowd, the exits are undersized
-  wheelchairDoorM: 0.8, // m, clear width a wheelchair needs
+  wheelchairDoorM: 0.8, // m, clear width a wheelchair needs (the same value as ACCESS.wheelchairClearWidthM)
   tinyBuildingM2: 4,
   hugeBuildingM2: 100_000,
   wideDoorM: 6,
