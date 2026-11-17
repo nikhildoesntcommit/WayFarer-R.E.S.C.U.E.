@@ -62,6 +62,7 @@ need phones (ENG-13, SCAN-01).
 | RES-02 distributions | Done | Histograms of last-out per trial and of every person's time, percentiles marked |
 | RES-03 flow at every opening | Done | Mean passages per second at every door against its SFPE capacity |
 | RES-04 replay | Done | Typical, quickest, slowest or any trial re-run from its seed in a worker; play, scrub, speed; colour by activity, kind or delay so far. Colour by exit and "follow one person" are not built yet |
+| RES-05 maps | Done in part | Maps tab: density while in use, highest density, level of service, time congested, time lost, usage, walking speed, walk to the nearest exit, time above crush density, crowd turbulence, counter-flow; each with units, legend and a line saying what it shows (`e2e/results.spec.ts`). Smoke visibility and layer height wait for the zone fire model (FIRE-02, FIRE-08) |
 | RES-06 tables | Done | By area, exit, kind and opening; sortable; CSV (`src/results/__tests__/tables.test.ts`) |
 | RES-11 export | Done in part | Result JSON, per-trial CSV, curves CSV, tables CSV, trajectories in PedPy's text form. Reading the export with PedPy itself is not yet in CI; maps as grids not yet exported |
 | RES-16 provenance | Done | Every figure in the key numbers opens what it is, how it was worked out, and the manifest |

@@ -5,14 +5,15 @@ import type { Plan, SimulationResult } from '../types';
 import { downloadText } from '../utils/download';
 import { LineBandChart, Histogram, type LineSeries } from './charts';
 import { ReplayPanel } from './ReplayPanel';
+import { MapsPanel } from './MapsPanel';
 import { curvesCSV, resultJSON, resultTables, seriesNames, tableCSV, trialsCSV, pedpyTrajectory, type Table } from './tables';
 import { replayInWorker } from '../engine/replay';
 import { column, trialTable } from '../uq/table';
 
-type Tab = 'time' | 'spread' | 'doors' | 'replay' | 'tables' | 'export';
+type Tab = 'time' | 'spread' | 'doors' | 'maps' | 'replay' | 'tables' | 'export';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'time', label: 'Over time' }, { id: 'spread', label: 'Spread' }, { id: 'doors', label: 'Doors' },
-  { id: 'replay', label: 'Replay' }, { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
+  { id: 'maps', label: 'Maps' }, { id: 'replay', label: 'Replay' }, { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
 ];
 const GROUPS: { id: CurveGroup; label: string }[] = [
   { id: 'all', label: 'Everyone' }, { id: 'exit', label: 'By exit' }, { id: 'kind', label: 'By kind' }, { id: 'area', label: 'By area' },
@@ -35,6 +36,7 @@ export function Workspace({ plan, result, analysis }: { plan: Plan; result: Simu
         {tab === 'time' ? <OverTime plan={plan} result={result} /> : null}
         {tab === 'spread' ? <Spread result={result} /> : null}
         {tab === 'doors' ? <Doors result={result} analysis={analysis} /> : null}
+        {tab === 'maps' ? <MapsPanel plan={plan} result={result} /> : null}
         {tab === 'replay' ? <ReplayPanel plan={plan} result={result} /> : null}
         {tab === 'tables' ? <Tables tables={resultTables(plan, result, analysis)} /> : null}
         {tab === 'export' ? <Export plan={plan} result={result} analysis={analysis} /> : null}

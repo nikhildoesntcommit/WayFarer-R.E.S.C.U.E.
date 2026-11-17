@@ -248,6 +248,8 @@ export interface SimulationResult {
   maps?: {
     meanDensity: Float32Array; congestedS: Float32Array; crushS: Float32Array; pressurePeak: Float32Array;
     pressureS: Float32Array; shearS: Float32Array; delayS: Float32Array; delayTau: Float32Array;
+    /** RES-05: seconds people spent moving on each cell (mean per trial) and their mean speed there (m/s); absent in older results */
+    usageS?: Float32Array; speed?: Float32Array;
   };
   /** Person-seconds per trial spent at each level of service, A to F. */
   losPersonSeconds?: number[];

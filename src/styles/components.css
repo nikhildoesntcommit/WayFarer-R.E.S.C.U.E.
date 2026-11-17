@@ -460,3 +460,5 @@ table.scenarios td .btn { margin-bottom: 2px; }
 .door-more summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .row-fields { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 4px; }
 .door-capacity { font-size: 0.9rem; }
+.map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.85rem; }
+.legend-ramp { display: inline-block; width: 120px; height: 10px; border-radius: 2px; border: 1px solid var(--rule); }

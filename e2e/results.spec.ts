@@ -31,6 +31,16 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
   await page.getByTestId('tab-doors').click();
   await expect(page.getByTestId('door-chart')).toContainText('capacity');
 
+  // RES-05: every map has its description and a legend with units
+  await page.getByTestId('tab-maps').click();
+  const options = await page.getByTestId('map-pick').locator('option').evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
+  expect(options.length).toBeGreaterThanOrEqual(10);
+  for (const v of options) {
+    await page.getByTestId('map-pick').selectOption(v);
+    await expect(page.getByTestId('map-what')).not.toBeEmpty();
+    await expect(page.getByTestId('maps').locator('.map-legend')).toContainText(/people\/m²|s\b|person-s|m\/s|band/);
+  }
+
   // RES-04: the slowest trial replays from its seed and can be scrubbed
   await page.getByTestId('tab-replay').click();
   await page.getByTestId('replay-worst').click();

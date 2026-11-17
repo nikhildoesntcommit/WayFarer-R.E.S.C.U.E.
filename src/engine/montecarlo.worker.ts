@@ -32,7 +32,7 @@ const buffers = (t: Tally): Transferable[] => [
   t.exitLoad.buffer, t.waitSum.buffer, t.waitCount.buffer, t.waitMaxSum.buffer, t.flowPeople.buffer, t.flowSeconds.buffer,
   t.heat.buffer, t.crit.buffer, t.clusterTimeSum.buffer, t.clusterTimeCount.buffer, t.clusterExit.buffer,
   t.densSum.buffer, t.occS.buffer, t.congS.buffer, t.pressPeak.buffer, t.pressS.buffer, t.shearS.buffer, t.delayS.buffer, t.delayTau.buffer,
-  t.doorPass.buffer, ...t.curveOut.map((c) => c.buffer),
+  t.doorPass.buffer, t.usageS.buffer, t.speedSum.buffer, t.speedN.buffer, ...t.curveOut.map((c) => c.buffer),
 ];
 
 let cached: { key: string; ctx: SimContext; meta: AggMeta } | null = null;

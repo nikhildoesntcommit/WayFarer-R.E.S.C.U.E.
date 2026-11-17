@@ -126,6 +126,8 @@ export interface RunResult {
   curves: { out: Uint32Array; door: Uint32Array };
   /** ENG-07: wheelchair users with no way out that a wheelchair can pass (others could have left from where they stood) */
   chairBlocked: number;
+  /** RES-05: seconds people spent moving on each cell, and the summed speeds and number of samples behind a mean speed */
+  usage: { usageS: Float32Array; speedSum: Float32Array; speedN: Float32Array };
   /** Person-seconds lost at each grid cell, and the same weighted by the walking time still to go from there. */
   delayCell: Float32Array;
   delayTau: Float32Array;

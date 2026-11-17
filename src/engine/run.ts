@@ -135,6 +135,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const doorHist = new Uint32Array(nDoors * CB);
   const clusterSplit = new Float64Array(3 * nCl); // per people area: summed react, free and delayed time of those who got out
   const density = newDensityRecord(rows * cols, N);
+  const usageS = new Float32Array(rows * cols);
+  const speedSum = new Float32Array(rows * cols);
+  const speedN = new Float32Array(rows * cols);
   const sampler = opts.noDensity ? null : samplerFor(ctx, N);
   const present = new Uint8Array(N);
   const sampleEvery = Math.max(1, Math.round(CROWD.sampleS / dt));
@@ -912,6 +915,14 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         present[i] = s === PENDING || s === MOVING || s === STUCK ? 1 : 0;
       }
       sampler.sample(present, x, y, velX, velY, sampleEvery * dt, density);
+      // RES-05: how much each place is used, and how fast the people moving through it walk
+      for (let i = 0; i < N; i++) {
+        if (status[i] !== MOVING) continue;
+        const c = cell[i]!;
+        usageS[c] = usageS[c]! + sampleEvery * dt;
+        speedSum[c] = speedSum[c]! + hyp(velX[i]!, velY[i]!);
+        speedN[c] = speedN[c]! + 1;
+      }
     }
 
     if (trace && step % traceEvery === 0) snapshot(t);
@@ -984,6 +995,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     clusterLast,
     curves: { out: outHist, door: doorHist },
     chairBlocked,
+    usage: { usageS, speedSum, speedN },
     timeline: { react: tlReact, free: tlFree, delayed: tlDelayed },
     clusterSplit,
     delayCell,

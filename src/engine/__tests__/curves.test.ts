@@ -57,3 +57,17 @@ describe('reading a curve on another time grid', () => {
     expect(Array.from(resampleCurve(c, 2, 4, 3))).toEqual([3, 10, 10]);
   });
 });
+
+describe('usage and speed maps (RES-05)', () => {
+  it('usage adds up to the time people spent walking; speeds stay within what people can walk', async () => {
+    const { vvPlan: vp, rectWalls: rw, PLAIN: plain } = await import('../vv/build');
+    const plan = vp({ walls: rw(0, 0, 30, 4), doors: [{ id: 'out', wall: 'w-right', at: [30, 2], width: 2 }], areas: [{ rect: [1, 1, 3, 3], people: 1 }] });
+    const { result } = runMonteCarloSync(plan, 1, 1, undefined, plain);
+    const used = Array.from(result.maps!.usageS!).reduce((a, v) => a + v, 0);
+    // one person, no reaction time: the seconds spent moving are the time to get out, to within the 1 s sampling
+    expect(Math.abs(used - result.p50)).toBeLessThan(1.5);
+    const sp = Array.from(result.maps!.speed!).filter((v) => v > 0);
+    expect(sp.length).toBeGreaterThan(5);
+    for (const v of sp) expect(v).toBeLessThanOrEqual(1.8 + 1e-6);
+  });
+});
