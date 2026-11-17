@@ -56,7 +56,10 @@ class FlowNet {
 export interface CapacityAnalysis {
   /** people in the building */
   people: number;
-  /** Shortest time (s) in which the openings could pass everybody, with no walking or reaction time. Infinity if somebody has no way out. */
+  /**
+   * Shortest time (s) in which the openings could pass everybody who has a way out, with no walking or reaction time.
+   * People with no way out are not in it: they are counted in `cutOff`. Infinity only when nobody can get out.
+   */
   drainTimeS: number;
   /** The openings that are full at that time: widening any one of them is what would shorten it. */
   limiting: { doorId: string; capacity: number; isExit: boolean }[];

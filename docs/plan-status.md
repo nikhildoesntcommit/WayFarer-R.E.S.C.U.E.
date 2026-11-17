@@ -47,6 +47,7 @@ need phones (ENG-13, SCAN-01).
 | ENG-08 density measured properly | Done | Voronoi density clipped at walls, level-of-service time; `src/engine/__tests__/density.test.ts` |
 | ENG-09 crowd-danger indicators | Done | Pressure, crush and counter-flow maps; stop-and-go case flags, free flow does not |
 | ENG-18 incremental re-simulation | Done | The grid and every routing field are kept by a fingerprint of the geometry and hazards; a change of head count, reaction, alarm or assignment reuses them, with identical results (`src/engine/__tests__/access.test.ts`) |
+| VV-05 property and metamorphic tests | Done | `src/engine/__tests__/properties.test.ts`: 10,000 random buildings for the capacity network (more people, wider or closed openings, scaling) and 10,000 random floors for the routing solver (mirror images agree within its 1.5 % band, measured worst 1.44 %; time scales with cell size and speed); 24 random rooms through the full simulation (wider exit, more people, mirrored room, conservation). Found and corrected: the documentation of the doors-only time, which leaves out people who are cut off |
 | ANL-01 per-person timeline | Done | React, free and delayed parts sum to each person's total |
 | ANL-02 where the time goes | Done | Planted bottleneck ranked first in six test buildings (`src/analysis/__tests__/analysis.test.ts`) |
 | ANL-03 capacity network | Done | Minimum cut matches hand analysis on the test buildings |
