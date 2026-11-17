@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { APP } from './constants';
 import { useApp } from './store';
 import {
-  duplicateAsProject, exportProject, importProject, listLibrary, purgeDeleted, renameEntry, savePlanWithMeta, searchProjects, setArchived, softDelete, undoDelete,
+  duplicateAsProject, exportProject, planForUse, importProject, listLibrary, purgeDeleted, renameEntry, savePlanWithMeta, searchProjects, setArchived, softDelete, undoDelete,
   type ProjectEntry,
 } from './persistence/library';
 import { restoreResult } from './persistence/db';
@@ -54,7 +54,7 @@ export function Home() {
 
   const open = async (stored: Plan) => {
     let plan: Plan;
-    try { plan = loadPlan(stored).plan; } catch { window.alert('This plan could not be read. It is kept in storage untouched.'); return; }
+    try { plan = loadPlan(await planForUse(stored)).plan; } catch { window.alert('This plan could not be read. It is kept in storage untouched.'); return; }
     useApp.setState({ plan, source: plan.source, result: null, findings: [], analysis: null, scenario: null });
     const ok = await restoreResult(plan);
     nav(ok ? '/results' : '/mark');

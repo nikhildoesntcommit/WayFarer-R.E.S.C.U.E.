@@ -1,3 +1,4 @@
+import { saveStats } from '../persistence/db';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { APP } from '../constants';
@@ -134,6 +135,11 @@ export function DiagnosticsPage({ extra }: { extra?: React.ReactNode }) {
       <main className="page" aria-label="Diagnostics">
         <p className="muted">Problems the app ran into on this device. This stays on the device: nothing is sent anywhere. It contains no plan, names or positions, only error messages and the kind of device. Attach it to a bug report if you choose to.</p>
         <DeviceChecks />
+        <p className="small" data-testid="diag-autosave">
+          {saveStats.count > 0
+            ? <>Last autosave: <span className="num" data-testid="diag-autosave-ms">{saveStats.lastMs.toFixed(1)}</span> ms, plan stored as <span className="num">{Math.round(saveStats.lastBytes / 1024)}</span> kB (pictures are stored separately).</>
+            : 'No autosave yet in this session.'}
+        </p>
         {extra}
         <h3>Problem log</h3>
         <p>

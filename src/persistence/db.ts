@@ -34,6 +34,8 @@ export interface WayfarerDB extends DBSchema {
   plans: { key: string; value: Plan; indexes: { 'by-updated': number } };
   results: { key: string; value: StoredResult; indexes: { 'by-plan': string } };
   meta: { key: string; value: PlanMeta; indexes: { 'by-project': string } };
+  /** MODEL-04: traced pictures and other attachments, stored once, referenced from plans by hash */
+  attachments: { key: string; value: { hash: string; dataUrl: string; bytes: number } };
   scenarios: { key: string; value: MapScenario };
   settings: { key: string; value: { name: string; value: unknown } };
 }
@@ -45,7 +47,7 @@ let dbPromise: Promise<IDBPDatabase<WayfarerDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<WayfarerDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<WayfarerDB>(DB_NAME, 2, {
+    dbPromise = openDB<WayfarerDB>(DB_NAME, 3, {
       upgrade(d, oldVersion) {
         if (oldVersion < 1) {
           const plans = d.createObjectStore('plans', { keyPath: 'id' });
@@ -57,15 +59,55 @@ export function db(): Promise<IDBPDatabase<WayfarerDB>> {
           d.createObjectStore('results', { keyPath: 'id' }).createIndex('by-plan', 'planId');
           d.createObjectStore('meta', { keyPath: 'id' }).createIndex('by-project', 'projectId');
         }
+        if (oldVersion < 3) d.createObjectStore('attachments', { keyPath: 'hash' });
       },
     });
   }
   return dbPromise;
 }
 
+/** The last autosave: how long it took and how large the stored plan was (MODEL-04; shown on the Diagnostics page). */
+export const saveStats = { lastMs: NaN, lastBytes: 0, count: 0 };
+
 export async function savePlan(plan: Plan): Promise<void> {
   if (faultOn('storage')) throw new DOMException('Injected fault: storage', 'QuotaExceededError');
-  await (await db()).put('plans', plan);
+  const t0 = performance.now();
+  const stored = await detachAttachments(plan);
+  await (await db()).put('plans', stored);
+  saveStats.lastMs = performance.now() - t0;
+  saveStats.lastBytes = JSON.stringify(stored).length;
+  saveStats.count++;
+}
+
+// ---- MODEL-04: attachments live outside the plan's JSON ----
+/** The marker a stored plan carries in place of a picture: `attachment:<hash>`. */
+const REF = 'attachment:';
+let lastPicture: { dataUrl: string; hash: string } | null = null;
+
+/** A stored copy of the plan with its traced picture replaced by a reference; the picture is stored once by its hash. */
+export async function detachAttachments(plan: Plan): Promise<Plan> {
+  const u = plan.underlay;
+  if (!u || !u.dataUrl.startsWith('data:')) return plan;
+  // hashing a picture of several megabytes on every autosave would cost more than writing it: the last one is remembered
+  let hash: string;
+  if (lastPicture && lastPicture.dataUrl === u.dataUrl) hash = lastPicture.hash;
+  else {
+    const { textHash } = await import('../uq/manifest');
+    hash = `${textHash(u.dataUrl)}-${u.dataUrl.length.toString(36)}`;
+    const d = await db();
+    if (!(await d.getKey('attachments', hash))) await d.put('attachments', { hash, dataUrl: u.dataUrl, bytes: u.dataUrl.length });
+    lastPicture = { dataUrl: u.dataUrl, hash };
+  }
+  return { ...plan, underlay: { ...u, dataUrl: REF + hash } };
+}
+
+/** The plan with its pictures back in place (a missing picture is dropped, never left as a broken reference). */
+export async function attachAttachments(plan: Plan): Promise<Plan> {
+  const u = plan.underlay;
+  if (!u || !u.dataUrl.startsWith(REF)) return plan;
+  const row = await (await db()).get('attachments', u.dataUrl.slice(REF.length));
+  if (!row) { const { underlay: _drop, ...rest } = plan; void _drop; return rest as Plan; }
+  return { ...plan, underlay: { ...u, dataUrl: row.dataUrl } };
 }
 
 /** A storage failure in words a person can act on. */
@@ -160,7 +202,7 @@ export async function initPersistence(): Promise<void> {
     if (plan) {
       try {
         // a stored plan is checked as strictly as an opened file: storage can hold a plan from any earlier version
-        const loaded = loadPlan(plan);
+        const loaded = loadPlan(await attachAttachments(plan));
         store.setState({ plan: loaded.plan, source: loaded.plan.source });
         await restoreResult(loaded.plan);
       } catch (e) {

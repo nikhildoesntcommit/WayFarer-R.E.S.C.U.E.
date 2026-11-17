@@ -4,7 +4,7 @@ import { startMonteCarlo } from '../engine/montecarlo';
 import { plannedRuns } from '../engine/pipeline';
 import { loadPlan } from '../model/load';
 import { restoreResult } from '../persistence/db';
-import { duplicateAsScenario, listLibrary, renameEntry, savePlanWithMeta, softDelete, storeResult, type ProjectEntry, type ScenarioEntry } from '../persistence/library';
+import { duplicateAsScenario, listLibrary, planForUse, renameEntry, savePlanWithMeta, softDelete, storeResult, type ProjectEntry, type ScenarioEntry } from '../persistence/library';
 import { useApp } from '../store';
 import type { Plan } from '../types';
 import { PlanThumb } from './PlanThumb';
@@ -29,7 +29,7 @@ export function ProjectPage() {
   if (project === null) return <div className="page"><p>This project is not in the library.</p><Link className="btn" to="/">Back to the library</Link></div>;
 
   const open = async (s: ScenarioEntry) => {
-    const plan = loadPlan(s.plan).plan;
+    const plan = loadPlan(await planForUse(s.plan)).plan;
     useApp.setState({ plan, source: plan.source, result: null, findings: [], analysis: null, scenario: null });
     nav((await restoreResult(plan)) ? '/results' : '/mark');
   };
@@ -60,7 +60,7 @@ export function ProjectPage() {
     cancel.current = () => { stopped = true; };
     for (let k = 0; k < todo.length && !stopped; k++) {
       const s = todo[k]!;
-      const plan: Plan = loadPlan(s.plan).plan;
+      const plan: Plan = loadPlan(await planForUse(s.plan)).plan;
       setBatch({ done: k, total: todo.length, current: s.meta.scenarioName, progress: 0 });
       const h = startMonteCarlo(plan, plannedRuns(plan), plan.masterSeed, (p) => setBatch((b) => (b ? { ...b, progress: p.completed / Math.max(1, p.total) } : b)), undefined, { converge: true });
       cancel.current = () => { stopped = true; h.cancel(); };

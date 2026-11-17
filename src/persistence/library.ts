@@ -11,7 +11,7 @@
 import type { Plan, SimulationResult } from '../types';
 import { buildManifest, isCurrent, planHash, type ResultManifest } from '../uq/manifest';
 import { uid } from '../draw/tools';
-import { db, type PlanMeta, type StoredResult } from './db';
+import { attachAttachments, db, detachAttachments, type PlanMeta, type StoredResult } from './db';
 
 export type ResultSummary = NonNullable<PlanMeta['lastResult']>;
 
@@ -123,7 +123,9 @@ export async function listLibrary(): Promise<ProjectEntry[]> {
 /** MODEL-07: keep a finished run, and note it on the plan's library entry. */
 export async function storeResult(plan: Plan, result: SimulationResult, now = Date.now()): Promise<StoredResult> {
   const manifest = result.manifest ?? buildManifest(plan, result, plan.masterSeed);
-  const stored: StoredResult = { id: uid('result'), planId: plan.id, createdAt: now, manifest, result: { ...result, manifest }, plan: structuredClone(plan) };
+  const { underlay: _pic, ...withoutPicture } = plan;
+  void _pic;
+  const stored: StoredResult = { id: uid('result'), planId: plan.id, createdAt: now, manifest, result: { ...result, manifest }, plan: structuredClone(withoutPicture) as Plan };
   const d = await db();
   const meta = await getMeta(plan);
   const tx = d.transaction(['results', 'meta'], 'readwrite');
@@ -164,10 +166,16 @@ export async function renameEntry(plan: Plan, name: string, scenarioName?: strin
 
 export async function savePlanWithMeta(plan: Plan, meta: LibraryMeta): Promise<void> {
   const d = await db();
+  const stored = await detachAttachments(plan);
   const tx = d.transaction(['plans', 'meta'], 'readwrite');
-  await tx.objectStore('plans').put(plan);
+  await tx.objectStore('plans').put(stored);
   await tx.objectStore('meta').put(meta);
   await tx.done;
+}
+
+/** A plan from the library, ready to open or export: its traced picture put back (MODEL-04). */
+export async function planForUse(plan: Plan): Promise<Plan> {
+  return attachAttachments(plan);
 }
 
 /** Delete with undo: the plan is hidden at once and only purged later (or by `purgeDeleted`). */
@@ -200,6 +208,9 @@ export async function purgeDeleted(olderThanMs: number, now = Date.now()): Promi
     await tx.done;
     n++;
   }
+  // pictures no plan refers to any more
+  const refs = new Set((await d.getAll('plans')).map((p) => p.underlay?.dataUrl ?? '').filter((u) => u.startsWith('attachment:')).map((u) => u.slice('attachment:'.length)));
+  for (const k of await d.getAllKeys('attachments')) if (!refs.has(k)) await d.delete('attachments', k);
   return n;
 }
 
@@ -248,7 +259,8 @@ export function readBackup(text: string, parse: (file: string) => Plan, existing
 
 export async function exportBackup(fileText: (p: Plan) => string): Promise<string> {
   const d = await db();
-  const [plans, metas] = await Promise.all([d.getAll('plans'), d.getAll('meta')]);
+  const [stored, metas] = await Promise.all([d.getAll('plans'), d.getAll('meta')]);
+  const plans = await Promise.all(stored.map(attachAttachments));
   return JSON.stringify(makeBackup(plans, metas as LibraryMeta[], fileText));
 }
 
@@ -296,8 +308,8 @@ export function resultBytes(r: SimulationResult): number {
 /** Remove everything the app stores on this device: plans, results, scenarios, settings. */
 export async function wipeEverything(): Promise<void> {
   const d = await db();
-  const tx = d.transaction(['plans', 'results', 'meta', 'scenarios', 'settings'], 'readwrite');
-  await Promise.all([tx.objectStore('plans').clear(), tx.objectStore('results').clear(), tx.objectStore('meta').clear(), tx.objectStore('scenarios').clear(), tx.objectStore('settings').clear()]);
+  const tx = d.transaction(['plans', 'results', 'meta', 'scenarios', 'settings', 'attachments'], 'readwrite');
+  await Promise.all([tx.objectStore('attachments').clear(), tx.objectStore('plans').clear(), tx.objectStore('results').clear(), tx.objectStore('meta').clear(), tx.objectStore('scenarios').clear(), tx.objectStore('settings').clear()]);
   await tx.done;
 }
 
@@ -311,7 +323,7 @@ export async function exportProject(projectId: string, app: string): Promise<{ n
   const scenarios = [];
   for (const s of project.scenarios) {
     const results = (await resultsFor(s.plan.id)).map((r) => ({ id: r.id, createdAt: r.createdAt, manifest: r.manifest, result: r.result, plan: r.plan }));
-    scenarios.push({ plan: s.plan, scenarioName: s.meta.scenarioName, results });
+    scenarios.push({ plan: await attachAttachments(s.plan), scenarioName: s.meta.scenarioName, results });
   }
   return { name: project.name, bytes: await writeProjectFile({ projectId, name: project.name, scenarios }, app) };
 }
