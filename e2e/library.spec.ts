@@ -89,3 +89,22 @@ test('templates: a gallery of example buildings; one opens as a new project and 
   await page.goto('/');
   await expect(page.getByTestId('project-name')).toContainText('Classroom block');
 });
+
+test('project file: export a project with its result, import it again as a copy that is current (MODEL-08)', async ({ page }) => {
+  await buildRoom(page);
+  await page.getByTestId('next').click();
+  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await page.waitForURL('**/results');
+  const p95 = await page.getByTestId('p95').innerText();
+  await page.waitForTimeout(800);
+  await page.goto('/');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-export').click()]);
+  expect(dl.suggestedFilename()).toMatch(/\.wayfarer$/);
+  await page.getByTestId('open-project-input').setInputFiles((await dl.path())!);
+  await expect(page.getByTestId('import-msg')).toContainText('1 scenario and 1 stored result');
+  await expect(page.getByTestId('project')).toHaveCount(2);
+  // the copy opens straight to its result: the result came with it and still belongs to the plan
+  await page.getByTestId('project-name').first().click();
+  await page.waitForURL('**/results');
+  await expect(page.getByTestId('p95')).toHaveText(p95);
+});

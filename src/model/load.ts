@@ -42,6 +42,8 @@ const SAFE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
  * an old plan: missing lists become empty, old names are mapped, ids are made safe. It does not judge the values; the
  * strict validation that follows does.
  */
+const DOOR_KEYS = ['doorType', 'leaves', 'swing', 'lockedFromS', 'selfClosing', 'capacityBasis', 'capacityPps', 'capacitySource'] as const;
+
 function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
   const version = fin(raw.version, 0);
   let renamed = 0;
@@ -73,6 +75,8 @@ function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
   const doors = list(raw.doors).filter(isObj).map((d) => ({
     id: mapped(d.id, 'door'), wallId: idMap.get(String(d.wallId)) ?? safeId(undefined, 'wall-missing'),
     startWorld: point(d.startWorld), endWorld: point(d.endWorld), widthM: d.widthM as number, isExit: false,
+    // ENG-12 properties are carried as they are; the schema checks them on the way through (fromProject)
+    ...Object.fromEntries(DOOR_KEYS.filter((k) => d[k] !== undefined).map((k) => [k, d[k]])),
   }));
   // version 1 called people areas "zones"
   const areasRaw = list(raw.clusters).length > 0 ? list(raw.clusters) : list(raw.zonesV1 ?? (version <= 1 ? raw.zones : []));
@@ -132,6 +136,14 @@ function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
     zones,
     response,
     ...(typeof raw.maxTimeS === 'number' && raw.maxTimeS > 0 ? { maxTimeS: raw.maxTimeS } : {}),
+    ...(typeof raw.targetTimeS === 'number' && raw.targetTimeS > 0 ? { targetTimeS: raw.targetTimeS } : {}),
+    ...(typeof raw.targetSource === 'string' ? { targetSource: text(raw.targetSource, '', LIMITS.label) } : {}),
+    ...(Array.isArray(raw.assemblyAreas) ? {
+      assemblyAreas: list(raw.assemblyAreas).filter(isObj).map((a) => ({
+        id: mapped(a.id, 'assembly'), label: text(a.label, 'Assembly point', LIMITS.label), polygonWorld: poly(a.polygonWorld),
+        ...(typeof a.capacity === 'number' ? { capacity: a.capacity } : {}),
+      })),
+    } : {}),
     ...(isObj(raw.underlay) ? { underlay: raw.underlay as unknown as Plan['underlay'] } : {}),
     ...(isObj(raw.scanInfo) ? { scanInfo: raw.scanInfo as unknown as Plan['scanInfo'] } : {}),
     ...(isObj(raw.container) ? { container: raw.container as unknown as Plan['container'] } : {}),

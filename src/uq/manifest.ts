@@ -45,14 +45,22 @@ export function stableJson(value: unknown): string {
   return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stableJson(o[k])}`).join(',')}}`;
 }
 
+/** Numbers at the precision a plan file keeps (a thousandth of a millimetre), so that reading a plan back never changes its fingerprint. */
+function atFilePrecision(v: unknown): unknown {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : v;
+  if (Array.isArray(v)) return v.map(atFilePrecision);
+  if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, atFilePrecision(x)]));
+  return v;
+}
+
 /** Everything the simulation reads from a plan, and nothing it does not (not the name, the dates or the traced picture). */
 export function planHash(plan: Plan): string {
-  return textHash(stableJson({
+  return textHash(stableJson(atFilePrecision({
     metresPerCell: plan.metresPerCell, perimeter: plan.buildingPerimeterWorld, walls: plan.wallSegments ?? plan.wallsWorld, source: plan.source,
     obstacles: plan.obstaclesWorld, doors: plan.doors, areas: plan.clusters, hotspots: plan.hotspots, hazards: plan.hazards,
     alarm: plan.alarmTimeSeconds, seed: plan.masterSeed, assignment: plan.clusterExitAssignment ?? {}, zones: plan.zones ?? [],
     response: plan.response ?? 'typical', maxTimeS: plan.maxTimeS ?? null, assembly: plan.assemblyAreas ?? [],
-  }));
+  })));
 }
 
 let cachedConstants: string | null = null;

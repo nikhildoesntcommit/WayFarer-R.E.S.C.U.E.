@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { downloadText } from './utils/download';
 import { Link, useNavigate } from 'react-router-dom';
 import { APP } from './constants';
 import { useApp } from './store';
 import {
-  duplicateAsProject, listLibrary, purgeDeleted, renameEntry, savePlanWithMeta, searchProjects, setArchived, softDelete, undoDelete,
+  duplicateAsProject, exportProject, importProject, listLibrary, purgeDeleted, renameEntry, savePlanWithMeta, searchProjects, setArchived, softDelete, undoDelete,
   type ProjectEntry,
 } from './persistence/library';
 import { restoreResult } from './persistence/db';
@@ -37,6 +38,8 @@ export function Home() {
   const [showArchived, setShowArchived] = useState(false);
   const [undo, setUndo] = useState<{ plans: Plan[]; name: string } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [imported, setImported] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(() => {
     listLibrary().then(setProjects, () => { setProjects([]); setFailed(true); });
@@ -82,6 +85,19 @@ export function Home() {
     setUndo(null);
     refresh();
   };
+  const exportFile = async (p: ProjectEntry) => {
+    try {
+      const { name, bytes } = await exportProject(p.projectId, APP.version);
+      downloadText(`${name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'project'}.wayfarer`, bytes, 'application/zip');
+    } catch (e) { window.alert(`The project could not be exported: ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  const importFile = async (f: File) => {
+    try {
+      const r = await importProject(new Uint8Array(await f.arrayBuffer()));
+      setImported(`“${r.name}” added: ${r.scenarios} scenario${r.scenarios === 1 ? '' : 's'} and ${r.results} stored result${r.results === 1 ? '' : 's'}.`);
+      refresh();
+    } catch (e) { setImported(`The file could not be opened: ${e instanceof Error ? e.message : String(e)}`); }
+  };
   const archive = async (p: ProjectEntry, on: boolean) => {
     await setArchived(p.scenarios.map((s) => s.plan), on);
     refresh();
@@ -118,10 +134,13 @@ export function Home() {
 
         <div className="library-head">
           <h2 className="section-title">Your projects</h2>
+          <button className="btn small" onClick={() => fileRef.current?.click()} data-testid="open-project-file">Open a project file…</button>
+          <input ref={fileRef} type="file" accept=".wayfarer,application/zip" hidden data-testid="open-project-input" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ''; }} />
           {(projects?.length ?? 0) > 0 ? (
             <input type="search" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="library-search" />
           ) : null}
         </div>
+        {imported ? <p role="status" data-testid="import-msg">{imported}</p> : null}
         {undo ? (
           <div className="toast" role="status" data-testid="undo-toast">
             “{undo.name}” deleted. <button className="btn small" onClick={restore} data-testid="undo-delete">Undo</button>
@@ -159,6 +178,7 @@ export function Home() {
                     <Link className="btn small" to={`/project/${encodeURIComponent(p.projectId)}`} data-testid="project-scenarios">Scenarios</Link>
                     <button className="btn small" onClick={() => rename(p)}>Rename</button>
                     <button className="btn small" onClick={() => duplicate(p)} data-testid="project-duplicate">Duplicate</button>
+                    <button className="btn small" onClick={() => exportFile(p)} data-testid="project-export">Export</button>
                     <button className="btn small" onClick={() => archive(p, !p.archived)}>{p.archived ? 'Unarchive' : 'Archive'}</button>
                     <button className="btn small danger" onClick={() => remove(p)} data-testid="project-delete">Delete</button>
                   </div>

@@ -300,3 +300,35 @@ export async function wipeEverything(): Promise<void> {
   await Promise.all([tx.objectStore('plans').clear(), tx.objectStore('results').clear(), tx.objectStore('meta').clear(), tx.objectStore('scenarios').clear(), tx.objectStore('settings').clear()]);
   await tx.done;
 }
+
+// ------------------------------------------------------------------------------------------------ project file (MODEL-08)
+
+/** Everything of one project for its `.wayfarer` file: every scenario that is not deleted, with its stored results. */
+export async function exportProject(projectId: string, app: string): Promise<{ name: string; bytes: Uint8Array }> {
+  const { writeProjectFile } = await import('../model/projectFile');
+  const project = (await listLibrary()).find((p) => p.projectId === projectId);
+  if (!project) throw new Error('This project is not in the library.');
+  const scenarios = [];
+  for (const s of project.scenarios) {
+    const results = (await resultsFor(s.plan.id)).map((r) => ({ id: r.id, createdAt: r.createdAt, manifest: r.manifest, result: r.result, plan: r.plan }));
+    scenarios.push({ plan: s.plan, scenarioName: s.meta.scenarioName, results });
+  }
+  return { name: project.name, bytes: await writeProjectFile({ projectId, name: project.name, scenarios }, app) };
+}
+
+/** Read a `.wayfarer` file into the library as a copy: nothing already here is replaced. Returns the new project's id. */
+export async function importProject(bytes: Uint8Array): Promise<{ projectId: string; name: string; scenarios: number; results: number }> {
+  const { asCopy, readProjectFile } = await import('../model/projectFile');
+  const d = await db();
+  const taken = new Set<string>([...(await d.getAllKeys('plans')), ...(await d.getAllKeys('results'))]);
+  const p = asCopy(await readProjectFile(bytes), taken);
+  let results = 0;
+  for (const s of p.scenarios) {
+    const meta: LibraryMeta = { id: s.plan.id, projectId: p.projectId, scenarioName: s.scenarioName };
+    const sorted = [...s.results].sort((a, b) => b.createdAt - a.createdAt);
+    if (sorted[0]) meta.lastResult = summarise(sorted[0]);
+    await savePlanWithMeta(s.plan, meta);
+    for (const r of s.results) { await d.put('results', { id: r.id, planId: s.plan.id, createdAt: r.createdAt, manifest: r.manifest, result: r.result, plan: r.plan }); results++; }
+  }
+  return { projectId: p.projectId, name: p.name, scenarios: p.scenarios.length, results };
+}
