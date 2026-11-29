@@ -149,7 +149,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   for (let i = 0; i < N; i++) { const k = agents[i]!.kind ?? 0; kindPeople[k] = kindPeople[k]! + 1; }
   const CB = CURVES.bins;
   const binOf = (t: number): number => Math.min(CB - 1, Math.max(0, Math.floor((t / ctx.timeLimitS) * CB)));
-  const outHist = new Uint32Array((1 + E + 4 + nCl) * CB);
+  const outHist = new Uint32Array((1 + E + 4 + nCl + nRoom) * CB);
   const doorHist = new Uint32Array(nDoors * CB);
   const clusterSplit = new Float64Array(3 * nCl); // per people area: summed react, free and delayed time of those who got out
   const density = newDensityRecord(rows * cols, N);
@@ -492,6 +492,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       outHist[(1 + E + kd) * CB + b] = outHist[(1 + E + kd) * CB + b]! + 1;
       const cb = (1 + E + 4 + agents[i]!.clusterIdx) * CB + b;
       outHist[cb] = outHist[cb]! + 1;
+      if (roomOf[i]! >= 0) { const rb = (1 + E + 4 + nCl + roomOf[i]!) * CB + b; outHist[rb] = outHist[rb]! + 1; }
     }
     kindOut[kd] = kindOut[kd]! + 1;
     kindTimeSum[kd] = kindTimeSum[kd]! + when;

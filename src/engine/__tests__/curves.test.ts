@@ -17,12 +17,17 @@ describe('people out over time and flow at doors (RES-01, RES-03)', () => {
     const all = c.series.find((s) => s.id === 'all')!;
     const outPerTrial = result.evacuated / result.runs;
     expect(all.mean[c.bins - 1]).toBeCloseTo(outPerTrial, 6);
-    for (const group of ['exit', 'kind', 'area'] as const) {
+    for (const group of ['exit', 'kind', 'area', 'room'] as const) {
       const sum = c.series.filter((s) => s.group === group).reduce((a, s) => a + s.mean[c.bins - 1]!, 0);
       expect(sum, group).toBeCloseTo(outPerTrial, 5);
     }
     expect(c.series.filter((s) => s.group === 'area').map((s) => s.key).sort()).toEqual(['back', 'front']);
     expect(c.series.filter((s) => s.group === 'kind').map((s) => s.key).sort()).toEqual(['adult', 'child']);
+    // two rooms, each holding one area: the room curves are the area curves
+    expect(c.series.filter((s) => s.group === 'room').length).toBe(2);
+    const backArea = c.series.find((s) => s.id === 'area:back')!;
+    const backRoom = c.series.filter((s) => s.group === 'room').find((s) => Math.abs(s.meanTotal - backArea.meanTotal) < 1e-9)!;
+    expect(Array.from(backRoom.p50)).toEqual(Array.from(backArea.p50));
   });
 
   it('the band is ordered and never decreases; the median curve crosses 95 % near the reported t95', () => {

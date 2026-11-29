@@ -24,6 +24,8 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
   await expect(page.getByTestId('clearance-chart-tip')).toContainText('Everyone');
   await page.getByTestId('curve-exit').click();
   await expect(chart.locator('.chart-legend')).toContainText('Exit A');
+  await page.getByTestId('curve-room').click();
+  await expect(chart.locator('svg')).toBeVisible();
 
   // RES-02, RES-03
   await page.getByTestId('tab-spread').click();

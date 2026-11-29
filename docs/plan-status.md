@@ -59,7 +59,7 @@ need phones (ENG-13, SCAN-01).
 | ANL-07 equity | Done | By kind of person and by people area, with the gap and its main reason |
 | ANL-08 graded status | Done | Six indicators replace PASS / CRITICAL for buildings (`e2e/report.spec.ts`); the regional path keeps its stamp until REG-60 |
 | UQ-01 to UQ-04, UQ-06 to UQ-08 | Done | `src/uq/__tests__`. On screen under Results → Uncertainty: the tornado chart with its table (UQ-03), the two bands (UQ-04, explained in Help in three sentences) and why the worst trials are bad (UQ-08) (`e2e/results.spec.ts`). These three were computed but not shown until the audit of 29 November 2026 |
-| RES-01 clearance curve | Done | Per trial arrivals on 200 time bins for everyone, each exit, kind and area; median and 5–95 band; crosshair, table view (`src/engine/__tests__/curves.test.ts`, `e2e/results.spec.ts`). Per level waits for VERT-01 |
+| RES-01 clearance curve | Done | Per trial arrivals on 200 time bins for everyone, each exit, kind, area and room people start in (rooms added in the audit); median and 5–95 band; crosshair, table view (`src/engine/__tests__/curves.test.ts`, `e2e/results.spec.ts`). Per level waits for VERT-01 |
 | RES-02 distributions | Done | Histograms of last-out per trial and of every person's time, percentiles marked |
 | RES-03 flow at every opening | Done | Mean passages per second at every door against its SFPE capacity |
 | RES-04 replay | Done | Typical, quickest, slowest or any trial re-run from its seed in a worker; play, scrub, speed; colour by activity, kind, the exit each person leaves by, or delay so far; follow one person (tap them or type their number) with their path so far, what they are doing and when and where they leave (`e2e/results.spec.ts`, `src/results/__tests__/tables.test.ts`) |
@@ -81,4 +81,4 @@ need phones (ENG-13, SCAN-01).
 | UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |
 
 **Audit of the Phase 1 tasks marked Done (29 November 2026).** Each was checked against its "done when" in the plan.
-Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen; the N−1 table of ANL-06 was computed but not shown; RES-06 had no table by room; RES-04 lacked colour by exit and following one person.
+Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen; the N−1 table of ANL-06 was computed but not shown; RES-06 had no table by room; RES-04 lacked colour by exit and following one person; RES-01 had no curves by room; RES-08's test ran two scenarios, not ten.

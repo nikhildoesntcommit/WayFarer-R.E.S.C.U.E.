@@ -1,16 +1,16 @@
 /**
  * Results over time (RES-01, RES-03). Each trial records how many people reached the outside in each time bin, for
- * everyone, per exit, per kind of person and per people area, and how many passed each door. Here the trials are
+ * everyone, per exit, per kind of person, per people area and per room people start in, and how many passed each door. Here the trials are
  * combined: the cumulative "people out" curve of every series with its band across trials, and the mean flow through
  * every door against its capacity.
  */
 import { CURVES } from '../constants';
 import { KINDS } from './sampling';
 
-export type CurveGroup = 'all' | 'exit' | 'kind' | 'area';
+export type CurveGroup = 'all' | 'exit' | 'kind' | 'area' | 'room';
 
 export interface CurveSeries {
-  /** 'all', 'exit:<door id>', 'kind:<kind>' or 'area:<area id>' */
+  /** 'all', 'exit:<door id>', 'kind:<kind>', 'area:<area id>' or 'room:<space index>' */
   id: string;
   group: CurveGroup;
   key: string;
@@ -40,12 +40,13 @@ export interface ResultCurves {
   doors: DoorFlow[];
 }
 
-export function seriesIds(exitIds: string[], clusterIds: string[]): { id: string; group: CurveGroup; key: string }[] {
+export function seriesIds(exitIds: string[], clusterIds: string[], roomCount = 0): { id: string; group: CurveGroup; key: string }[] {
   return [
     { id: 'all', group: 'all', key: 'all' },
     ...exitIds.map((k) => ({ id: `exit:${k}`, group: 'exit' as const, key: k })),
     ...KINDS.map((k) => ({ id: `kind:${k}`, group: 'kind' as const, key: k })),
     ...clusterIds.map((k) => ({ id: `area:${k}`, group: 'area' as const, key: k })),
+    ...Array.from({ length: roomCount }, (_, s) => ({ id: `room:${s}`, group: 'room' as const, key: String(s) })),
   ];
 }
 
@@ -59,12 +60,12 @@ function quantile(sorted: Float64Array, q: number): number {
 
 /** Combine per-trial histograms (one Uint32Array of series × bins per trial) into cumulative curves with bands. */
 export function combineCurves(
-  perTrial: Uint32Array[], doorSum: Float64Array, meta: { exitIds: string[]; clusterIds: string[]; doorIds: string[]; doorCapacities: number[]; timeLimitS: number },
+  perTrial: Uint32Array[], doorSum: Float64Array, meta: { exitIds: string[]; clusterIds: string[]; roomCount?: number; doorIds: string[]; doorCapacities: number[]; timeLimitS: number },
 ): ResultCurves {
   const B = CURVES.bins;
   const binS = meta.timeLimitS / B;
   const runs = perTrial.length;
-  const ids = seriesIds(meta.exitIds, meta.clusterIds);
+  const ids = seriesIds(meta.exitIds, meta.clusterIds, meta.roomCount ?? 0);
   const series: CurveSeries[] = [];
   const col = new Float64Array(runs);
   ids.forEach((s, k) => {

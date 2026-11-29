@@ -7,7 +7,7 @@ import { LineBandChart, Histogram, type LineSeries } from './charts';
 import { ReplayPanel } from './ReplayPanel';
 import { MapsPanel } from './MapsPanel';
 import { UncertaintyPanel } from './UncertaintyPanel';
-import { curvesCSV, resultJSON, resultTables, seriesNames, tableCSV, trialsCSV, pedpyTrajectory, type Table } from './tables';
+import { curvesCSV, resultJSON, resultTables, roomNames, seriesNames, tableCSV, trialsCSV, pedpyTrajectory, type Table } from './tables';
 import { replayInWorker } from '../engine/replay';
 import { column, trialTable } from '../uq/table';
 
@@ -17,7 +17,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'maps', label: 'Maps' }, { id: 'replay', label: 'Replay' }, { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
 ];
 const GROUPS: { id: CurveGroup; label: string }[] = [
-  { id: 'all', label: 'Everyone' }, { id: 'exit', label: 'By exit' }, { id: 'kind', label: 'By kind' }, { id: 'area', label: 'By area' },
+  { id: 'all', label: 'Everyone' }, { id: 'exit', label: 'By exit' }, { id: 'kind', label: 'By kind' }, { id: 'area', label: 'By area' }, { id: 'room', label: 'By room' },
 ];
 const MAX_SERIES = 8;
 
@@ -34,7 +34,7 @@ export function Workspace({ plan, result, analysis }: { plan: Plan; result: Simu
         ))}
       </div>
       <div role="tabpanel">
-        {tab === 'time' ? <OverTime plan={plan} result={result} /> : null}
+        {tab === 'time' ? <OverTime plan={plan} result={result} analysis={analysis} /> : null}
         {tab === 'spread' ? <Spread result={result} /> : null}
         {tab === 'unknowns' ? <UncertaintyPanel plan={plan} result={result} /> : null}
         {tab === 'doors' ? <Doors result={result} analysis={analysis} /> : null}
@@ -56,11 +56,11 @@ function activeSpan(result: SimulationResult): number {
   return Math.min(c.bins * c.binS, Math.max(10, (last + 2) * c.binS * 1.08));
 }
 
-function OverTime({ plan, result }: { plan: Plan; result: SimulationResult }) {
+function OverTime({ plan, result, analysis }: { plan: Plan; result: SimulationResult; analysis: BuildingAnalysis | null }) {
   const [group, setGroup] = useState<CurveGroup>('all');
   const [share, setShare] = useState(false);
   const c = result.curves;
-  const name = seriesNames(plan);
+  const name = seriesNames(plan, roomNames(analysis));
   if (!c) return <p className="muted">This result was made before curves were recorded. Run it again to see them.</p>;
   const present = GROUPS.filter((g) => c.series.some((s) => s.group === g.id));
   const chosen = c.series.filter((s) => s.group === group).sort((a, b) => b.meanTotal - a.meanTotal);
@@ -193,8 +193,8 @@ function Export({ plan, result, analysis }: { plan: Plan; result: SimulationResu
       <p>Everything here is the measured result. Files are made on this device; nothing is sent anywhere.</p>
       <ul>
         <li><button className="btn small" onClick={() => downloadText(`${base}-result.json`, resultJSON(result), 'application/json')} data-testid="export-json">Whole result (JSON)</button> every figure, map and per-trial value, with the reproducibility manifest.</li>
-        <li><button className="btn small" onClick={() => downloadText(`${base}-trials.csv`, trialsCSV(result, plan), 'text/csv')} data-testid="export-trials">Per-trial table (CSV)</button> one row per trial: its uncertain inputs and what came out.</li>
-        <li><button className="btn small" onClick={() => downloadText(`${base}-curves.csv`, curvesCSV(result, plan), 'text/csv')} data-testid="export-curves">People out over time (CSV)</button> every series, with the 5th, 50th and 95th percentile across trials.</li>
+        <li><button className="btn small" onClick={() => downloadText(`${base}-trials.csv`, trialsCSV(result, plan, roomNames(analysis)), 'text/csv')} data-testid="export-trials">Per-trial table (CSV)</button> one row per trial: its uncertain inputs and what came out.</li>
+        <li><button className="btn small" onClick={() => downloadText(`${base}-curves.csv`, curvesCSV(result, plan, roomNames(analysis)), 'text/csv')} data-testid="export-curves">People out over time (CSV)</button> every series, with the 5th, 50th and 95th percentile across trials.</li>
         <li>{resultTables(plan, result, analysis).map((t) => <button key={t.id} className="btn small" onClick={() => downloadText(`${base}-${t.id}.csv`, tableCSV(t), 'text/csv')}>{t.title} (CSV)</button>)}</li>
         <li><button className="btn small" disabled={busy} onClick={trajectories} data-testid="export-trajectories">{busy ? 'Re-running trial 1…' : 'Trajectories of trial 1 (PedPy text)'}</button> positions of every person over time, in the format PedPy's <code>load_trajectory_from_txt</code> reads.</li>
       </ul>

@@ -15,8 +15,11 @@ export interface Table { id: string; title: string; columns: Column[]; rows: Rec
 
 const r1 = (v: number): number => (Number.isFinite(v) ? Math.round(v * 10) / 10 : NaN);
 
-/** Display names for every series id used by the curves ("Exit A", "Wheelchair users", the area's own label). */
-export function seriesNames(plan: Plan | null): (id: string) => string {
+/** Room names by space index, as the analysis names them. */
+export const roomNames = (analysis: BuildingAnalysis | null | undefined): Map<number, string> => new Map((analysis?.spaces ?? []).map((sp) => [sp.index, sp.label]));
+
+/** Display names for every series id used by the curves ("Exit A", "Wheelchair users", the area's own label, the room's name). */
+export function seriesNames(plan: Plan | null, rooms: Map<number, string> = new Map()): (id: string) => string {
   const exits = plan ? exitNames(plan) : {};
   const areas = new Map((plan ? peopleSources(plan) : []).map((c) => [c.id, c.label]));
   return (id) => {
@@ -25,6 +28,7 @@ export function seriesNames(plan: Plan | null): (id: string) => string {
     if (g === 'exit') return exits[key] ?? 'An exit';
     if (g === 'kind') return KIND_NAMES[key] ?? key;
     if (g === 'area') return areas.get(key) ?? 'An area';
+    if (g === 'room') return rooms.get(Number(key)) ?? `Room ${Number(key) + 1}`;
     return id;
   };
 }
@@ -39,7 +43,7 @@ function firstOut(result: SimulationResult, seriesId: string): number {
 }
 
 export function resultTables(plan: Plan | null, result: SimulationResult, analysis: BuildingAnalysis | null): Table[] {
-  const name = seriesNames(plan);
+  const name = seriesNames(plan, roomNames(analysis));
   const tables: Table[] = [];
 
   const areas = plan ? peopleSources(plan) : [];
@@ -61,7 +65,7 @@ export function resultTables(plan: Plan | null, result: SimulationResult, analys
 
   // RES-06: by the room people start in (rooms are the spaces between walls and doors, named as in the analysis)
   if (result.byRoom && result.byRoom.length > 0) {
-    const roomName = new Map((analysis?.spaces ?? []).map((sp) => [sp.index, sp.label]));
+    const roomName = roomNames(analysis);
     tables.push({
       id: 'rooms', title: 'By room',
       columns: [
@@ -153,10 +157,10 @@ export function tableCSV(t: Table): string {
 }
 
 /** Per-trial table (UQ) as CSV, with readable column names. */
-export function trialsCSV(result: SimulationResult, plan: Plan | null): string {
+export function trialsCSV(result: SimulationResult, plan: Plan | null, rooms?: Map<number, string>): string {
   const t = result.trials;
   if (!t) return '';
-  const name = seriesNames(plan);
+  const name = seriesNames(plan, rooms);
   const head = t.columns.map((c) => {
     const i = c.indexOf(':');
     if (i < 0) return c;
@@ -165,6 +169,7 @@ export function trialsCSV(result: SimulationResult, plan: Plan | null): string {
     if (g === 'queueMax') return `longest wait at ${name(`exit:${key}`)} (s)`;
     if (g === 'last') return `last ${KIND_NAMES[key] ?? key} out (s)`;
     if (g === 'areaLast') return `${name(`area:${key}`)} clear (s)`;
+    if (g === 'roomLast') return `${name(`room:${key}`)} clear (s)`;
     return c;
   });
   const rows: string[] = [head.map(csvCell).join(',')];
@@ -174,10 +179,10 @@ export function trialsCSV(result: SimulationResult, plan: Plan | null): string {
 }
 
 /** Clearance curves as CSV: time, then mean, 5th, 50th and 95th percentile of people out for every series. */
-export function curvesCSV(result: SimulationResult, plan: Plan | null): string {
+export function curvesCSV(result: SimulationResult, plan: Plan | null, rooms?: Map<number, string>): string {
   const c = result.curves;
   if (!c) return '';
-  const name = seriesNames(plan);
+  const name = seriesNames(plan, rooms);
   const head = ['time (s)', ...c.series.flatMap((s) => ['mean', 'p5', 'p50', 'p95'].map((q) => `${name(s.id)} ${q}`))];
   const rows = [head.map(csvCell).join(',')];
   for (let b = 0; b < c.bins; b++) {
