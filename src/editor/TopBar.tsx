@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import { RESPONSE_PRESETS } from '../constants';
 import type { Plan } from '../types';
+import { SNAP_TOGGLES, type SnapToggle } from '../draw/snap';
 import type { EditorMode } from './types';
 
 export interface TopBarProps {
@@ -72,6 +73,9 @@ export interface MoreBarProps {
   openFile: (f: File | undefined) => void;
   saveFile: () => void;
   openScenario: () => void;
+  /** EDIT-13: which kinds of snapping are switched off */
+  snapOff: Partial<Record<SnapToggle, boolean>>;
+  setSnapKind: (k: SnapToggle, on: boolean) => void;
 }
 
 export function MoreBar(p: MoreBarProps) {
@@ -86,6 +90,15 @@ export function MoreBar(p: MoreBarProps) {
             <button className="btn small" onClick={p.cycleGrid} data-testid="grid-step">Grid: {p.gridStep > 0 ? `${p.gridStep} m` : 'off'}</button>
             <button className={`btn small${p.angleSnap ? ' active' : ''}`} aria-pressed={p.angleSnap} onClick={p.toggleAngle}>Angles 15°</button>
             <button className={`btn small${p.dims ? ' active' : ''}`} aria-pressed={p.dims} onClick={p.toggleDims}>Lengths</button>
+            <details className="history-list" data-testid="snap-menu">
+              <summary className="btn small">Snap to…</summary>
+              <ol aria-label="What the pointer snaps to (hold Alt to snap to nothing)">
+                {SNAP_TOGGLES.map((t) => (
+                  <li key={t.id}><label className="inline"><input type="checkbox" checked={!p.snapOff[t.id]} onChange={(e) => p.setSnapKind(t.id, e.target.checked)} data-testid={`snap-${t.id}`} /> {t.label}</label></li>
+                ))}
+                <li className="muted small">Hold Alt to snap to nothing.</li>
+              </ol>
+            </details>
           </span>
           <span className="seg">
             <button className="btn small" onClick={() => imageInput.current?.click()} data-testid="trace-image">Trace a picture…</button>

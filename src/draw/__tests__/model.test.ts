@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SNAP_TOGGLES } from '../snap';
+import { emptyPlan } from '../tools';
+import type { Plan } from '../../types';
 import { makeRoomPlan } from '../../engine/__tests__/helpers';
 import { twoRoomPlan } from '../../engine/__tests__/cases';
 import { rebuildPlan } from '../tools';
@@ -105,5 +108,65 @@ describe('rooms and furniture', () => {
     const blocked = buildSimContext({ ...room(), obstaclesWorld: [[{ x: 1, y: 1.2 }, { x: 9, y: 1.2 }, { x: 9, y: 1.8 }, { x: 1, y: 1.8 }]] });
     const far = (ctx: typeof open) => Math.max(...ctx.clusters[0]!.cells.map((i) => ctx.hazards.epochs[0]!.T[0]![i]!));
     expect(far(blocked)).toBeGreaterThan(far(open) + 1); // the long counter in front of the door forces a detour
+  });
+});
+
+describe('snapping, extended (EDIT-13)', () => {
+  const o = { scale: 40, grid: 0.25, angle: true };
+  const withWalls = (walls: [number, number, number, number][]): Plan => {
+    let p = emptyPlan('snap', 'draw');
+    p = addWalls(p, walls.map(([ax, ay, bx, by], i) => ({ id: `s${i}`, a: { x: ax, y: ay }, b: { x: bx, y: by } })));
+    return p;
+  };
+  // a wall at about 30 degrees, 5 m long, starting at the origin
+  const c30 = Math.cos(Math.PI / 6);
+  const s30 = Math.sin(Math.PI / 6);
+  const slant = withWalls([[0, 0, 5 * c30, 5 * s30]]);
+
+  it('the crossing of two walls', () => {
+    const r = snapPoint(withWalls([[0, 0, 6, 0], [3, -2, 3, 2]]), { x: 3.08, y: 0.07 }, { ...o, off: { corners: true, midpoints: true } });
+    expect(r.kind).toBe('intersection');
+    expect(r.p.x).toBeCloseTo(3, 9);
+    expect(r.p.y).toBeCloseTo(0, 9);
+  });
+
+  it('perpendicular and parallel to a wall at any angle', () => {
+    const from = { x: 2 * c30, y: 2 * s30 }; // on the slanted wall
+    const perp = snapPoint(slant, { x: from.x - 1.5 * s30 + 0.03, y: from.y + 1.5 * c30 + 0.02 }, { ...o, from, off: { walls: true } });
+    expect(perp.kind).toBe('perpendicular');
+    const v = { x: perp.p.x - from.x, y: perp.p.y - from.y };
+    expect(v.x * c30 + v.y * s30).toBeCloseTo(0, 9); // at right angles to the wall
+    const par = snapPoint(slant, { x: 1 + 3 * c30 + 0.04, y: 1.5 + 3 * s30 - 0.03 }, { ...o, from: { x: 1, y: 1.5 } });
+    expect(par.kind).toBe('parallel');
+    expect(par.angleDeg).toBeCloseTo(30, 9);
+  });
+
+  it('a length equal to another wall’s', () => {
+    const plan = withWalls([[0, 0, 3.7, 0]]);
+    const r = snapPoint(plan, { x: 10.05, y: 3.69 }, { ...o, from: { x: 10, y: 0 } });
+    expect(r.kind).toBe('angle');
+    expect(r.equalLength).toBeCloseTo(3.7, 9);
+    expect(r.p.y).toBeCloseTo(3.7, 9);
+  });
+
+  it('the extension of a wall beyond its end', () => {
+    const r = snapPoint(slant, { x: 7 * c30 + 0.02, y: 7 * s30 - 0.03 }, { ...o, grid: 0 });
+    expect(r.kind).toBe('extension');
+    expect(r.p.x * s30 - r.p.y * c30).toBeCloseTo(0, 9); // on the wall's line
+  });
+
+  it('a line found in the traced picture', () => {
+    const line: [{ x: number; y: number }, { x: number; y: number }] = [{ x: 0, y: 7.3 }, { x: 10, y: 7.3 }];
+    const r = snapPoint(withWalls([]), { x: 4.4, y: 7.27 }, { ...o, pictureLines: [line] });
+    expect(r.kind).toBe('picture');
+    expect(r.p.y).toBeCloseTo(7.3, 9);
+  });
+
+  it('every kind can be switched off, and with all off the point is where the pointer is', () => {
+    const plan = withWalls([[0, 0, 6, 0], [3, -2, 3, 2]]);
+    const off = Object.fromEntries(SNAP_TOGGLES.map((t) => [t.id, true]));
+    const raw = { x: 3.03, y: 0.04 };
+    expect(snapPoint(plan, raw, { ...o, off }).p).toEqual(raw);
+    expect(snapPoint(plan, { x: 0.03, y: 0.02 }, { ...o, off: { corners: true } }).kind).not.toBe('vertex');
   });
 });

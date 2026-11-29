@@ -27,7 +27,7 @@ export interface RenderOpts {
 }
 
 const underlayCache = new Map<string, HTMLImageElement>();
-function underlayImage(dataUrl: string, onLoad?: () => void): HTMLImageElement | null {
+export function underlayImage(dataUrl: string, onLoad?: () => void): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
   let img = underlayCache.get(dataUrl);
   if (!img) {

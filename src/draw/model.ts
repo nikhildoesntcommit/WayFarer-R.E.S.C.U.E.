@@ -8,7 +8,6 @@ import { rasterize } from '../engine/grid';
 import type { Door, Plan, WallSegment, WorldPoint, WorldPolygon } from '../types';
 import { chainSegments, contourSegments } from '../utils/contour';
 import { closestOnSegment, dist, polygonArea, simplifyPolyline } from '../utils/geo';
-import { datan2, dcos, dsin, hyp } from '../utils/dmath';
 
 export const SAME_POINT_M = 0.02;
 const same = (a: WorldPoint, b: WorldPoint): boolean => Math.abs(a.x - b.x) <= SAME_POINT_M && Math.abs(a.y - b.y) <= SAME_POINT_M;
@@ -17,126 +16,8 @@ const same = (a: WorldPoint, b: WorldPoint): boolean => Math.abs(a.x - b.x) <= S
 // Snapping
 // ---------------------------------------------------------------------------------------------------------------------
 
-export type SnapKind = 'vertex' | 'midpoint' | 'wall' | 'angle' | 'align' | 'grid' | 'none';
-
-export interface SnapOptions {
-  /** screen pixels per metre: tolerances are in pixels so snapping feels the same at any zoom */
-  scale: number;
-  /** start of the wall being drawn: enables angle and length snapping */
-  from?: WorldPoint | null;
-  /** grid step in metres, 0 = off */
-  grid: number;
-  angle: boolean;
-  /** walls to ignore (the ones being dragged) */
-  ignore?: Set<string>;
-  /** a point to ignore as a vertex target (the vertex being dragged) */
-  ignorePoint?: WorldPoint | null;
-}
-
-export interface SnapResult {
-  p: WorldPoint;
-  kind: SnapKind;
-  /** helper lines to draw (alignment with another corner, the angle ray) */
-  guides: [WorldPoint, WorldPoint][];
-  /** angle of the wall being drawn, degrees, when `from` is given */
-  angleDeg?: number;
-}
-
-export const ANGLE_STEP_DEG = 15;
-const ANGLE_TOL_DEG = 5;
-
-/**
- * Where a pointer position should land. In order: an existing corner, the middle of a wall, a point on a wall, a round
- * angle from the start point (0, 15, 30, 45 ... degrees) with the length rounded to the grid, alignment with another
- * corner, the grid.
- */
-export function snapPoint(plan: Plan | null, raw: WorldPoint, o: SnapOptions): SnapResult {
-  const px = (n: number) => n / Math.max(1e-6, o.scale);
-  const segs = (plan?.wallSegments ?? []).filter((s) => !o.ignore?.has(s.id));
-  const guides: [WorldPoint, WorldPoint][] = [];
-  const skip = (p: WorldPoint) => !!o.ignorePoint && same(p, o.ignorePoint);
-
-  // 1. corners
-  let best: WorldPoint | null = null;
-  let bd = Math.max(0.15, px(12));
-  for (const s of segs)
-    for (const e of [s.a, s.b]) {
-      if (skip(e)) continue;
-      const d = dist(e, raw);
-      if (d < bd) { bd = d; best = e; }
-    }
-  if (best) return { p: { ...best }, kind: 'vertex', guides, angleDeg: o.from ? angleOf(o.from, best) : undefined };
-
-  // 2. middle of a wall
-  bd = Math.max(0.12, px(9));
-  for (const s of segs) {
-    const m = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
-    const d = dist(m, raw);
-    if (d < bd) { bd = d; best = m; }
-  }
-  if (best) return { p: best, kind: 'midpoint', guides, angleDeg: o.from ? angleOf(o.from, best) : undefined };
-
-  // 3. a round angle from the start point
-  let p = { ...raw };
-  let kind: SnapKind = 'none';
-  let angleDeg: number | undefined;
-  if (o.from) {
-    const dx = raw.x - o.from.x;
-    const dy = raw.y - o.from.y;
-    const len = hyp(dx, dy);
-    angleDeg = (datan2(dy, dx) * 180) / Math.PI;
-    if (o.angle && len > 1e-6) {
-      const snapped = Math.round(angleDeg / ANGLE_STEP_DEG) * ANGLE_STEP_DEG;
-      if (Math.abs(snapped - angleDeg) <= ANGLE_TOL_DEG) {
-        const a = (snapped * Math.PI) / 180;
-        const along = dx * dcos(a) + dy * dsin(a);
-        const l = o.grid > 0 ? Math.max(o.grid, Math.round(along / o.grid) * o.grid) : along;
-        p = { x: o.from.x + dcos(a) * l, y: o.from.y + dsin(a) * l };
-        // keep exact zeros for axis-aligned walls
-        if (snapped % 180 === 0) p.y = o.from.y;
-        if ((snapped - 90) % 180 === 0) p.x = o.from.x;
-        kind = 'angle';
-        angleDeg = snapped;
-      }
-    }
-  }
-
-  // 4. a point on a wall (so a partition can end exactly on the wall it meets)
-  bd = Math.max(0.12, px(9));
-  let onWall: WorldPoint | null = null;
-  for (const s of segs) {
-    const c = closestOnSegment(kind === 'angle' ? p : raw, s.a, s.b);
-    if (c.d < bd && c.t > 0.001 && c.t < 0.999) { bd = c.d; onWall = c.point; }
-  }
-  if (onWall) return { p: onWall, kind: 'wall', guides, angleDeg: o.from ? angleOf(o.from, onWall) : undefined };
-  if (kind === 'angle') {
-    guides.push([o.from!, p]);
-    return { p, kind, guides, angleDeg };
-  }
-
-  // 5. alignment with another corner (same x or same y), then the grid
-  const tol = Math.max(0.1, px(8));
-  let ax: WorldPoint | null = null;
-  let ay: WorldPoint | null = null;
-  let dxBest = tol;
-  let dyBest = tol;
-  const corners: WorldPoint[] = segs.flatMap((s) => [s.a, s.b]);
-  if (o.from) corners.push(o.from);
-  for (const c of corners) {
-    if (skip(c)) continue;
-    if (Math.abs(c.x - raw.x) < dxBest) { dxBest = Math.abs(c.x - raw.x); ax = c; }
-    if (Math.abs(c.y - raw.y) < dyBest) { dyBest = Math.abs(c.y - raw.y); ay = c; }
-  }
-  const g = (v: number) => (o.grid > 0 ? Math.round(v / o.grid) * o.grid : v);
-  p = { x: ax ? ax.x : g(raw.x), y: ay ? ay.y : g(raw.y) };
-  if (ax) guides.push([ax, p]);
-  if (ay) guides.push([ay, p]);
-  return { p, kind: ax || ay ? 'align' : o.grid > 0 ? 'grid' : 'none', guides, angleDeg: o.from ? angleOf(o.from, p) : undefined };
-}
-
-function angleOf(a: WorldPoint, b: WorldPoint): number {
-  return (datan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-}
+// moved to snap.ts (EDIT-13); re-exported so that existing imports keep working
+export { ANGLE_STEP_DEG, snapPoint, type SnapKind, type SnapOptions, type SnapResult } from './snap';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Walls

@@ -7,6 +7,8 @@ import { useNavigate } from 'react-router-dom';
 import { DockedForms } from '../components/Modal';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { snapPoint, type SnapResult } from '../draw/model';
+import { SNAP_TOGGLES, type SnapToggle } from '../draw/snap';
+import { pictureLines } from './pictureSnap';
 import { onUnderlayLoaded, renderPlan, scaleBar } from '../draw/render';
 import { emptyPlan, rebuildPlan } from '../draw/tools';
 import { checkNewArea } from '../marking/areas';
@@ -31,6 +33,8 @@ import { MoreBar, TopBar } from './TopBar';
 import type { AreaShape, Dlg, EditorCtx, EditorMode, EditorTool, ToolId } from './types';
 
 const GRID_STEPS = [0.25, 0.05, 0] as const;
+const SNAP_KEY = 'wayfarer.editor.snapOff';
+const ALL_OFF = Object.fromEntries(SNAP_TOGGLES.map((t) => [t.id, true])) as Record<SnapToggle, boolean>;
 
 export function Editor({ mode }: { mode: EditorMode }) {
   const nav = useNavigate();
@@ -58,6 +62,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const [dims, setDims] = useState(mode === 'draw');
   const [more, setMore] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
+  // EDIT-13: snap kinds switched off (remembered on this device), and Alt held to suspend snapping altogether
+  const [snapOff, setSnapOff] = useState<Partial<Record<SnapToggle, boolean>>>(() => { try { return JSON.parse(localStorage.getItem(SNAP_KEY) ?? '{}'); } catch { return {}; } });
+  const altDown = useRef(false);
   const [, setTick] = useState(0);
   // EDIT-02: the layer changed (the same editor, other tools): start the layer's first tool, keep everything else
   const shownMode = useRef(mode);
@@ -73,8 +80,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const planRef = useRef<Plan | null>(plan);
   planRef.current = plan;
   // the latest values, for tools that read them between renders
-  const live = useRef({ selection, areaShape, poly, gridStep, angleSnap, lastValidation });
-  live.current = { selection, areaShape, poly, gridStep, angleSnap, lastValidation };
+  const live = useRef({ selection, areaShape, poly, gridStep, angleSnap, lastValidation, snapOff });
+  live.current = { selection, areaShape, poly, gridStep, angleSnap, lastValidation, snapOff };
   const scaleRef = useRef(30);
   const hover = useRef<WorldPoint | null>(null);
   const start = useRef<WorldPoint | null>(null);
@@ -115,12 +122,14 @@ export function Editor({ mode }: { mode: EditorMode }) {
     mode, plan: current, scale: () => scaleRef.current, edit, setPlan, patchPlan, pushUndo: history.push, popUndo: history.pop, say,
     open: setDlg, redraw, refresh: () => setTick((t) => t + 1),
     wallSnap: (p, from, ignorePoint, ignore) => {
-      const r = snapPoint(planRef.current, p, { scale: scaleRef.current, from, grid: live.current.gridStep, angle: live.current.angleSnap, ignorePoint, ignore });
+      const off = altDown.current ? ALL_OFF : live.current.snapOff;
+      const r = snapPoint(planRef.current, p, { scale: scaleRef.current, from, grid: live.current.gridStep, angle: live.current.angleSnap, ignorePoint, ignore, off, pictureLines: off.picture ? undefined : pictureLines(planRef.current) });
       snapRef.current = r;
       return r.p;
     },
     gridSnap: (p) => {
       snapRef.current = null;
+      if (altDown.current || live.current.snapOff.grid) return { ...p };
       const g = live.current.gridStep > 0 ? live.current.gridStep : 0.01;
       return { x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g };
     },
@@ -172,6 +181,18 @@ export function Editor({ mode }: { mode: EditorMode }) {
   }, [edit]);
 
   const changeTool = (t: ToolId) => { cancelDraft(); ctx.select(null); setToolId(t); };
+  useEffect(() => {
+    const alt = (e: KeyboardEvent) => { altDown.current = e.altKey; };
+    window.addEventListener('keydown', alt);
+    window.addEventListener('keyup', alt);
+    return () => { window.removeEventListener('keydown', alt); window.removeEventListener('keyup', alt); };
+  }, []);
+  const setSnapKind = (k: SnapToggle, isOn: boolean) => {
+    const next = { ...snapOff, [k]: !isOn };
+    setSnapOff(next);
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify(next)); } catch { /* not stored: this session only */ }
+  };
+
   useEffect(() => {
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable]');
     const k = (e: KeyboardEvent) => {
@@ -302,7 +323,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           removePicture={() => edit((p) => ({ ...p, underlay: undefined }), 'Remove picture')}
           pickImage={(f) => void pickImage(f)} openFile={(f) => void openFile(f)}
           saveFile={() => downloadText(`${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`, exportPlanJSON(plan))}
-          openScenario={() => setDlg({ k: 'scenario' })}
+          openScenario={() => setDlg({ k: 'scenario' })} snapOff={snapOff} setSnapKind={setSnapKind}
         />
       ) : null}
       <div className="editor">

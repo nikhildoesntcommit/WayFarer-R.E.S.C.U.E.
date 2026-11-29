@@ -66,13 +66,19 @@ export function snapIndicator(g: Gfx, sn: SnapResult): void {
     ctx.stroke();
   }
   ctx.setLineDash([]);
-  if (sn.kind !== 'vertex' && sn.kind !== 'midpoint' && sn.kind !== 'wall') return;
   const s = g.w2s(sn.p);
   ctx.strokeStyle = COLOURS.brass;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  if (sn.kind === 'vertex') ctx.rect(s.x - 6, s.y - 6, 12, 12);
-  else if (sn.kind === 'midpoint') { ctx.moveTo(s.x, s.y - 7); ctx.lineTo(s.x + 7, s.y + 6); ctx.lineTo(s.x - 7, s.y + 6); ctx.closePath(); }
-  else ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
+  switch (sn.kind) {
+    case 'vertex': ctx.rect(s.x - 6, s.y - 6, 12, 12); break;
+    case 'midpoint': ctx.moveTo(s.x, s.y - 7); ctx.lineTo(s.x + 7, s.y + 6); ctx.lineTo(s.x - 7, s.y + 6); ctx.closePath(); break;
+    case 'intersection': ctx.moveTo(s.x - 7, s.y - 7); ctx.lineTo(s.x + 7, s.y + 7); ctx.moveTo(s.x + 7, s.y - 7); ctx.lineTo(s.x - 7, s.y + 7); break;
+    case 'perpendicular': ctx.moveTo(s.x - 8, s.y - 8); ctx.lineTo(s.x - 8, s.y + 8); ctx.lineTo(s.x + 8, s.y + 8); ctx.moveTo(s.x - 8, s.y + 1); ctx.lineTo(s.x - 1, s.y + 1); ctx.lineTo(s.x - 1, s.y + 8); break;
+    case 'parallel': ctx.moveTo(s.x - 8, s.y + 6); ctx.lineTo(s.x - 2, s.y - 6); ctx.moveTo(s.x + 2, s.y + 6); ctx.lineTo(s.x + 8, s.y - 6); break;
+    case 'wall': case 'extension': case 'picture': ctx.arc(s.x, s.y, 6, 0, Math.PI * 2); break;
+    default: break;
+  }
   ctx.stroke();
+  if (sn.equalLength !== undefined) drawLabel(g, `= ${sn.equalLength.toFixed(2)} m`, sn.p, { dy: 14, colour: COLOURS.brass });
 }

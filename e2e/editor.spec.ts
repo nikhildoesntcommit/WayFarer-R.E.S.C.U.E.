@@ -275,3 +275,33 @@ test('a chain of walls can be typed: length and angle of each next wall (EDIT-12
   await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
   await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Add wall');
 });
+
+test('snapping can be suspended with Alt and switched off kind by kind (EDIT-13)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  const lengthOfWallAt = async (x: number, y: number) => {
+    await page.keyboard.press('v');
+    await tapWorld(page, canvas, x, y);
+    const v = await page.getByTestId('wall-length').inputValue();
+    await page.keyboard.press('w');
+    return v;
+  };
+  // snapping on: the grid makes it a round 5 m
+  await dragWall(page, canvas, [3.07, 5.03], [8.11, 5.03]);
+  expect(await lengthOfWallAt(5.5, 5)).toBe('5.00');
+  // Alt held: exactly where the pointer went
+  await page.keyboard.down('Alt');
+  await dragWall(page, canvas, [3.07, 8.03], [8.11, 8.03]);
+  await page.keyboard.up('Alt');
+  expect(await lengthOfWallAt(5.5, 8.03)).not.toBe('5.00');
+  // the grid switched off in the menu (and alignment, which would pull the ends onto the first wall's corners)
+  await page.getByTestId('more').click();
+  await page.getByTestId('snap-menu').locator('summary').click();
+  await page.getByTestId('snap-grid').uncheck();
+  await page.getByTestId('snap-alignment').uncheck();
+  await page.getByTestId('snap-menu').locator('summary').click();
+  await dragWall(page, canvas, [3.07, 11.03], [8.11, 11.03]);
+  expect(await lengthOfWallAt(5.5, 11.03)).not.toBe('5.00');
+});
