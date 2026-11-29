@@ -94,4 +94,4 @@ need phones (ENG-13, SCAN-01).
 | UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |
 
 **Audit of the Phase 1 tasks marked Done (29 November 2026).** Each was checked against its "done when" in the plan.
-Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen; the N−1 table of ANL-06 was computed but not shown; RES-06 had no table by room; RES-04 lacked colour by exit and following one person; RES-01 had no curves by room; RES-08's test ran two scenarios, not ten.
+Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen; the N−1 table of ANL-06 was computed but not shown; RES-06 had no table by room; RES-04 lacked colour by exit and following one person; RES-01 had no curves by room; RES-08's test ran two scenarios, not ten; UQ-02's "30 % fewer trials on the templates" had been measured on one test room only (now on all eleven templates: `docs/vv/lhs-templates.md`).
