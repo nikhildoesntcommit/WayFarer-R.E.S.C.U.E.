@@ -35,3 +35,23 @@ describe('companion groups', () => {
     expect(same).toBeLessThan(5);
   });
 });
+
+describe('companions start inside their own people area', () => {
+  it('no one, leader or companion, starts outside the cells of their area, in 300 samplings of a tight area', async () => {
+    const { buildSimContext } = await import('../agents');
+    const { sampleAgents } = await import('../sampling');
+    const { SeededRandom } = await import('../../utils/seeds');
+    const { rectWalls, vvPlan } = await import('../vv/build');
+    // a thin strip, so a companion placed up to half a metre from the leader would often fall outside it
+    const plan = vvPlan({ walls: rectWalls(0, 0, 12, 8), doors: [{ id: 'd', wall: 'w-right', at: [12, 4], width: 1 }], areas: [{ rect: [2, 3.75, 10, 4.5], people: 30 }] });
+    const ctx = buildSimContext(plan);
+    const cells = new Set(ctx.clusters[0]!.cells);
+    for (let seed = 1; seed <= 300; seed++) {
+      for (const a of sampleAgents(ctx, new SeededRandom(seed))) {
+        const col = Math.floor((a.x - ctx.grid.originX) / ctx.grid.metresPerCell);
+        const row = Math.floor((a.y - ctx.grid.originY) / ctx.grid.metresPerCell);
+        expect(cells.has(row * ctx.grid.cols + col), `seed ${seed}: someone starts at ${a.x.toFixed(2)}, ${a.y.toFixed(2)}`).toBe(true);
+      }
+    }
+  });
+});

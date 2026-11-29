@@ -70,14 +70,14 @@ Trials: the same room as the app runs it (reaction times and the per-trial uncer
 
 | Trials | 95th percentile (s) | Half-width of its interval (s) |
 |---|---|---|
-| 40 | 307.1 | 7.24 |
-| 80 | 310.1 | 4.17 |
-| 160 | 308.4 | 2.95 |
-| 320 | 307.4 | 2.30 |
+| 40 | 307.1 | 7.31 |
+| 80 | 309.0 | 4.17 |
+| 160 | 308.4 | 2.78 |
+| 320 | 307.4 | 2.24 |
 
-The half-width falls as trials^-0.55 (theory: trials^-0.5).
+The half-width falls as trials^-0.57 (theory: trials^-0.5).
 
-Seeds: 200 trials each from five master seeds give 304.7, 306.9, 306.7, 306.7, 305.7 s; every interval overlaps every other.
+Seeds: 200 trials each from five master seeds give 304.7, 306.9, 306.0, 306.8, 305.7 s; every interval overlaps every other.
 Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).
 
 ## 5. Walls, interior doors and corners

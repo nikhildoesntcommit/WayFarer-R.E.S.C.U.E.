@@ -33,7 +33,11 @@ function pickKind(mix: GroupMix, u: number): Kind {
  * Companions start together, wait for the slowest to be ready, walk at the pace of the slowest and leave by the same exit
  * (families, friends, a teacher with pupils). Draws are made in a fixed order so that paired runs stay paired.
  */
-function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPre: boolean, ctx: SimContext): void {
+/**
+ * Companions start near their group's first member, inside the same people area: a spot outside the area's own start
+ * cells (another area, a hazard zone, the far side of a wall) is not used, and the companion stands at the leader's spot.
+ */
+function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPre: boolean, ctx: SimContext, areaCells: Set<number>): void {
   let i = start;
   while (i < out.length) {
     const u = rng.next();
@@ -60,7 +64,7 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
           const gy = lead.y + (rng.next() - 0.5) * GROUPS.spreadM;
           // companions stand together, but never on the other side of a wall from each other
           const gc = cellOfPoint(ctx.grid, gx, gy);
-          const okSpot = gc !== null && ctx.grid.walk[gc.row * ctx.grid.cols + gc.col] === 1 && !moveBlocked(ctx.grid.solid, lead.x, lead.y, gx, gy);
+          const okSpot = gc !== null && areaCells.has(gc.row * ctx.grid.cols + gc.col) && !moveBlocked(ctx.grid.solid, lead.x, lead.y, gx, gy);
           a.x = okSpot ? gx : lead.x;
           a.y = okSpot ? gy : lead.y;
           // a wheelchair user with no way out keeps that (-1) rather than following companions through a door it cannot pass
@@ -147,7 +151,7 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
         exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans, radius: CSM.radius[kind], kind: KINDS.indexOf(kind),
       });
     }
-    if (cl.cells.length > 0 && opts.noGroups !== true) formGroups(out, clusterStart, rng, opts.noPreMovement === true, ctx);
+    if (cl.cells.length > 0 && opts.noGroups !== true) formGroups(out, clusterStart, rng, opts.noPreMovement === true, ctx, new Set(cl.cells));
   });
   return out;
 }
