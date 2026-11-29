@@ -31,7 +31,7 @@ project file
 │        └─ level
 │            ├─ id, name, elevationM, heightM?, origin, metresPerCell?
 │            ├─ outline[]         used while the walls do not close (a scan keeps its measured outline)
-│            ├─ walls[]           { id, a, b }                       centre-lines, 0.2 m thick
+│            ├─ walls[]           { id, a, b, thicknessM?, kind?, curve? } centre-lines (0.2 m thick unless stated)
 │            ├─ openings[]        { id, wallId, a, b, widthM, ... }  doors; exits are derived, not stored
 │            ├─ obstacles[]       { id, label, polygon }             furniture, pillars
 │            ├─ slowZones[]       { id, kind, label, polygon, speedFactor }

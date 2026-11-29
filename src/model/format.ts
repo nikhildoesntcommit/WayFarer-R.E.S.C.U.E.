@@ -8,6 +8,7 @@
  * the traced outline of closed walls) is rebuilt on load, so a file can never disagree with itself.
  */
 import { arr, bool, exactly, int, json, map, num, obj, oneOf, str, type Desc } from './schema';
+import type { WallSegment } from '../types';
 
 export const FORMAT_NAME = 'wayfarer-project';
 export const FORMAT_VERSION = 3;
@@ -39,7 +40,12 @@ const polygon = (doc?: string) => arr(point, LIMITS.polygonPoints, doc, 3);
 const mix = obj({ adult: num(0, 1), child: num(0, 1), elderly: num(0, 1), wheelchair: num(0, 1) }, [], 'Shares of each kind of person; normalised when used.');
 const time = (doc: string) => num(0, 86_400, doc);
 
-const wall = obj({ id: id(), a: point, b: point }, [], 'A wall centre-line. Walls are 0.2 m thick in this version.');
+const wall = obj({
+  id: id(), a: point, b: point,
+  thicknessM: num(0.02, 2, 'Thickness in metres. Absent: 0.2 m.'),
+  kind: oneOf(['solid', 'barrier', 'glazed', 'partition', 'fence'], 'What the wall is. Every kind stops people. Absent: solid.'),
+  curve: obj({ id: id(), cx: num(-1e6, 1e6), cy: num(-1e6, 1e6), radiusM: num(0.05, 1e6) }, [], 'Set on each straight piece of a curved wall: the arc they approximate.'),
+}, ['thicknessM', 'kind', 'curve'], 'A wall centre-line.');
 const opening = obj({
   id: id(), wallId: id('The wall this opening is cut into.'), a: point, b: point,
   widthM: num(0.1, 100, 'Clear width. Below 0.4 m the engine refuses to simulate.'),
@@ -135,7 +141,7 @@ export interface FileHazard {
 export interface FileLevel {
   id: string; name: string; elevationM: number; heightM?: number; origin: 'drawn' | 'scan' | 'typed' | 'imported'; metresPerCell?: number;
   outline: FilePoint[];
-  walls: { id: string; a: FilePoint; b: FilePoint }[];
+  walls: { id: string; a: FilePoint; b: FilePoint; thicknessM?: number; kind?: WallSegment['kind']; curve?: WallSegment['curve'] }[];
   wallPolygons?: FilePoint[][];
   openings: {
     id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number;

@@ -100,8 +100,9 @@ export function splitWall(plan: Plan, wallId: string, at: WorldPoint, newId: str
   if (!w) return plan;
   const c = closestOnSegment(at, w.a, w.b);
   if (c.t < 0.02 || c.t > 0.98) return plan;
-  const first: WallSegment = { id: w.id, a: w.a, b: c.point };
-  const second: WallSegment = { id: newId, a: c.point, b: w.b };
+  // both halves keep the wall's thickness, kind and curve
+  const first: WallSegment = { ...w, a: w.a, b: c.point };
+  const second: WallSegment = { ...w, id: newId, a: c.point, b: w.b };
   const doors = plan.doors.map((d) => {
     if (d.wallId !== w.id) return d;
     const mid = { x: (d.startWorld.x + d.endWorld.x) / 2, y: (d.startWorld.y + d.endWorld.y) / 2 };

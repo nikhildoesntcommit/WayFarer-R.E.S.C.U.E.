@@ -305,3 +305,33 @@ test('snapping can be suspended with Alt and switched off kind by kind (EDIT-13)
   await dragWall(page, canvas, [3.07, 11.03], [8.11, 11.03]);
   expect(await lengthOfWallAt(5.5, 11.03)).not.toBe('5.00');
 });
+
+test('walls: a wall drawn to the middle of another splits it (a T), thickness and kind, a bend (EDIT-11)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await dragWall(page, canvas, [2, 2], [12, 2]);
+  await dragWall(page, canvas, [6, 2], [6, 7]); // ends on the middle part of the first wall
+  // the first wall is now two: selecting its left part shows a 4 m wall
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 3.5, 2);
+  await expect(page.getByTestId('wall-length')).toHaveValue('4.00');
+  // the stem: thicker and glazed, then bent into an arc, given a radius, and straightened
+  await tapWorld(page, canvas, 6, 5);
+  await page.getByTestId('wall-thickness').fill('0.3');
+  await page.getByTestId('wall-thickness').press('Enter');
+  await page.getByTestId('wall-kind').selectOption('glazed');
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Kind of wall');
+  await page.getByTestId('wall-bend').fill('1');
+  await page.getByTestId('wall-bend').press('Enter');
+  await tapWorld(page, canvas, 5, 4.5);
+  await expect(page.getByTestId('wall-radius')).toBeVisible();
+  await page.getByTestId('wall-straighten').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Straighten wall');
+  // deleting the stem joins the two halves of the first wall again
+  await tapWorld(page, canvas, 6, 5);
+  await page.keyboard.press('Delete');
+  await tapWorld(page, canvas, 3.5, 2);
+  await expect(page.getByTestId('wall-length')).toHaveValue('10.00');
+});

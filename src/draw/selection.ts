@@ -8,6 +8,7 @@
  */
 import type { Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
+import { joinCollinear } from './junctions';
 
 export type SelKind = 'wall' | 'door' | 'obstacle' | 'zone' | 'area' | 'hotspot' | 'hazard' | 'assembly';
 type Xf = (p: WorldPoint) => WorldPoint;
@@ -202,7 +203,8 @@ export function removeSelection(plan: Plan, ids: string[]): Plan {
   const doorsGone = new Set(plan.doors.filter((d) => sel.has(d.id) || walls.has(d.wallId)).map((d) => d.id));
   const keepOb = plan.obstaclesWorld.map((_, k) => !sel.has(`obstacle-${k}`));
   const pick = <T,>(a: T[] | undefined): T[] | undefined => (a ? a.filter((_, k) => keepOb[k]) : a);
-  return {
+  const freed = (plan.wallSegments ?? []).filter((s) => walls.has(s.id)).flatMap((s) => [s.a, s.b]);
+  return joinCollinear({
     ...plan,
     wallSegments: (plan.wallSegments ?? []).filter((s) => !walls.has(s.id)),
     doors: plan.doors.filter((d) => !doorsGone.has(d.id)),
@@ -213,5 +215,5 @@ export function removeSelection(plan: Plan, ids: string[]): Plan {
     hazards: plan.hazards.filter((h) => !sel.has(h.id) && !(h.doorId && doorsGone.has(h.doorId))),
     assemblyAreas: plan.assemblyAreas?.filter((a) => !sel.has(a.id)),
     clusterExitAssignment: Object.fromEntries(Object.entries(plan.clusterExitAssignment ?? {}).filter(([c, e]) => !sel.has(c) && !doorsGone.has(e))),
-  };
+  }, freed);
 }

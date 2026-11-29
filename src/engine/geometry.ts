@@ -1,3 +1,4 @@
+import { doorWallThickness, thicknessOf } from '../draw/walls';
 import { SIM } from '../constants';
 import type { Door, Plan, WorldPolygon } from '../types';
 import { hyp } from '../utils/dmath';
@@ -79,7 +80,9 @@ function pushEdgeMinusDoors(out: number[], px: number, py: number, qx: number, q
 /** Every solid edge of a plan: wall faces and the outline with door openings removed, door jambs, obstacle outlines. */
 export function solidEdges(plan: Plan): Float64Array {
   const out: number[] = [];
-  const halfPerp = SIM.wallThicknessM / 2 + DOOR_CLIP_EXTRA_M;
+  // EDIT-11: each door is cut through the full thickness of its own wall
+  const widest = Math.max(SIM.wallThicknessM, ...(plan.wallSegments ?? []).map((s) => thicknessOf(s)));
+  const halfPerp = widest / 2 + DOOR_CLIP_EXTRA_M;
   const polys: WorldPolygon[] = [...plan.wallsWorld];
   if (plan.buildingPerimeterWorld.length >= 3) polys.push(plan.buildingPerimeterWorld);
   for (const poly of polys) {
@@ -90,8 +93,8 @@ export function solidEdges(plan: Plan): Float64Array {
     }
   }
   // jambs: the cut ends of the wall on either side of a door
-  const h = SIM.wallThicknessM / 2;
   for (const d of plan.doors) {
+    const h = doorWallThickness(plan, d.wallId) / 2;
     const dx = d.endWorld.x - d.startWorld.x;
     const dy = d.endWorld.y - d.startWorld.y;
     const len = hyp(dx, dy);

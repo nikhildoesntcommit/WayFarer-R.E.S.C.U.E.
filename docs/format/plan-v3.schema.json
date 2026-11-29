@@ -143,7 +143,7 @@
                 "walls": {
                   "type": "array",
                   "items": {
-                    "description": "A wall centre-line. Walls are 0.2 m thick in this version.",
+                    "description": "A wall centre-line.",
                     "type": "object",
                     "properties": {
                       "id": {
@@ -187,6 +187,54 @@
                         "required": [
                           "x",
                           "y"
+                        ]
+                      },
+                      "thicknessM": {
+                        "description": "Thickness in metres. Absent: 0.2 m.",
+                        "type": "number",
+                        "minimum": 0.02,
+                        "maximum": 2
+                      },
+                      "kind": {
+                        "description": "What the wall is. Every kind stops people. Absent: solid.",
+                        "enum": [
+                          "solid",
+                          "barrier",
+                          "glazed",
+                          "partition",
+                          "fence"
+                        ]
+                      },
+                      "curve": {
+                        "description": "Set on each straight piece of a curved wall: the arc they approximate.",
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "maxLength": 64,
+                            "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                          },
+                          "cx": {
+                            "type": "number",
+                            "minimum": -1000000,
+                            "maximum": 1000000
+                          },
+                          "cy": {
+                            "type": "number",
+                            "minimum": -1000000,
+                            "maximum": 1000000
+                          },
+                          "radiusM": {
+                            "type": "number",
+                            "minimum": 0.05,
+                            "maximum": 1000000
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "cx",
+                          "cy",
+                          "radiusM"
                         ]
                       }
                     },

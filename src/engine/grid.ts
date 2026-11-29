@@ -1,4 +1,5 @@
-import { CSM, SIM } from '../constants';
+import { doorWallThickness } from '../draw/walls';
+import { CSM } from '../constants';
 import type { Cell, Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
 import { buildSolidIndex, moveBlocked, nearestSolid, solidEdges, type SolidIndex } from './geometry';
@@ -143,8 +144,8 @@ export function rasterize(plan: Plan): Grid {
   const exits = new Map<string, Cell[]>();
   const doorDist = new Map<string, number[]>();
   const doorLines: DoorLine[] = [];
-  const half = SIM.wallThicknessM / 2;
   for (const d of plan.doors) {
+    const half = doorWallThickness(plan, d.wallId) / 2;
     const dx = d.endWorld.x - d.startWorld.x;
     const dy = d.endWorld.y - d.startWorld.y;
     const len = hyp(dx, dy) || 1e-9;

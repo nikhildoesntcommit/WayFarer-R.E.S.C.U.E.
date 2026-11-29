@@ -1,3 +1,4 @@
+import { wallPolygons } from './walls';
 import type { Gfx } from '../components/PlanCanvas';
 import type { Plan, WorldPoint, WorldPolygon } from '../types';
 import { polygonCentroid } from '../utils/geo';
@@ -182,10 +183,23 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
   // walls
   ctx.globalAlpha = faint;
   ctx.fillStyle = COLOURS.ink;
-  for (const w of plan.wallsWorld) {
+  // EDIT-11: drawn with mitred corners and each wall's kind; a plan without wall centre-lines (an old scan) as stored
+  const segs = plan.wallSegments ?? [];
+  const shapes = segs.length ? wallPolygons(segs) : plan.wallsWorld;
+  shapes.forEach((w, k) => {
+    const kind = segs[k]?.kind ?? 'solid';
     polyPath(g, w);
+    if (kind === 'solid') { ctx.fillStyle = COLOURS.ink; ctx.fill(); return; }
+    // the other kinds: a pale fill and a pattern that says what they are, still clearly a barrier to walking
+    ctx.fillStyle = rgba(COLOURS.ink, kind === 'glazed' ? 0.18 : 0.35);
     ctx.fill();
-  }
+    ctx.strokeStyle = COLOURS.ink;
+    ctx.lineWidth = 1;
+    ctx.setLineDash(kind === 'fence' ? [2, 3] : kind === 'partition' ? [6, 3] : []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (kind === 'barrier') hatch(g, w, rgba(COLOURS.ink, 0.6));
+  });
   ctx.globalAlpha = 1;
   // obstacles (camera scans never produce any, imported plans may)
   plan.obstaclesWorld.forEach((o2, k) => {

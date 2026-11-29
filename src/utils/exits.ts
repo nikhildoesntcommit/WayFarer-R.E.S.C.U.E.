@@ -1,3 +1,4 @@
+import { doorWallThickness } from '../draw/walls';
 import type { Door, Plan, WorldPolygon } from '../types';
 import { SIM } from '../constants';
 import { pointInPolygon } from './geo';
@@ -15,7 +16,7 @@ const PROBE_BEYOND_WALL_M = 0.3;
  * If the walls are not closed yet the outline is only a bounding box and nothing qualifies, which is what the
  * validation bar then reports ("close the outer wall").
  */
-export function isFinalExitDoor(door: Pick<Door, 'startWorld' | 'endWorld'>, outline: WorldPolygon): boolean {
+export function isFinalExitDoor(door: Pick<Door, 'startWorld' | 'endWorld'>, outline: WorldPolygon, wallThicknessM: number = SIM.wallThicknessM): boolean {
   if (outline.length < 3) return false;
   const mx = (door.startWorld.x + door.endWorld.x) / 2;
   const my = (door.startWorld.y + door.endWorld.y) / 2;
@@ -23,7 +24,7 @@ export function isFinalExitDoor(door: Pick<Door, 'startWorld' | 'endWorld'>, out
   const dy = door.endWorld.y - door.startWorld.y;
   const len = hyp(dx, dy);
   if (len < 1e-9) return false;
-  const off = SIM.wallThicknessM / 2 + PROBE_BEYOND_WALL_M;
+  const off = wallThicknessM / 2 + PROBE_BEYOND_WALL_M;
   const nx = -dy / len;
   const ny = dx / len;
   const a = pointInPolygon({ x: mx + nx * off, y: my + ny * off }, outline);
@@ -37,7 +38,7 @@ export function isFinalExitDoor(door: Pick<Door, 'startWorld' | 'endWorld'>, out
  */
 export function deriveExits(plan: Plan): Plan {
   const doors = plan.doors.map((d) => {
-    const isExit = isFinalExitDoor(d, plan.buildingPerimeterWorld);
+    const isExit = isFinalExitDoor(d, plan.buildingPerimeterWorld, doorWallThickness(plan, d.wallId));
     return d.isExit === isExit ? d : { ...d, isExit };
   });
   const exitIds = new Set(doors.filter((d) => d.isExit).map((d) => d.id));

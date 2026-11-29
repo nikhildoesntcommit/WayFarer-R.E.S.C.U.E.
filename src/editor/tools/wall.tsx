@@ -1,5 +1,6 @@
 /** Wall: drag to draw one, or tap points to chain walls; tapping the last point again stops the chain. */
 import { addWalls } from '../../draw/model';
+import { splitAtJunctions } from '../../draw/junctions';
 import { COLOURS } from '../../draw/render';
 import { rebuildPlan, uid } from '../../draw/tools';
 import type { WorldPoint } from '../../types';
@@ -40,7 +41,7 @@ export function wallTool(): EditorTool {
     up: (ctx, e) => {
       const start = e.start ?? ctx.wallSnap(e.w, chain);
       const p = ctx.wallSnap(e.w, e.start && dist(e.start, e.w) >= MIN_WALL_M ? e.start : chain);
-      const add = (a: WorldPoint, b: WorldPoint) => ctx.edit((pl) => rebuildPlan(addWalls(pl, [{ id: uid('wall'), a, b }])), 'Add wall');
+      const add = (a: WorldPoint, b: WorldPoint) => ctx.edit((pl) => rebuildPlan(splitAtJunctions(addWalls(pl, [{ id: uid('wall'), a, b }]), () => uid('wall'))), 'Add wall');
       if (dist(start, p) >= MIN_WALL_M) { add(start, p); chain = p; }
       else if (!chain) chain = p;
       else if (dist(chain, p) < MIN_WALL_M) chain = null;
@@ -53,7 +54,7 @@ export function wallTool(): EditorTool {
       const from = chain!;
       const r = (deg * Math.PI) / 180;
       const to = { x: from.x + len * Math.cos(r), y: from.y + len * Math.sin(r) };
-      ctx.edit((pl) => rebuildPlan(addWalls(pl, [{ id: uid('wall'), a: from, b: to }])), 'Add wall');
+      ctx.edit((pl) => rebuildPlan(splitAtJunctions(addWalls(pl, [{ id: uid('wall'), a: from, b: to }]), () => uid('wall'))), 'Add wall');
       chain = to;
       ctx.refresh();
       ctx.redraw();

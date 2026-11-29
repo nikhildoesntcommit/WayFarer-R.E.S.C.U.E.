@@ -108,10 +108,19 @@ export interface Underlay {
 }
 
 /** A drawn wall centre-line. wallsWorld polygons are derived from these. */
+/** EDIT-11: what a wall is made of. Every kind stops people; the kind matters for how it is drawn, and later for smoke and sight. */
+export type WallKind = 'solid' | 'barrier' | 'glazed' | 'partition' | 'fence';
+
 export interface WallSegment {
   id: string;
   a: WorldPoint;
   b: WorldPoint;
+  /** EDIT-11: thickness in metres (absent = the default, SIM.wallThicknessM) */
+  thicknessM?: number;
+  /** absent = solid */
+  kind?: WallKind;
+  /** set on the pieces of a curved wall, all with the same id: the arc they approximate */
+  curve?: { id: string; cx: number; cy: number; radiusM: number };
 }
 
 export interface AssemblyArea {

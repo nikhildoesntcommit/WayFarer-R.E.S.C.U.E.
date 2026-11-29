@@ -38,10 +38,11 @@ export function traceFootprint(segments: WallSegment[]): Footprint {
     const dx = s.b.x - s.a.x;
     const dy = s.b.y - s.a.y;
     const len = hyp(dx, dy) || 1;
-    const e = SIM.wallThicknessM / 2;
+    const t = s.thicknessM && s.thicknessM > 0 ? s.thicknessM : SIM.wallThicknessM;
+    const e = t / 2;
     const a = { x: s.a.x - (dx / len) * e, y: s.a.y - (dy / len) * e };
     const b = { x: s.b.x + (dx / len) * e, y: s.b.y + (dy / len) * e };
-    const poly = thickSegmentPolygon(a, b, SIM.wallThicknessM);
+    const poly = thickSegmentPolygon(a, b, t);
     const pb = boundingBox(poly);
     const c0 = Math.max(0, Math.floor((pb.minX - minX) / res));
     const c1 = Math.min(W - 1, Math.floor((pb.maxX - minX) / res));

@@ -5,6 +5,7 @@ import { addObstacles, furnitureGrid } from '../draw/model';
 import { newCluster, newHotspot, placeDoor, rebuildPlan as rebuild, scalePlan, uid } from '../draw/tools';
 import type { Hazard, Plan } from '../types';
 import { isFinalExitDoor } from '../utils/exits';
+import { doorWallThickness } from '../draw/walls';
 import { polygonArea } from '../utils/geo';
 import { dropDoorRefs } from './hit';
 import type { Dlg, HazardKind } from './types';
@@ -31,7 +32,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
             const door = placed ? { ...placed, ...props } : null;
             if (!door) say(`That wall is shorter than ${w} m. Choose a narrower door or a longer wall.`);
             else {
-              const exit = isFinalExitDoor(door, plan.buildingPerimeterWorld);
+              const exit = isFinalExitDoor(door, plan.buildingPerimeterWorld, doorWallThickness(plan, door.wallId));
               edit((p) => rebuild({ ...p, doors: [...p.doors, door] }), exit ? 'Add exit' : 'Add door');
               say(exit ? 'Final exit placed in the outer wall.' : 'Interior door placed. It is a passage, not a way out of the building.');
             }

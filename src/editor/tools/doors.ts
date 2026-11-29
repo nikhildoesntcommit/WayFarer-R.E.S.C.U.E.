@@ -1,6 +1,7 @@
 /** Door (Draw step) and Exit (Mark step): tap a wall to place one, tap one to edit it. Exits only go in the outer wall. */
 import { nearestSegment, placeDoor } from '../../draw/tools';
 import { isFinalExitDoor } from '../../utils/exits';
+import { doorWallThickness } from '../../draw/walls';
 import { hitTest } from '../hit';
 import type { EditorTool } from '../types';
 
@@ -18,7 +19,7 @@ export function doorTool(asExit: boolean): EditorTool {
       if (asExit) {
         // final exits only exist in the outer wall: refuse a wall that has the building on both sides
         const probe = placeDoor(cur, near.segment.id, near.point, 1);
-        if (!probe || !isFinalExitDoor(probe, cur.buildingPerimeterWorld)) {
+        if (!probe || !isFinalExitDoor(probe, cur.buildingPerimeterWorld, doorWallThickness(cur, near.segment.id))) {
           ctx.say(ctx.lastValidation()?.perimeterClosed
             ? 'That wall is inside the building. Final exits sit in the outer wall; doors between rooms belong in the Draw step.'
             : 'Close the outer wall first, then place the exit in it.');

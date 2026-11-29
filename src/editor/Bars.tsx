@@ -5,7 +5,9 @@ import { addObstacles, movePoly, moveVertex, setWallLength, splitWall } from '..
 import { boxOf, kindOf, rotate, transformSelection, translate } from '../draw/selection';
 import { rebuildPlan, uid } from '../draw/tools';
 import type { Validation } from '../marking/validation';
-import type { Plan } from '../types';
+import type { Plan, WallKind, WallSegment } from '../types';
+import { bendWall, curveOf, rebendCurve } from '../draw/junctions';
+import { thicknessOf } from '../draw/walls';
 import { evalExpr } from '../utils/expr';
 import type { EditorMode } from './types';
 
@@ -62,22 +64,51 @@ export function NumberField({ label, value, unit, digits = 2, min = -1e6, max = 
 
 type Edit = (fn: (p: Plan) => Plan, label: string, key?: string) => void;
 
-/** The numbers of a selected wall: length, angle and where it starts; split and delete. */
+const KINDS: { k: WallKind; t: string }[] = [
+  { k: 'solid', t: 'Solid wall' }, { k: 'barrier', t: 'Half-height barrier' }, { k: 'glazed', t: 'Glazed' },
+  { k: 'partition', t: 'Movable partition' }, { k: 'fence', t: 'Fence' },
+];
+
+/**
+ * The numbers of a selected wall: length, angle and where it starts (or, for a piece of a curved wall, the curve's
+ * radius), its thickness and kind (EDIT-11); bend, straighten, split and delete.
+ */
 function WallNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; edit: Edit; remove: () => void }) {
   const wall = (plan.wallSegments ?? []).find((s) => s.id === id)!;
   const len = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
   const ang = (((Math.atan2(wall.b.y - wall.a.y, wall.b.x - wall.a.x) * 180) / Math.PI) + 360) % 360;
+  const curve = wall.curve ? curveOf(plan, id) : null;
   const setAngle = (deg: number) => {
     const r = (deg * Math.PI) / 180;
     edit((p) => rebuildPlan(moveVertex(p, wall.b, { x: wall.a.x + len * Math.cos(r), y: wall.a.y + len * Math.sin(r) })), 'Turn wall', `angle:${id}`);
   };
+  // every piece of a curved wall changes together
+  const ids = curve ? curve.ids : [id];
+  const setProps = (props: Partial<WallSegment>, label: string) =>
+    edit((p) => rebuildPlan({ ...p, wallSegments: (p.wallSegments ?? []).map((s) => (ids.includes(s.id) ? { ...s, ...props } : s)) }), label, `${label}:${id}`);
+  const hasDoors = plan.doors.some((d) => d.wallId === id);
   return (
     <span className="seg" data-testid="wall-inspector">
-      <NumberField label="Length" unit="m" value={len} min={0.1} max={1000} testId="wall-length" onSet={(v) => edit((p) => rebuildPlan(setWallLength(p, id, v)), 'Set wall length', `length:${id}`)} />
-      <NumberField label="Angle" unit="°" value={ang} digits={1} min={-360} max={720} testId="wall-angle" onSet={setAngle} />
-      <NumberField label="Start x" unit="m" value={wall.a.x} testId="wall-x" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: v, y: wall.a.y })), 'Move corner')} />
-      <NumberField label="y" unit="m" value={wall.a.y} testId="wall-y" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: wall.a.x, y: v })), 'Move corner')} />
-      <button className="btn small" onClick={() => edit((p) => rebuildPlan(splitWall(p, id, { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 }, uid('wall'))), 'Split wall')}>Split in two</button>
+      {curve ? <>
+        <NumberField label="Radius" unit="m" value={curve.radiusM} min={0.2} max={10000} testId="wall-radius" onSet={(R) => {
+          const c = Math.hypot(curve.b.x - curve.a.x, curve.b.y - curve.a.y);
+          if (R < c / 2) return;
+          const sag = Math.sign(curve.sagittaM || 1) * (R - Math.sqrt(R * R - (c * c) / 4));
+          edit((p) => rebuildPlan(rebendCurve(p, id, sag, () => uid('wall'))), 'Change curve');
+        }} />
+        <button className="btn small" data-testid="wall-straighten" onClick={() => edit((p) => rebuildPlan(rebendCurve(p, id, 0, () => uid('wall'))), 'Straighten wall')}>Straighten</button>
+      </> : <>
+        <NumberField label="Length" unit="m" value={len} min={0.1} max={1000} testId="wall-length" onSet={(v) => edit((p) => rebuildPlan(setWallLength(p, id, v)), 'Set wall length', `length:${id}`)} />
+        <NumberField label="Angle" unit="°" value={ang} digits={1} min={-360} max={720} testId="wall-angle" onSet={setAngle} />
+        <NumberField label="Start x" unit="m" value={wall.a.x} testId="wall-x" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: v, y: wall.a.y })), 'Move corner')} />
+        <NumberField label="y" unit="m" value={wall.a.y} testId="wall-y" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: wall.a.x, y: v })), 'Move corner')} />
+        {hasDoors ? null : <NumberField label="Bend by" unit="m" value={0} testId="wall-bend" min={-len / 2} max={len / 2} onSet={(v) => edit((p) => rebuildPlan(bendWall(p, id, v, () => uid('wall'))), 'Bend wall')} />}
+      </>}
+      <NumberField label="Thickness" unit="m" value={thicknessOf(wall)} min={0.02} max={2} testId="wall-thickness" onSet={(v) => setProps({ thicknessM: v }, 'Wall thickness')} />
+      <select aria-label="Kind of wall" value={wall.kind ?? 'solid'} data-testid="wall-kind" onChange={(e) => setProps({ kind: e.target.value === 'solid' ? undefined : (e.target.value as WallKind) }, 'Kind of wall')}>
+        {KINDS.map((k) => <option key={k.k} value={k.k}>{k.t}</option>)}
+      </select>
+      {curve ? null : <button className="btn small" onClick={() => edit((p) => rebuildPlan(splitWall(p, id, { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 }, uid('wall'))), 'Split wall')}>Split in two</button>}
       <button className="btn small danger" onClick={remove}>Delete wall</button>
     </span>
   );

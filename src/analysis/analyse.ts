@@ -11,6 +11,7 @@ import { buildSimContext } from '../engine/context';
 import type { SimContext } from '../engine/simTypes';
 import type { Door, Finding, Plan, SimulationResult } from '../types';
 import { isFinalExitDoor } from '../utils/exits';
+import { doorWallThickness } from '../draw/walls';
 import { closestOnSegment, dist, polygonCentroid } from '../utils/geo';
 import { peopleSources } from '../utils/sources';
 import { column, trialTable } from '../uq/table';
@@ -127,7 +128,7 @@ function proposeExit(plan: Plan, areaId: string): Door | null {
       startWorld: { x: s.a.x + ux * (t - 0.6), y: s.a.y + uy * (t - 0.6) }, endWorld: { x: s.a.x + ux * (t + 0.6), y: s.a.y + uy * (t + 0.6) },
     };
     // a new final exit can only be cut into the outer wall; an inner wall does not lead outside
-    if (!isFinalExitDoor(door, plan.buildingPerimeterWorld)) continue;
+    if (!isFinalExitDoor(door, plan.buildingPerimeterWorld, doorWallThickness(plan, door.wallId))) continue;
     bestD = c.d;
     best = door;
   }

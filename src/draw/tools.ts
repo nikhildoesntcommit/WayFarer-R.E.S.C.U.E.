@@ -1,3 +1,4 @@
+import { thicknessOf } from './walls';
 import { SEEDS, SIM } from '../constants';
 import type { Cluster, Door, GroupMix, Hotspot, Plan, WallSegment, WorldPoint, WorldPolygon } from '../types';
 import { deriveExits } from '../utils/exits';
@@ -60,7 +61,8 @@ function rectangle(minX: number, minY: number, maxX: number, maxY: number): Worl
  */
 export function deriveGeometry(plan: Plan, opts: { perimeter?: WorldPolygon; fallback?: WorldPolygon } = {}): Plan {
   const segs = plan.wallSegments ?? [];
-  const wallsWorld = segs.map((s) => thickSegmentPolygon(s.a, s.b, SIM.wallThicknessM));
+  // the engine's walls: one band per wall at its own thickness (the mitred corners of `wallPolygons` are for drawing; see walls.ts)
+  const wallsWorld = segs.map((s) => thickSegmentPolygon(s.a, s.b, thicknessOf(s)));
   let perimeter: WorldPolygon = opts.perimeter ?? [];
   if (perimeter.length < 3) {
     const fp = traceFootprint(segs);
@@ -163,5 +165,5 @@ export function rebuildPlan(p: Plan): Plan {
 
 /** Only the wall polygons: cheap enough to run on every pointer move while something is being dragged. */
 export function quickGeometry(p: Plan): Plan {
-  return { ...p, wallsWorld: (p.wallSegments ?? []).map((s) => thickSegmentPolygon(s.a, s.b, SIM.wallThicknessM)) };
+  return { ...p, wallsWorld: (p.wallSegments ?? []).map((s) => thickSegmentPolygon(s.a, s.b, thicknessOf(s))) };
 }

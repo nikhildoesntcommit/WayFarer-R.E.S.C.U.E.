@@ -1,6 +1,7 @@
 /** Picking things on the plan, and removing them: shared by the Select, Erase and placement tools. Pure functions. */
 import { deleteWall, removeObstacle } from '../draw/model';
 import { rebuildPlan } from '../draw/tools';
+import { joinCollinear } from '../draw/junctions';
 import type { Plan, WorldPoint } from '../types';
 import { closestOnSegment, dist, pointInPolygon } from '../utils/geo';
 
@@ -55,7 +56,9 @@ export function hitTest(plan: Plan, w: WorldPoint, tol: number, building: boolea
 /** The plan without the object that has this id (a wall, door, furniture, slow zone, hazard, area or hotspot). */
 export function withoutObject(p: Plan, id: string): Plan {
   if (id.startsWith('obstacle-')) return removeObstacle(p, Number(id.slice(9)));
-  if ((p.wallSegments ?? []).some((s) => s.id === id)) return rebuildPlan(deleteWall(p, id));
+  const w = (p.wallSegments ?? []).find((s) => s.id === id);
+  // a wall that went: the two walls it divided, if they are in a straight line, become one again (EDIT-11)
+  if (w) return rebuildPlan(joinCollinear(deleteWall(p, id), [w.a, w.b]));
   if (p.doors.some((d) => d.id === id)) return rebuildPlan(dropDoorRefs(p, [id]));
   if ((p.zones ?? []).some((z) => z.id === id)) return { ...p, zones: (p.zones ?? []).filter((z) => z.id !== id) };
   if (p.hazards.some((h) => h.id === id)) return { ...p, hazards: p.hazards.filter((h) => h.id !== id) };

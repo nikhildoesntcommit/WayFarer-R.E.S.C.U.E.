@@ -1,5 +1,6 @@
 /** The box tools: Room, Furniture, Stairs (slow floor), Hazard zone and Assembly area. */
 import { addWalls, rectangleWalls } from '../../draw/model';
+import { splitAtJunctions } from '../../draw/junctions';
 import { rebuildPlan, uid } from '../../draw/tools';
 import { pointInPolygon } from '../../utils/geo';
 import { boxTool } from './box';
@@ -8,7 +9,7 @@ export const room = boxTool({
   id: 'room', text: 'Room', snap: 'wall', minSide: 1,
   hint: () => 'Drag from one corner of a room to the opposite corner: four walls at once. Rooms can share walls.',
   tap: (ctx) => ctx.say('Drag from one corner of the room to the opposite corner (at least 1 m each way).'),
-  made: (ctx, _box, a, b) => ctx.edit((pl) => rebuildPlan(addWalls(pl, rectangleWalls(a, b, () => uid('wall')))), 'Add room'),
+  made: (ctx, _box, a, b) => ctx.edit((pl) => rebuildPlan(splitAtJunctions(addWalls(pl, rectangleWalls(a, b, () => uid('wall'))), () => uid('wall'))), 'Add room'),
 });
 
 export const furniture = boxTool({

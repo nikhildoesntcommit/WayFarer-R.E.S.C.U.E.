@@ -61,7 +61,7 @@ export function planToProject(plan: Plan): ProjectFile {
     metresPerCell: plan.metresPerCell,
     // a drawn plan's outline is traced from its walls; anything else keeps the outline it was given
     outline: plan.source === 'draw' ? [] : plan.buildingPerimeterWorld.map(pt),
-    walls: segs.map((s) => ({ id: s.id, a: pt(s.a), b: pt(s.b) })),
+    walls: segs.map((s) => ({ id: s.id, a: pt(s.a), b: pt(s.b), ...(s.thicknessM ? { thicknessM: s.thicknessM } : {}), ...(s.kind && s.kind !== 'solid' ? { kind: s.kind } : {}), ...(s.curve ? { curve: { ...s.curve } } : {}) })),
     ...(segs.length === 0 && plan.wallsWorld.length > 0 ? { wallPolygons: plan.wallsWorld.filter((w) => w.length >= 3).map((w) => w.map(pt)) } : {}),
     openings: plan.doors.map((d) => ({
       id: d.id, wallId: d.wallId, a: pt(d.startWorld), b: pt(d.endWorld), widthM: d.widthM,
@@ -157,7 +157,7 @@ export function projectToPlan(file: ProjectFile, notes: string[] = []): Plan {
     masterSeed: file.scenario.masterSeed,
     createdAt: file.project.createdAt,
     updatedAt: file.project.updatedAt,
-    wallSegments: l.walls.map((w) => ({ id: w.id, a: pt(w.a), b: pt(w.b) })),
+    wallSegments: l.walls.map((w) => ({ id: w.id, a: pt(w.a), b: pt(w.b), ...(w.thicknessM ? { thicknessM: w.thicknessM } : {}), ...(w.kind && w.kind !== 'solid' ? { kind: w.kind } : {}), ...(w.curve ? { curve: { ...w.curve } } : {}) })),
     clusterExitAssignment: assign,
     zones: l.slowZones.map((z) => ({ id: z.id, kind: z.kind, label: z.label, polygonWorld: z.polygon.map(pt), speedFactor: z.speedFactor })),
     ...(l.assemblyAreas?.length ? { assemblyAreas: l.assemblyAreas.map((a) => ({ id: a.id, label: a.label, polygonWorld: a.polygon.map(pt), ...(a.capacity !== undefined ? { capacity: a.capacity } : {}) })) } : {}),
