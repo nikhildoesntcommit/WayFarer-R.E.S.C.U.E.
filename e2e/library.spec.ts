@@ -108,3 +108,32 @@ test('project file: export a project with its result, import it again as a copy 
   await page.waitForURL('**/results');
   await expect(page.getByTestId('p95')).toHaveText(p95);
 });
+
+test('scenario manager: ten scenarios run unattended, one after another, and tabulate (RES-08)', async ({ page }) => {
+  let n = 0;
+  page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? `Variant ${++n}` : undefined));
+  await buildRoom(page);
+  await page.getByTestId('next').click();
+  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await page.waitForURL('**/results');
+  await page.waitForTimeout(800); // autosave debounce
+  await page.goto('/');
+  await page.getByTestId('project-scenarios').click();
+  for (let k = 1; k < 10; k++) {
+    await page.getByTestId('add-scenario').first().click();
+    await expect(page.getByTestId('scenario-row')).toHaveCount(k + 1);
+  }
+  await expect(page.getByTestId('scenario-matrix')).toContainText('not run');
+  await page.getByTestId('run-all').click();
+  await expect(page.getByTestId('batch')).toBeVisible();
+  await expect(page.getByTestId('batch')).toBeHidden({ timeout: 300_000 });
+  const rows = page.getByTestId('scenario-row');
+  await expect(rows).toHaveCount(10);
+  for (let k = 0; k < 10; k++) {
+    await expect(rows.nth(k)).toContainText('current');
+    await expect(rows.nth(k).locator('td.n').first()).toHaveText(/\d/);
+  }
+  // all ten share the seed and the plan, so all ten give the same answer
+  const p95s = await rows.evaluateAll((rs) => rs.map((r) => r.querySelector('td.n')!.textContent));
+  expect(new Set(p95s).size).toBe(1);
+});
