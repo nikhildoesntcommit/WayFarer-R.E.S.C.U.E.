@@ -1,6 +1,43 @@
+# dependencies and build output
 node_modules
 dist
+coverage
+
+# test output (Playwright writes screenshots and the report PDF to test-results/screens)
 test-results
 playwright-report
-.DS_Store
+blob-report
+*.lcov
+
+# native shell build output (Capacitor)
+ios/App/build
+ios/App/Pods
+ios/DerivedData
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+*.xcuserstate
+xcuserdata
+
+# logs, archives, local settings
+*.log
+npm-debug.log*
+*.zip
 *.local
+.env
+.env.*
+
+# operating system and editors
+.DS_Store
+.vscode
+.idea
+*.swp
+*~
+
+# scratch and temporary output
+tmp
+.tmp
+scratch
+*.tmp
+.vite

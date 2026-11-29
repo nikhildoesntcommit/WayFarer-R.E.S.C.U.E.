@@ -76,5 +76,5 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
   await expect(view).toBeEnabled({ timeout: 90_000 });
   await view.click();
   await expect(page.getByTestId('range')).toBeVisible();
-  await page.screenshot({ path: 'e2e/screens/editor-results.png', fullPage: true });
+  await page.screenshot({ path: 'test-results/screens/editor-results.png', fullPage: true });
 });

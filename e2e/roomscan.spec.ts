@@ -8,14 +8,14 @@ test('practice scan: a simulated room is scanned, reviewed and becomes an editab
   await expect(page.getByTestId('room-capture')).toBeVisible();
   await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
   await expect(page.getByTestId('room-stats')).toContainText(/6 corners/);
-  await page.screenshot({ path: 'e2e/screens/roomscan-capture.png' });
+  await page.screenshot({ path: 'test-results/screens/roomscan-capture.png' });
   await page.getByTestId('room-finish').click();
   const review = page.getByTestId('room-review');
   await expect(review).toContainText('6 corners');
   await expect(review).toContainText(/Doorway 1: (0\.9|1\.0|1\.1)/);
   await expect(review).toContainText(/Keep 2 pieces of furniture/);
   await page.waitForTimeout(300);
-  await page.screenshot({ path: 'e2e/screens/roomscan-review.png' });
+  await page.screenshot({ path: 'test-results/screens/roomscan-review.png' });
   await page.getByTestId('room-use').click();
   await page.waitForURL('**/draw');
   await expect(page.getByTestId('validation')).toContainText('Perimeter closed');

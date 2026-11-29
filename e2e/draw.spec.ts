@@ -16,7 +16,7 @@ test('draw a room, simulate 200 trials, read results', async ({ page }) => {
   expect(p95).toBeGreaterThan(5);
   expect(p95).toBeLessThan(1200);
   await expect(page.getByText('Findings', { exact: true })).toBeVisible();
-  await page.screenshot({ path: 'e2e/screens/results-draw.png' });
+  await page.screenshot({ path: 'test-results/screens/results-draw.png' });
 });
 
 test('a fire spreads in the preview: flames and smoke are drawn and people are harmed by exposure', async ({ page }) => {

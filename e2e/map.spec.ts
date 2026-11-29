@@ -16,12 +16,12 @@ test('map path: earthquake M7 at Delhi affects people and simulates to results',
   await expect(pop).toBeVisible();
   const n = Number((await pop.innerText()).replace(/[^0-9]/g, ''));
   expect(n).toBeGreaterThan(0);
-  await page.screenshot({ path: 'e2e/screens/map-affected.png' });
+  await page.screenshot({ path: 'test-results/screens/map-affected.png' });
   await page.getByTestId('begin-sim').click();
   await page.waitForURL('**/results', { timeout: 90_000 });
   await expect(page.getByTestId('p95')).toBeVisible();
   await expect(page.getByTestId('map-results')).toBeVisible();
-  await page.screenshot({ path: 'e2e/screens/map-results.png' });
+  await page.screenshot({ path: 'test-results/screens/map-results.png' });
   expect(errors).toEqual([]);
 });
 

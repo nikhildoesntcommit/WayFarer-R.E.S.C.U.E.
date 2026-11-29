@@ -19,7 +19,8 @@ export default defineConfig({
     // serviceWorkers allowed: the offline test depends on them
   },
   webServer: {
-    command: 'npm run build && npx vite preview --port 4173 --strictPort',
+    // VITE_BASE=/ because inside GitHub Actions the build would otherwise take the Pages base path (vite.config.ts)
+    command: 'VITE_BASE=/ npm run build && npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',
     reuseExistingServer: true,
     timeout: 180_000,
