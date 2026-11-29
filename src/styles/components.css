@@ -213,6 +213,8 @@ table.data td.n { text-align: right; font-family: var(--font-mono); font-variant
 .floating-actions { position: absolute; left: 8px; right: 64px; bottom: 8px; z-index: 15; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
 .floating-actions > * { pointer-events: auto; background: var(--paper); border: var(--hairline); border-radius: var(--radius); padding: 4px 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); align-items: center; flex-wrap: wrap; }
 .floating-actions:empty { display: none; }
+.hintbar { height: calc(2 * 1.35em + 12px); overflow: hidden; align-items: flex-start; }
+.hintbar > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
 /* EDIT-03: the list of commands that can be undone */
 .history-list { position: relative; }
 .history-list > summary { list-style: none; cursor: pointer; }

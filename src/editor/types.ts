@@ -52,6 +52,8 @@ export interface EditorCtx {
   say: (message: string) => void;
   open: (d: Dlg) => void;
   redraw: () => void;
+  /** re-render the editor's controls (a tool changed a mode it shows in its bar) */
+  refresh: () => void;
   /** wall snapping from an optional start point (draw/model.ts `snapPoint`); records the snap for its on-canvas indicator */
   wallSnap: (p: WorldPoint, from?: WorldPoint | null, ignorePoint?: WorldPoint | null, ignore?: Set<string>) => WorldPoint;
   gridSnap: (p: WorldPoint) => WorldPoint;

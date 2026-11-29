@@ -59,6 +59,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const [more, setMore] = useState(false);
   const [lenStr, setLenStr] = useState('');
   const [keysOpen, setKeysOpen] = useState(false);
+  const [, setTick] = useState(0);
   // EDIT-02: the layer changed (the same editor, other tools): start the layer's first tool, keep everything else
   const shownMode = useRef(mode);
   useEffect(() => {
@@ -113,7 +114,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
 
   const ctx: EditorCtx = {
     mode, plan: current, scale: () => scaleRef.current, edit, setPlan, patchPlan, pushUndo: history.push, popUndo: history.pop, say,
-    open: setDlg, redraw,
+    open: setDlg, redraw, refresh: () => setTick((t) => t + 1),
     wallSnap: (p, from, ignorePoint, ignore) => {
       const r = snapPoint(planRef.current, p, { scale: scaleRef.current, from, grid: live.current.gridStep, angle: live.current.angleSnap, ignorePoint, ignore });
       snapRef.current = r;
@@ -314,13 +315,12 @@ export function Editor({ mode }: { mode: EditorMode }) {
             <div className="floating-actions">
               <SelectionBar plan={plan} selectedId={selectedId} mode={mode} lenStr={lenStr} setLenStr={setLenStr} edit={edit} remove={deleteSelected} />
               {tool.id === 'select' ? <SelectionActions api={selApi} /> : null}
+              {tool.bar ? <span className="seg tool-bar">{tool.bar(ctx)}</span> : null}
             </div>
           </div>
           {toast ? <div className="toast" role="status">{toast}</div> : null}
-          <div className="subbar">
-            <span className="muted">{tool.hint(ctx)}</span>
-            {tool.bar?.(ctx)}
-          </div>
+          {/* a fixed height (two lines), so changing tool never resizes the canvas under the pointer */}
+          <div className="subbar hintbar"><span className="muted" title={tool.hint(ctx)}>{tool.hint(ctx)}</span></div>
           {!vertical ? toolbar : null}
           {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
         </div>

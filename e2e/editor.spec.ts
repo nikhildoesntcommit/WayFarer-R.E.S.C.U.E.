@@ -204,3 +204,23 @@ test('keyboard: one key per tool, arrow keys nudge the selection, ? lists every 
   await expect(page.getByTestId('keys-sheet')).toContainText('Wall');
   await expect(page.getByTestId('keys-sheet')).toContainText('Arrow keys');
 });
+
+test('measure: straight distance, walking route, area and the walk to the nearest exit (EDIT-23)', async ({ page }) => {
+  await buildRoom(page); // 12 x 7 m room with exits at (8, 2) and (14, 5.5)
+  await page.getByTestId('layer-building').click();
+  const canvas = page.getByTestId('plan-canvas');
+  await page.keyboard.press('m');
+  await tapWorld(page, canvas, 2, 2);
+  await tapWorld(page, canvas, 14, 2);
+  await expect(page.getByTestId('measure-readout')).toContainText('12.00 m in a straight line');
+  await page.getByTestId('measure-route').click();
+  await tapWorld(page, canvas, 4, 5);
+  await tapWorld(page, canvas, 10, 5);
+  await expect(page.getByTestId('measure-readout')).toContainText(/6\.\d\d m walking/);
+  await page.getByTestId('measure-area').click();
+  for (const [x, y] of [[2, 2], [14, 2], [14, 9], [2, 9], [2, 2]] as const) await tapWorld(page, canvas, x, y);
+  await expect(page.getByTestId('measure-readout')).toContainText('84.0 m², perimeter 38.0 m');
+  await page.getByTestId('measure-exit').click();
+  await tapWorld(page, canvas, 8, 4);
+  await expect(page.getByTestId('measure-readout')).toContainText(/m to Exit [AB] \(\d+\.\d s at 1\.34 m\/s/);
+});
