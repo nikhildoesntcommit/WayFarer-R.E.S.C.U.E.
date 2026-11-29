@@ -20,7 +20,7 @@ export function wallTool(): EditorTool {
     up: (ctx, e) => {
       const start = e.start ?? ctx.wallSnap(e.w, chain);
       const p = ctx.wallSnap(e.w, e.start && dist(e.start, e.w) >= MIN_WALL_M ? e.start : chain);
-      const add = (a: WorldPoint, b: WorldPoint) => ctx.edit((pl) => rebuildPlan(addWalls(pl, [{ id: uid('wall'), a, b }])));
+      const add = (a: WorldPoint, b: WorldPoint) => ctx.edit((pl) => rebuildPlan(addWalls(pl, [{ id: uid('wall'), a, b }])), 'Add wall');
       if (dist(start, p) >= MIN_WALL_M) { add(start, p); chain = p; }
       else if (!chain) chain = p;
       else if (dist(chain, p) < MIN_WALL_M) chain = null;

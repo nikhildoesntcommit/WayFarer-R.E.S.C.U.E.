@@ -18,7 +18,7 @@ import { polygonArea } from '../utils/geo';
 import { SelectionBar, ValidationBar } from './Bars';
 import { useChecks } from './checks';
 import { fileToUnderlay } from './files';
-import { withoutObject } from './hit';
+import { objectName, withoutObject } from './hit';
 import { useHistory } from './history';
 import { InspectorContent } from './Inspector';
 import { crosshair, snapIndicator } from './paint';
@@ -82,10 +82,10 @@ export function Editor({ mode }: { mode: EditorMode }) {
     setToast(m);
     window.setTimeout(() => setToast((cur) => (cur === m ? '' : cur)), 4000);
   }, []);
-  const edit = useCallback((fn: (p: Plan) => Plan) => {
+  const edit = useCallback((fn: (p: Plan) => Plan, label: string, key?: string) => {
     const cur = planRef.current;
     if (!cur) return;
-    history.push(cur);
+    history.push(cur, label, key);
     patchPlan(fn);
   }, [history, patchPlan]);
   const setPoly = useCallback((fn: (p: WorldPolygon) => WorldPolygon) => { live.current.poly = fn(live.current.poly); setPolyState(live.current.poly); }, []);
@@ -137,7 +137,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
       setDlg({ k: 'areaNew', poly: pts, areaM2: areaM2 ?? polygonArea(pts) });
     },
     lastValidation: () => live.current.lastValidation,
-    removeById: (id) => edit((p) => withoutObject(p, id)),
+    removeById: (id) => edit((p) => withoutObject(p, id), `Delete ${objectName(planRef.current, id)}`),
   };
   const snapOf = (t: EditorTool, w: WorldPoint, from: WorldPoint | null): WorldPoint =>
     t.snapAt ? t.snapAt(ctx, w, from) : t.snap === 'wall' ? ctx.wallSnap(w, null) : t.snap === 'grid' ? ctx.gridSnap(w) : w;
@@ -157,7 +157,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     if (!id || !planRef.current) return;
     live.current.selectedId = null;
     setSelectedId(null);
-    edit((p) => withoutObject(p, id));
+    edit((p) => withoutObject(p, id), `Delete ${objectName(planRef.current, id)}`);
   }, [edit]);
 
   useEffect(() => {
@@ -218,7 +218,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     if (!file) return;
     try {
       const { dataUrl, aspect } = await fileToUnderlay(file);
-      edit((p) => ({ ...p, underlay: { dataUrl, x: 0, y: 0, widthM: 20, heightM: 20 * aspect, opacity: 0.55 } }));
+      edit((p) => ({ ...p, underlay: { dataUrl, x: 0, y: 0, widthM: 20, heightM: 20 * aspect, opacity: 0.55 } }), 'Add picture');
       say('Picture added. Use Calibrate on two points of the picture whose real distance you know, then trace the walls over it.');
       changeTool('calibrate');
       window.setTimeout(fitPlan, 50);
@@ -228,7 +228,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     if (!file) return;
     try {
       const p = importPlanJSON(await file.text());
-      history.push(plan);
+      history.push(plan, 'Open file');
       setPlan(p);
       window.setTimeout(fitPlan, 50);
     } catch (e) {
@@ -252,6 +252,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     <div className="screen">
       <TopBar
         mode={mode} plan={plan} rename={(name) => patchPlan((p) => ({ ...p, name }))} canUndo={history.canUndo} canRedo={history.canRedo}
+        undoLabel={history.undoLabel} redoLabel={history.redoLabel} undoList={history.undoList} undoSteps={(n) => { history.back(n); cancelDraft(); }}
         undo={undo} redo={redo} fit={fitPlan} more={more} toggleMore={() => setMore((m) => !m)} nextOk={nextOk}
         next={() => nav(mode === 'draw' ? '/mark' : '/simulate')} back={() => nav('/')}
         layer={(m) => { if (m !== mode) { cancelDraft(); nav(m === 'draw' ? '/draw' : '/mark'); } }}
@@ -262,7 +263,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           mode={mode} plan={plan} gridStep={gridStep} cycleGrid={() => setGridStep(GRID_STEPS[(GRID_STEPS.indexOf(gridStep as 0.25) + 1) % GRID_STEPS.length]!)}
           angleSnap={angleSnap} toggleAngle={() => setAngleSnap((v) => !v)} dims={dims} toggleDims={() => setDims((v) => !v)}
           setOpacity={(v) => patchPlan((p) => (p.underlay ? { ...p, underlay: { ...p.underlay, opacity: v } } : p))}
-          removePicture={() => edit((p) => ({ ...p, underlay: undefined }))}
+          removePicture={() => edit((p) => ({ ...p, underlay: undefined }), 'Remove picture')}
           pickImage={(f) => void pickImage(f)} openFile={(f) => void openFile(f)}
           saveFile={() => downloadText(`${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`, exportPlanJSON(plan))}
           openScenario={() => setDlg({ k: 'scenario' })}

@@ -99,3 +99,33 @@ test('one editor, two layers: a door is added while marking, without leaving the
   await page.getByTestId('undo').click();
   await expect(exitRow).toHaveAttribute('title', /^2 final exit/);
 });
+
+test('named history: "Undo Move wall", a list to undo back to, and the history is still there after a reload (EDIT-03)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await dragWall(page, canvas, [2, 2], [14, 2]);
+  await dragWall(page, canvas, [14, 2], [14, 9]);
+  await dragWall(page, canvas, [14, 9], [2, 9]);
+  await dragWall(page, canvas, [2, 9], [2, 2]);
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Add wall');
+  // move the bottom wall: one command, named for what it did
+  await page.getByTestId('tool-select').click();
+  await dragWall(page, canvas, [8, 2], [8, 1]);
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Move wall');
+  await page.getByTestId('history').locator('summary').click();
+  await expect(page.getByTestId('history').locator('li')).toHaveText(['Move wall', 'Add wall', 'Add wall', 'Add wall', 'Add wall']);
+  await page.getByTestId('history').locator('summary').click();
+  // after a reload the history is still there and still undoes
+  await page.waitForTimeout(1500); // autosave and history save
+  await page.reload();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Move wall', { timeout: 10_000 });
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('redo')).toHaveAttribute('aria-label', 'Redo Move wall');
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Add wall');
+  // undo back to before the second wall in one step from the list
+  await page.getByTestId('history').locator('summary').click();
+  await page.getByTestId('history').locator('li').nth(2).getByRole('button').click();
+  await expect(page.getByTestId('history').locator('li')).toHaveCount(1);
+});

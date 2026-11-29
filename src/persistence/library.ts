@@ -201,15 +201,18 @@ export async function purgeDeleted(olderThanMs: number, now = Date.now()): Promi
   for (const m of metas) {
     if (!m.deletedAt || now - m.deletedAt < olderThanMs) continue;
     const results = await d.getAllKeysFromIndex('results', 'by-plan', m.id);
-    const tx = d.transaction(['plans', 'meta', 'results'], 'readwrite');
+    const tx = d.transaction(['plans', 'meta', 'results', 'history'], 'readwrite');
     await tx.objectStore('plans').delete(m.id);
     await tx.objectStore('meta').delete(m.id);
+    await tx.objectStore('history').delete(m.id);
     for (const k of results) await tx.objectStore('results').delete(k);
     await tx.done;
     n++;
   }
-  // pictures no plan refers to any more
-  const refs = new Set((await d.getAll('plans')).map((p) => p.underlay?.dataUrl ?? '').filter((u) => u.startsWith('attachment:')).map((u) => u.slice('attachment:'.length)));
+  // pictures no plan refers to any more, in the library or in an editor's undo history (EDIT-03)
+  const histories = await d.getAll('history');
+  const plans = [...(await d.getAll('plans')), ...histories.flatMap((h) => [...h.undo, ...h.redo].map((e) => e.plan))];
+  const refs = new Set(plans.map((p) => p.underlay?.dataUrl ?? '').filter((u) => u.startsWith('attachment:')).map((u) => u.slice('attachment:'.length)));
   for (const k of await d.getAllKeys('attachments')) if (!refs.has(k)) await d.delete('attachments', k);
   return n;
 }
@@ -308,8 +311,8 @@ export function resultBytes(r: SimulationResult): number {
 /** Remove everything the app stores on this device: plans, results, scenarios, settings. */
 export async function wipeEverything(): Promise<void> {
   const d = await db();
-  const tx = d.transaction(['plans', 'results', 'meta', 'scenarios', 'settings', 'attachments'], 'readwrite');
-  await Promise.all([tx.objectStore('attachments').clear(), tx.objectStore('plans').clear(), tx.objectStore('results').clear(), tx.objectStore('meta').clear(), tx.objectStore('scenarios').clear(), tx.objectStore('settings').clear()]);
+  const tx = d.transaction(['plans', 'results', 'meta', 'scenarios', 'settings', 'attachments', 'history'], 'readwrite');
+  await Promise.all([tx.objectStore('history').clear(), tx.objectStore('attachments').clear(), tx.objectStore('plans').clear(), tx.objectStore('results').clear(), tx.objectStore('meta').clear(), tx.objectStore('scenarios').clear(), tx.objectStore('settings').clear()]);
   await tx.done;
 }
 

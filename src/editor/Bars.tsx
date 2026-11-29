@@ -35,7 +35,7 @@ export function ValidationBar({ shown, nextOk, quick, mode }: { shown: Validatio
 /** Typed length, split and delete for a selected wall; duplicate and delete for selected furniture. */
 export function SelectionBar({ plan, selectedId, mode, lenStr, setLenStr, edit, remove }: {
   plan: Plan; selectedId: string | null; mode: EditorMode; lenStr: string; setLenStr: (s: string) => void;
-  edit: (fn: (p: Plan) => Plan) => void; remove: () => void;
+  edit: (fn: (p: Plan) => Plan, label: string, key?: string) => void; remove: () => void;
 }) {
   if (mode !== 'draw' || !selectedId) return null;
   const wall = (plan.wallSegments ?? []).find((s) => s.id === selectedId);
@@ -48,9 +48,9 @@ export function SelectionBar({ plan, selectedId, mode, lenStr, setLenStr, edit, 
           <input value={lenStr} inputMode="decimal" style={{ width: '5.5em' }} aria-label="Wall length in metres" data-testid="wall-length"
             onChange={(e) => setLenStr(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget.nextElementSibling as HTMLButtonElement | null)?.click(); }} />
-          <button className="btn small" data-testid="wall-length-set" disabled={!ok} onClick={() => edit((p) => rebuildPlan(setWallLength(p, wall.id, Number(lenStr))))}>Set</button>
+          <button className="btn small" data-testid="wall-length-set" disabled={!ok} onClick={() => edit((p) => rebuildPlan(setWallLength(p, wall.id, Number(lenStr))), 'Set wall length', `length:${wall.id}`)}>Set</button>
         </label>
-        <button className="btn small" onClick={() => edit((p) => rebuildPlan(splitWall(p, wall.id, { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 }, uid('wall'))))}>Split in two</button>
+        <button className="btn small" onClick={() => edit((p) => rebuildPlan(splitWall(p, wall.id, { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 }, uid('wall'))), 'Split wall')}>Split in two</button>
         <button className="btn small danger" onClick={remove}>Delete wall</button>
       </span>
     );
@@ -59,7 +59,7 @@ export function SelectionBar({ plan, selectedId, mode, lenStr, setLenStr, edit, 
   if (k < 0 || !plan.obstaclesWorld[k]) return null;
   return (
     <span className="seg">
-      <button className="btn small" onClick={() => edit((p) => addObstacles(p, [movePoly(p.obstaclesWorld[k]!, 0.5, -0.5)], p.obstacleLabels?.[k] ?? '', () => uid('obstacle')))}>Duplicate</button>
+      <button className="btn small" onClick={() => edit((p) => addObstacles(p, [movePoly(p.obstaclesWorld[k]!, 0.5, -0.5)], p.obstacleLabels?.[k] ?? '', () => uid('obstacle')), 'Duplicate furniture')}>Duplicate</button>
       <button className="btn small danger" onClick={remove}>Delete</button>
     </span>
   );

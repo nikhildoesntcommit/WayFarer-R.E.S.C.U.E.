@@ -1,5 +1,5 @@
 /** Eraser (Draw step: doors, walls, furniture, slow floor) and Erase (Mark step: exits' blocks, areas, hotspots, hazards). */
-import { hitTest, withoutObject } from '../hit';
+import { hitTest, objectName, withoutObject } from '../hit';
 import type { EditorTool } from '../types';
 
 export const erase: EditorTool = {
@@ -12,7 +12,7 @@ export const erase: EditorTool = {
     if (!h) return;
     // a blocked exit: the first tap of the eraser removes the block, not the exit
     const blockId = h.type === 'door' && ctx.mode === 'mark' ? cur.hazards.find((x) => x.kind === 'blocked_exit' && x.doorId === h.id)?.id : undefined;
-    ctx.edit((pl) => withoutObject(pl, blockId ?? h.id));
+    ctx.edit((pl) => withoutObject(pl, blockId ?? h.id), blockId ? 'Remove block' : `Erase ${objectName(cur, h.id)}`);
   },
 };
 

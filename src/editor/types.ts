@@ -41,12 +41,12 @@ export interface EditorCtx {
   plan: () => Plan | null;
   /** pixels per metre at the last paint */
   scale: () => number;
-  /** apply an edit with undo history */
-  edit: (fn: (p: Plan) => Plan) => void;
+  /** apply an edit as a named command in the history ("Move wall"); `key` joins quick repeats on the same thing (EDIT-03) */
+  edit: (fn: (p: Plan) => Plan, label: string, key?: string) => void;
   /** replace the plan (no history entry); `pushUndo` records one by hand */
   setPlan: (p: Plan) => void;
   patchPlan: (fn: (p: Plan) => Plan) => void;
-  pushUndo: (p: Plan) => void;
+  pushUndo: (p: Plan, label: string) => void;
   /** drop the last history entry (an edit that was refused after it began) */
   popUndo: () => void;
   say: (message: string) => void;

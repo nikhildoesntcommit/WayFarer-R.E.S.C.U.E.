@@ -67,3 +67,19 @@ export function withoutObject(p: Plan, id: string): Plan {
     clusterExitAssignment: Object.fromEntries(Object.entries(p.clusterExitAssignment ?? {}).filter(([k]) => k !== id)),
   };
 }
+
+/** What the object with this id is, in words, for the names of commands ("Delete wall"). */
+export function objectName(p: Plan | null, id: string): string {
+  if (!p) return 'item';
+  if (id.startsWith('obstacle-')) return 'furniture';
+  if ((p.wallSegments ?? []).some((s) => s.id === id)) return 'wall';
+  const door = p.doors.find((d) => d.id === id);
+  if (door) return door.isExit ? 'exit' : 'door';
+  if ((p.zones ?? []).some((z) => z.id === id)) return 'slow floor';
+  const h = p.hazards.find((x) => x.id === id);
+  if (h) return h.kind === 'fire_origin' ? 'fire' : h.kind === 'blocked_exit' ? 'block' : 'hazard zone';
+  if ((p.assemblyAreas ?? []).some((a) => a.id === id)) return 'assembly area';
+  if ((p.hotspots ?? []).some((x) => x.id === id)) return 'hotspot';
+  return 'people area';
+}
+

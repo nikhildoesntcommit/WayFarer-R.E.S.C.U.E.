@@ -38,6 +38,19 @@ export interface WayfarerDB extends DBSchema {
   attachments: { key: string; value: { hash: string; dataUrl: string; bytes: number } };
   scenarios: { key: string; value: MapScenario };
   settings: { key: string; value: { name: string; value: unknown } };
+  /** EDIT-03: the editor's named undo and redo history of each plan, so that it survives a reload */
+  history: { key: string; value: StoredHistory };
+}
+
+/** One step of the editor's history: the plan before a command, and the command's name ("Move wall"). */
+export interface HistoryEntry { label: string; plan: Plan }
+
+export interface StoredHistory {
+  planId: string;
+  /** `updatedAt` of the plan this history leads to: a history that does not end at the stored plan is not used */
+  current: number;
+  undo: HistoryEntry[];
+  redo: HistoryEntry[];
 }
 
 const DB_NAME = 'wayfarer-db';
@@ -47,7 +60,7 @@ let dbPromise: Promise<IDBPDatabase<WayfarerDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<WayfarerDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<WayfarerDB>(DB_NAME, 3, {
+    dbPromise = openDB<WayfarerDB>(DB_NAME, 4, {
       upgrade(d, oldVersion) {
         if (oldVersion < 1) {
           const plans = d.createObjectStore('plans', { keyPath: 'id' });
@@ -60,6 +73,7 @@ export function db(): Promise<IDBPDatabase<WayfarerDB>> {
           d.createObjectStore('meta', { keyPath: 'id' }).createIndex('by-project', 'projectId');
         }
         if (oldVersion < 3) d.createObjectStore('attachments', { keyPath: 'hash' });
+        if (oldVersion < 4) d.createObjectStore('history', { keyPath: 'planId' });
       },
     });
   }
@@ -251,3 +265,19 @@ export async function initPersistence(): Promise<void> {
     }, AUTOSAVE_DEBOUNCE_MS);
   });
 }
+
+/** EDIT-03: keep the editor's history of a plan (pictures are stored once, as for the plan itself). */
+export async function saveHistory(h: StoredHistory): Promise<void> {
+  const strip = async (e: HistoryEntry): Promise<HistoryEntry> => ({ label: e.label, plan: await detachAttachments(e.plan) });
+  const stored: StoredHistory = { ...h, undo: await Promise.all(h.undo.map(strip)), redo: await Promise.all(h.redo.map(strip)) };
+  await (await db()).put('history', stored);
+}
+
+/** The stored history of a plan, if it ends at the plan as it is now. */
+export async function loadHistory(planId: string, current: number): Promise<StoredHistory | null> {
+  const h = await (await db()).get('history', planId);
+  if (!h || h.current !== current) return null;
+  const back = async (e: HistoryEntry): Promise<HistoryEntry> => ({ label: e.label, plan: await attachAttachments(e.plan) });
+  return { ...h, undo: await Promise.all(h.undo.map(back)), redo: await Promise.all(h.redo.map(back)) };
+}
+

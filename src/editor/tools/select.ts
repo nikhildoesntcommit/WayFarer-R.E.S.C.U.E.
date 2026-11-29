@@ -24,6 +24,12 @@ type Drag =
   | { k: 'hotspot'; id: string }
   | { k: 'fire'; id: string };
 
+/** The name of each kind of drag as a command in the history (EDIT-03). */
+const DRAG_NAMES: Record<Drag['k'], string> = {
+  vertex: 'Move corner', wall: 'Move wall', door: 'Slide door', obstacle: 'Move furniture', zone: 'Move slow floor',
+  area: 'Move people area', areaVertex: 'Reshape people area', hotspot: 'Move hotspot', fire: 'Move fire',
+};
+
 /** What a press at `w` would grab. */
 function grab(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number): Drag | null {
   if (ctx.mode === 'draw') {
@@ -106,7 +112,7 @@ export function selectTool(): EditorTool {
       const d = drag;
       if (d) {
         if (!d.moved && dist(e.w, d.start) * ctx.scale() < 4) return true;
-        if (!d.moved) { d.moved = true; ctx.pushUndo(d.origin); }
+        if (!d.moved) { d.moved = true; ctx.pushUndo(d.origin, DRAG_NAMES[d.what.k]); }
         // cheap geometry while dragging; the full rebuild (outline, exits) happens on release
         ctx.preview(quickGeometry(applyDrag(ctx, d.what, d.origin, d.start, e.w)));
       }

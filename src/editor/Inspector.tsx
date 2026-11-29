@@ -13,7 +13,7 @@ export interface InspectorProps {
   dlg: NonNullable<Dlg>;
   plan: Plan;
   close: () => void;
-  edit: (fn: (p: Plan) => Plan) => void;
+  edit: (fn: (p: Plan) => Plan, label: string, key?: string) => void;
   say: (m: string) => void;
   clearPoly: () => void;
   fitPlan: () => void;
@@ -32,7 +32,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
             if (!door) say(`That wall is shorter than ${w} m. Choose a narrower door or a longer wall.`);
             else {
               const exit = isFinalExitDoor(door, plan.buildingPerimeterWorld);
-              edit((p) => rebuild({ ...p, doors: [...p.doors, door] }));
+              edit((p) => rebuild({ ...p, doors: [...p.doors, door] }), exit ? 'Add exit' : 'Add door');
               say(exit ? 'Final exit placed in the outer wall.' : 'Interior door placed. It is a passage, not a way out of the building.');
             }
             close();
@@ -50,7 +50,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           initial={d}
           onCancel={close}
           onDelete={() => {
-            edit((p) => rebuild(dropDoorRefs(p, [d.id])));
+            edit((p) => rebuild(dropDoorRefs(p, [d.id])), d.isExit ? 'Delete exit' : 'Delete door');
             close();
           }}
           onOk={(w, props) => {
@@ -58,7 +58,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
             const moved = placeDoor(plan, d.wallId, mid, w);
             const keep = { id: d.id, wallId: d.wallId, isExit: d.isExit };
             if (!moved) say('That wall is too short for the new width.');
-            else edit((p) => rebuild({ ...p, doors: p.doors.map((x) => (x.id === d.id ? { ...moved, ...keep, ...props } : x)) }));
+            else edit((p) => rebuild({ ...p, doors: p.doors.map((x) => (x.id === d.id ? { ...moved, ...keep, ...props } : x)) }), d.isExit ? 'Change exit' : 'Change door');
             close();
           }}
         />
@@ -74,7 +74,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           onOk={({ label, people, mix }) => {
             const c = newCluster(plan.clusters.length + 1, dlg.poly, people, mix);
             if (label) c.label = label;
-            edit((p) => rebuild({ ...p, clusters: [...p.clusters, c] }));
+            edit((p) => rebuild({ ...p, clusters: [...p.clusters, c] }), 'Add people area');
             clearPoly();
             close();
           }}
@@ -93,9 +93,9 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           initialPeople={c.people}
           initialMix={c.groupMix ?? DEFAULT_MIX}
           onCancel={close}
-          onDelete={() => { edit((p) => ({ ...p, clusters: p.clusters.filter((x) => x.id !== c.id) })); close(); }}
+          onDelete={() => { edit((p) => ({ ...p, clusters: p.clusters.filter((x) => x.id !== c.id) }), 'Delete people area'); close(); }}
           onOk={({ label, people, mix }) => {
-            edit((p) => ({ ...p, clusters: p.clusters.map((x) => (x.id === c.id ? { ...x, label: label || x.label, people, groupMix: mix } : x)) }));
+            edit((p) => ({ ...p, clusters: p.clusters.map((x) => (x.id === c.id ? { ...x, label: label || x.label, people, groupMix: mix } : x)) }), 'Change people area');
             close();
           }}
         />
@@ -111,7 +111,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           onOk={({ label, people, mix, radiusM }) => {
             const h = newHotspot((plan.hotspots ?? []).length + 1, dlg.at, people, radiusM, mix);
             if (label) h.label = label;
-            edit((p) => ({ ...p, hotspots: [...(p.hotspots ?? []), h] }));
+            edit((p) => ({ ...p, hotspots: [...(p.hotspots ?? []), h] }), 'Add hotspot');
             close();
           }}
         />
@@ -129,9 +129,9 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           initialMix={h.groupMix ?? DEFAULT_MIX}
           initialRadius={h.radiusM}
           onCancel={close}
-          onDelete={() => { edit((p) => ({ ...p, hotspots: (p.hotspots ?? []).filter((x) => x.id !== h.id) })); close(); }}
+          onDelete={() => { edit((p) => ({ ...p, hotspots: (p.hotspots ?? []).filter((x) => x.id !== h.id) }), 'Delete hotspot'); close(); }}
           onOk={({ label, people, mix, radiusM }) => {
-            edit((p) => ({ ...p, hotspots: (p.hotspots ?? []).map((x) => (x.id === h.id ? { ...x, label: label || x.label, people, groupMix: mix, radiusM } : x)) }));
+            edit((p) => ({ ...p, hotspots: (p.hotspots ?? []).map((x) => (x.id === h.id ? { ...x, label: label || x.label, people, groupMix: mix, radiusM } : x)) }), 'Change hotspot');
             close();
           }}
         />
@@ -151,13 +151,13 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           help={helps[dlg.hk]}
           initial={existing?.activeAtSeconds ?? 30}
           onCancel={() => { close(); clearPoly(); }}
-          onDelete={existing ? () => { edit((p) => ({ ...p, hazards: p.hazards.filter((h) => h.id !== existing.id) })); close(); } : undefined}
+          onDelete={existing ? () => { edit((p) => ({ ...p, hazards: p.hazards.filter((h) => h.id !== existing.id) }), `Remove ${titles[dlg.hk].toLowerCase()}`); close(); } : undefined}
           onOk={(t) => {
             if (existing) {
-              edit((p) => ({ ...p, hazards: p.hazards.map((h) => (h.id === existing.id ? { ...h, activeAtSeconds: t } : h)) }));
+              edit((p) => ({ ...p, hazards: p.hazards.map((h) => (h.id === existing.id ? { ...h, activeAtSeconds: t } : h)) }), `Change ${titles[dlg.hk].toLowerCase()}`);
             } else {
               const hz: Hazard = { id: uid('haz'), kind: dlg.hk, activeAtSeconds: t, doorId: dlg.doorId, polygonWorld: dlg.poly };
-              edit((p) => ({ ...p, hazards: [...p.hazards, hz] }));
+              edit((p) => ({ ...p, hazards: [...p.hazards, hz] }), dlg.hk === 'blocked_exit' ? 'Block exit' : `Add ${titles[dlg.hk].toLowerCase()}`);
             }
             clearPoly();
             close();
@@ -172,7 +172,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           onCancel={close}
           onOk={(real) => {
             const f = dlg.factor(real);
-            edit((p) => scalePlan(p, f));
+            edit((p) => scalePlan(p, f), 'Rescale plan');
             close();
             window.setTimeout(fitPlan, 0);
           }}
@@ -191,7 +191,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
             const pieces = rows === 1 && cols === 1 ? [dlg.poly] : furnitureGrid(dlg.poly, rows, cols, itemW, itemD);
             if (pieces.length === 0) say('Those pieces do not fit in the box with room to walk between them.');
             else {
-              edit((p) => addObstacles(p, pieces, label, () => uid('obstacle')));
+              edit((p) => addObstacles(p, pieces, label, () => uid('obstacle')), 'Add furniture');
             }
             close();
           }}
@@ -204,10 +204,10 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
         <AssemblyDialog
           initial={existing}
           onCancel={close}
-          onDelete={existing ? () => { edit((p) => ({ ...p, assemblyAreas: (p.assemblyAreas ?? []).filter((a) => a.id !== existing.id) })); close(); } : undefined}
+          onDelete={existing ? () => { edit((p) => ({ ...p, assemblyAreas: (p.assemblyAreas ?? []).filter((a) => a.id !== existing.id) }), 'Delete assembly area'); close(); } : undefined}
           onOk={(label, capacity) => {
-            if (existing) edit((p) => ({ ...p, assemblyAreas: (p.assemblyAreas ?? []).map((a) => (a.id === existing.id ? { ...a, label, capacity } : a)) }));
-            else if (dlg.poly) edit((p) => ({ ...p, assemblyAreas: [...(p.assemblyAreas ?? []), { id: uid('assembly'), label, polygonWorld: dlg.poly!, capacity }] }));
+            if (existing) edit((p) => ({ ...p, assemblyAreas: (p.assemblyAreas ?? []).map((a) => (a.id === existing.id ? { ...a, label, capacity } : a)) }), 'Change assembly area');
+            else if (dlg.poly) edit((p) => ({ ...p, assemblyAreas: [...(p.assemblyAreas ?? []), { id: uid('assembly'), label, polygonWorld: dlg.poly!, capacity }] }), 'Add assembly area');
             close();
           }}
         />
@@ -218,7 +218,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
         <ZoneDialog
           onCancel={close}
           onOk={(kind, factor) => {
-            edit((p) => ({ ...p, zones: [...(p.zones ?? []), { id: uid('slow'), kind, label: SPEED_ZONES[kind].label, polygonWorld: dlg.poly, speedFactor: factor }] }));
+            edit((p) => ({ ...p, zones: [...(p.zones ?? []), { id: uid('slow'), kind, label: SPEED_ZONES[kind].label, polygonWorld: dlg.poly, speedFactor: factor }] }), 'Add slow floor');
             close();
           }}
         />
@@ -232,9 +232,9 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           initialKind={z.kind}
           initialFactor={z.speedFactor}
           onCancel={close}
-          onDelete={() => { edit((p) => ({ ...p, zones: (p.zones ?? []).filter((x) => x.id !== z.id) })); close(); }}
+          onDelete={() => { edit((p) => ({ ...p, zones: (p.zones ?? []).filter((x) => x.id !== z.id) }), 'Delete slow floor'); close(); }}
           onOk={(kind, factor) => {
-            edit((p) => ({ ...p, zones: (p.zones ?? []).map((x) => (x.id === z.id ? { ...x, kind, label: SPEED_ZONES[kind].label, speedFactor: factor } : x)) }));
+            edit((p) => ({ ...p, zones: (p.zones ?? []).map((x) => (x.id === z.id ? { ...x, kind, label: SPEED_ZONES[kind].label, speedFactor: factor } : x)) }), 'Change slow floor');
             close();
           }}
         />
@@ -249,7 +249,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           targetS={plan.targetTimeS}
           targetSource={plan.targetSource}
           onCancel={close}
-          onOk={(alarmS, response, maxTimeS, target) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response, maxTimeS, targetTimeS: target.s, targetSource: target.s ? target.source : undefined })); close(); }}
+          onOk={(alarmS, response, maxTimeS, target) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response, maxTimeS, targetTimeS: target.s, targetSource: target.s ? target.source : undefined }), 'Change alarm and response'); close(); }}
         />
       );
     }
@@ -259,10 +259,10 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
         <ZoneHazardDialog
           initial={existing ? { activeAtSeconds: existing.activeAtSeconds, effect: existing.effect ?? 'lethal', speedFactor: existing.speedFactor ?? 0.5, lethalAfterS: existing.lethalAfterS ?? 0 } : undefined}
           onCancel={close}
-          onDelete={existing ? () => { edit((p) => ({ ...p, hazards: p.hazards.filter((h) => h.id !== existing.id) })); close(); } : undefined}
+          onDelete={existing ? () => { edit((p) => ({ ...p, hazards: p.hazards.filter((h) => h.id !== existing.id) }), 'Delete hazard zone'); close(); } : undefined}
           onOk={(v) => {
-            if (existing) edit((p) => ({ ...p, hazards: p.hazards.map((h) => (h.id === existing.id ? { ...h, ...v } : h)) }));
-            else if (dlg.poly) edit((p) => ({ ...p, hazards: [...p.hazards, { id: uid('haz'), kind: 'no_go_zone', polygonWorld: dlg.poly, ...v }] }));
+            if (existing) edit((p) => ({ ...p, hazards: p.hazards.map((h) => (h.id === existing.id ? { ...h, ...v } : h)) }), 'Change hazard zone');
+            else if (dlg.poly) edit((p) => ({ ...p, hazards: [...p.hazards, { id: uid('haz'), kind: 'no_go_zone', polygonWorld: dlg.poly, ...v }] }), 'Add hazard zone');
             close();
           }}
         />

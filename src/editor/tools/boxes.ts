@@ -8,7 +8,7 @@ export const room = boxTool({
   id: 'room', text: 'Room', snap: 'wall', minSide: 1,
   hint: () => 'Drag from one corner of a room to the opposite corner: four walls at once. Rooms can share walls.',
   tap: (ctx) => ctx.say('Drag from one corner of the room to the opposite corner (at least 1 m each way).'),
-  made: (ctx, _box, a, b) => ctx.edit((pl) => rebuildPlan(addWalls(pl, rectangleWalls(a, b, () => uid('wall'))))),
+  made: (ctx, _box, a, b) => ctx.edit((pl) => rebuildPlan(addWalls(pl, rectangleWalls(a, b, () => uid('wall')))), 'Add room'),
 });
 
 export const furniture = boxTool({
