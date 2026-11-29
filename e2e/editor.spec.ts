@@ -432,3 +432,42 @@ test('furniture library: an auditorium of 400 seats in aisled blocks in well und
   await tapWorld(page, canvas, 4.6, 13.5);
   await expect(page.getByTestId('shape-inspector')).toBeVisible();
 });
+
+test('notes: text, dimension, arrow, title block and north arrow, printed with the plan in the report (EDIT-17)', async ({ page }) => {
+  await buildRoom(page);
+  await page.getByTestId('layer-building').click();
+  const canvas = page.getByTestId('plan-canvas');
+  await page.keyboard.press('n');
+  await page.getByTestId('note-input').fill('Chemistry store');
+  await tapWorld(page, canvas, 5, 8);
+  await page.getByTestId('note-dimension').click();
+  await tapWorld(page, canvas, 2, 1);
+  await tapWorld(page, canvas, 14, 1);
+  await page.getByTestId('note-arrow').click();
+  await page.getByTestId('note-input').fill('Main exit');
+  await tapWorld(page, canvas, 11, 0);
+  await tapWorld(page, canvas, 8.5, 1.8);
+  await page.getByTestId('note-title').click();
+  await tapWorld(page, canvas, 0, 12);
+  await page.getByTestId('note-north').click();
+  await page.getByTestId('north-deg').fill('20');
+  await page.getByTestId('north-set').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Set north');
+  // a note can be selected and its text changed
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 5, 8);
+  await page.getByTestId('note-edit').fill('Chemistry store (locked)');
+  await page.getByTestId('note-edit').press('Enter');
+  // run it and open the report: the plan it prints carries the notes
+  await page.getByTestId('layer-people').click();
+  await page.getByTestId('next').click();
+  await toResults(page, 120_000);
+  await page.getByTestId('open-report').click();
+  await page.waitForURL('**/report');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-json').click()]);
+  const json = await (await import('node:fs/promises')).readFile((await download.path())!, 'utf8');
+  expect(json).toContain('Chemistry store (locked)');
+  expect(json).toContain('Main exit');
+  expect(json).toMatch(/"northDeg":\s*20/);
+  await page.locator('.report-map canvas').first().screenshot({ path: 'test-results/screens/report-notes.png' });
+});

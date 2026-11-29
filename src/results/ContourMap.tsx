@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { CONTOUR } from '../constants';
 import { motionReduced } from '../settings';
-import { COLOURS, label, renderPlan, rgba, scaleBar } from '../draw/render';
+import { COLOURS, framePoints, label, renderPlan, rgba, scaleBar } from '../draw/render';
 import type { Plan, SimulationResult } from '../types';
 import { boundingBox } from '../utils/geo';
 import { chainSegments, contourSegments, labelAnchor } from '../utils/contour';
@@ -174,7 +174,7 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
 
   return (
     <figure className="contour-box" aria-label="Crowd density map">
-      <PlanCanvas ref={canvas} paint={paint} initialFit={plan.buildingPerimeterWorld} cursor="grab" panMode ariaLabel="Peak crowd density, persons per square metre" />
+      <PlanCanvas ref={canvas} paint={paint} initialFit={framePoints(plan)} cursor="grab" panMode ariaLabel="Peak crowd density, persons per square metre" />
       <figcaption className="label">
         Peak density, persons/m² (mean over {result.runs} trials). Isolines at {CONTOUR.densityLevels.join(', ')}.
       </figcaption>

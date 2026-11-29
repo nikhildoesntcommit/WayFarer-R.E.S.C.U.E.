@@ -10,7 +10,7 @@ import type { Validation } from '../marking/validation';
 import type { Hazard, Plan, WorldPoint, WorldPolygon } from '../types';
 
 export type EditorMode = 'draw' | 'mark';
-export type ToolId = 'wall' | 'room' | 'door' | 'furniture' | 'stairs' | 'measure' | 'erase' | 'calibrate' | 'pan' | 'exit' | 'area' | 'hotspot' | 'fire' | 'block' | 'nogo' | 'assembly' | 'select';
+export type ToolId = 'wall' | 'room' | 'door' | 'furniture' | 'stairs' | 'measure' | 'notes' | 'erase' | 'calibrate' | 'pan' | 'exit' | 'area' | 'hotspot' | 'fire' | 'block' | 'nogo' | 'assembly' | 'select';
 export type HazardKind = Hazard['kind'];
 export type AreaShape = 'rect' | 'poly' | 'room';
 

@@ -99,6 +99,8 @@ export const levelSchema: Desc = obj({
   walls: arr(wall, LIMITS.walls),
   wallPolygons: arr(polygon(), LIMITS.walls, 'Only in files converted from version 1 plans that had no wall centre-lines.'),
   openings: arr(opening, LIMITS.openings),
+  annotations: arr(obj({ id: id(), kind: oneOf(['text', 'dimension', 'arrow', 'title']), a: point, b: point, text: str(LIMITS.label) }, ['b', 'text'], 'A note on the drawing. Never read by the simulation.'), LIMITS.zones, 'Notes on the drawing (optional).'),
+  northDeg: num(-360, 360, 'Where north is: degrees anticlockwise from the top of the plan. Absent: no north arrow.'),
   rooms: arr(obj({ id: id(), label: str(LIMITS.label), use: str(40), heightM: num(1, 100), at: point }, ['use', 'heightM'], 'What is known about a room: its name, use and height, pinned to a point inside it.'), LIMITS.zones, 'Named rooms (optional).'),
   windows: arr(obj({ id: id(), wallId: id('The wall the window is in.'), a: point, b: point, widthM: num(0.1, 50), sillM: num(0, 10) }, ['sillM'], 'A window: an opening people cannot pass.'), LIMITS.openings, 'Windows (optional).'),
   obstacles: arr(obstacle, LIMITS.obstacles),
@@ -110,7 +112,7 @@ export const levelSchema: Desc = obj({
   underlay,
   scan,
   extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
-}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras', 'assemblyAreas', 'windows', 'rooms']);
+}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras', 'assemblyAreas', 'windows', 'rooms', 'annotations', 'northDeg']);
 
 export const projectSchema: Desc = obj({
   format: exactly(FORMAT_NAME),
@@ -155,6 +157,8 @@ export interface FileLevel {
   assemblyAreas?: { id: string; label: string; polygon: FilePoint[]; capacity?: number }[];
   windows?: { id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number; sillM?: number }[];
   rooms?: { id: string; label: string; use?: string; heightM?: number; at: FilePoint }[];
+  annotations?: { id: string; kind: 'text' | 'dimension' | 'arrow' | 'title'; a: FilePoint; b?: FilePoint; text?: string }[];
+  northDeg?: number;
   peopleAreas: { id: string; label: string; polygon: FilePoint[]; people: number; mix: FileMix }[];
   hotspots: { id: string; label: string; at: FilePoint; people: number; radiusM: number; mix: FileMix }[];
   hazards: FileHazard[];

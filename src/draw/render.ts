@@ -358,6 +358,66 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
       label(g, names[d.id] ?? 'Exit', mid, { colour: COLOURS.brass, size: 11, dy: 16, font: SANS });
     }
   }
+  drawAnnotations(g, plan, o.selectedId);
+}
+
+/** EDIT-17: the notes on a drawing, in the plan's metres; the north arrow sits in the top right corner of the view. */
+function drawAnnotations(g: Gfx, plan: Plan, selectedId: string | null | undefined): void {
+  const { ctx } = g;
+  for (const n of plan.annotations ?? []) {
+    const sel = selectedId === n.id;
+    const colour = sel ? COLOURS.brass : COLOURS.ink;
+    ctx.strokeStyle = colour;
+    ctx.fillStyle = colour;
+    ctx.lineWidth = sel ? 2 : 1.2;
+    if (n.kind === 'text') { label(g, n.text ?? '', n.a, { colour, size: 13, font: SANS }); continue; }
+    if (n.kind === 'title') {
+      const p = g.w2s(n.a);
+      const lines = [n.text || plan.name, `Updated ${new Date(plan.updatedAt).toISOString().slice(0, 10)}`, 'Drawn with WayFarer R.E.S.C.U.E.'];
+      ctx.font = `600 13px ${SANS}`;
+      const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24;
+      const h = 16 * lines.length + 10;
+      ctx.fillStyle = COLOURS.paper;
+      ctx.fillRect(p.x, p.y, w, h);
+      ctx.strokeRect(p.x, p.y, w, h);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      lines.forEach((l, k) => { ctx.fillStyle = k === 0 ? colour : COLOURS.inkSoft; ctx.font = `${k === 0 ? 600 : 400} ${k === 0 ? 13 : 11}px ${SANS}`; ctx.fillText(l, p.x + 8, p.y + 18 + 16 * k); });
+      continue;
+    }
+    if (!n.b) continue;
+    const a = g.w2s(n.a);
+    const b = g.w2s(n.b);
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const ux = (b.x - a.x) / len;
+    const uy = (b.y - a.y) / len;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    if (n.kind === 'arrow') {
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - ux * 10 - uy * 5, b.y - uy * 10 + ux * 5); ctx.lineTo(b.x - ux * 10 + uy * 5, b.y - uy * 10 - ux * 5); ctx.closePath(); ctx.fill();
+      if (n.text) label(g, n.text, n.a, { colour, size: 12, dy: -10, font: SANS });
+    } else {
+      // a dimension line: ticks at both ends, the length written at the middle
+      for (const q of [a, b]) { ctx.beginPath(); ctx.moveTo(q.x - uy * 7 - ux * 4, q.y + ux * 7 - uy * 4); ctx.lineTo(q.x + uy * 7 + ux * 4, q.y - ux * 7 + uy * 4); ctx.stroke(); }
+      const m = Math.hypot(n.b.x - n.a.x, n.b.y - n.a.y);
+      label(g, n.text || `${m.toFixed(2)} m`, { x: (n.a.x + n.b.x) / 2, y: (n.a.y + n.b.y) / 2 }, { colour, size: 11, dy: -10 });
+    }
+  }
+  if (plan.northDeg !== undefined) {
+    const c = { x: 34, y: 40 }; // top left: clear of the zoom buttons (top right) and the scale bar (bottom left)
+    const r = (-plan.northDeg * Math.PI) / 180;
+    const tip = { x: c.x + Math.sin(-r) * 18, y: c.y - Math.cos(-r) * 18 };
+    const tail = { x: c.x - Math.sin(-r) * 14, y: c.y + Math.cos(-r) * 14 };
+    ctx.strokeStyle = COLOURS.ink;
+    ctx.fillStyle = COLOURS.ink;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tip.x, tip.y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `700 12px ${SANS}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('N', tip.x + (tip.x - c.x) * 0.5 - 4, tip.y + (tip.y - c.y) * 0.5 + 4);
+  }
 }
 
 /**
@@ -451,3 +511,15 @@ export function scaleBar(g: Gfx): void {
   ctx.textBaseline = 'bottom';
   ctx.fillText(`${nice} m`, x, y - 6);
 }
+
+/** EDIT-17: what a printed view of the plan should frame: the building and every note on it (a title block counts as about 6 by 3 m). */
+export function framePoints(plan: Plan): WorldPoint[] {
+  const pts: WorldPoint[] = [...plan.buildingPerimeterWorld];
+  for (const n of plan.annotations ?? []) {
+    pts.push(n.a);
+    if (n.b) pts.push(n.b);
+    if (n.kind === 'title') pts.push({ x: n.a.x + 6, y: n.a.y - 3 });
+  }
+  return pts;
+}
+

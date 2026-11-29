@@ -404,6 +404,83 @@
                   },
                   "maxItems": 5000
                 },
+                "annotations": {
+                  "description": "Notes on the drawing (optional).",
+                  "type": "array",
+                  "items": {
+                    "description": "A note on the drawing. Never read by the simulation.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "kind": {
+                        "enum": [
+                          "text",
+                          "dimension",
+                          "arrow",
+                          "title"
+                        ]
+                      },
+                      "a": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "b": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 120
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "a"
+                    ]
+                  },
+                  "maxItems": 2000
+                },
+                "northDeg": {
+                  "description": "Where north is: degrees anticlockwise from the top of the plan. Absent: no north arrow.",
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                },
                 "rooms": {
                   "description": "Named rooms (optional).",
                   "type": "array",

@@ -198,6 +198,16 @@ function RoomNumbers({ plan, id, edit }: { plan: Plan; id: string; edit: Edit })
 export function SelectionBar({ plan, selectedId, edit, remove }: { plan: Plan; selectedId: string | null; mode: EditorMode; edit: Edit; remove: () => void }) {
   if (!selectedId) return null;
   if (isRoomId(selectedId)) return <RoomNumbers plan={plan} id={selectedId} edit={edit} />;
+  const note = (plan.annotations ?? []).find((n) => n.id === selectedId);
+  if (note) {
+    return (
+      <span className="seg" data-testid="note-inspector">
+        <TextField label={note.kind === 'dimension' ? 'Text (empty: the length)' : 'Text'} value={note.text ?? ''} testId="note-edit"
+          onSet={(v) => edit((p) => ({ ...p, annotations: (p.annotations ?? []).map((n) => (n.id === note.id ? { ...n, text: v } : n)) }), 'Change note', `note:${note.id}`)} />
+        <button className="btn small danger" onClick={remove}>Delete note</button>
+      </span>
+    );
+  }
   if (plan.doors.some((d) => d.id === selectedId) || (plan.windows ?? []).some((x) => x.id === selectedId)) return <OpeningNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
   if ((plan.wallSegments ?? []).some((s) => s.id === selectedId)) return <WallNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
   return <ShapeNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;

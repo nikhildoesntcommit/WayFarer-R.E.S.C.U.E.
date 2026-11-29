@@ -7,7 +7,7 @@ import { isRoomId, roomPoint } from './rooms';
 import type { Plan, WorldPoint } from '../types';
 import { closestOnSegment, dist, pointInPolygon } from '../utils/geo';
 
-export type Hit = { type: 'door' | 'window' | 'wall' | 'zone' | 'hazard' | 'hotspot' | 'obstacle' | 'slow'; id: string } | null;
+export type Hit = { type: 'door' | 'window' | 'note' | 'wall' | 'zone' | 'hazard' | 'hotspot' | 'obstacle' | 'slow'; id: string } | null;
 
 /** Remove doors and everything that refers to them (exit assignments, blocked-exit hazards). */
 export function dropDoorRefs(p: Plan, doorIds: string[]): Plan {
@@ -26,6 +26,10 @@ export function hitTest(plan: Plan, w: WorldPoint, tol: number, building: boolea
   for (const d of plan.doors) {
     const dd = closestOnSegment(w, d.startWorld, d.endWorld).d;
     if (dd <= tol) consider(dd * 0.5, { type: 'door', id: d.id });
+  }
+  if (building) for (const n of plan.annotations ?? []) {
+    const dd = n.b ? closestOnSegment(w, n.a, n.b).d : dist(n.a, w) * (n.kind === 'title' ? 0.5 : 1);
+    if (dd <= Math.max(tol, n.kind === 'text' ? 0.6 : 0)) consider(dd * 0.55, { type: 'note', id: n.id });
   }
   if (building) for (const win of plan.windows ?? []) {
     const dd = closestOnSegment(w, win.startWorld, win.endWorld).d;
@@ -63,6 +67,7 @@ export function hitTest(plan: Plan, w: WorldPoint, tol: number, building: boolea
 export function withoutObject(p: Plan, id: string): Plan {
   if (id.startsWith('obstacle-')) return removeObstacle(p, Number(id.slice(9)));
   if (isRoomId(id)) return clearRoomInfo(p, roomPoint(id));
+  if ((p.annotations ?? []).some((x) => x.id === id)) return { ...p, annotations: (p.annotations ?? []).filter((x) => x.id !== id) };
   if ((p.windows ?? []).some((x) => x.id === id)) return { ...p, windows: (p.windows ?? []).filter((x) => x.id !== id) };
   const w = (p.wallSegments ?? []).find((s) => s.id === id);
   // a wall that went: the two walls it divided, if they are in a straight line, become one again (EDIT-11)
@@ -84,6 +89,7 @@ export function objectName(p: Plan | null, id: string): string {
   if (!p) return 'item';
   if (id.startsWith('obstacle-')) return 'furniture';
   if (isRoomId(id)) return 'room name';
+  if ((p.annotations ?? []).some((x) => x.id === id)) return 'note';
   if ((p.windows ?? []).some((x) => x.id === id)) return 'window';
   if ((p.wallSegments ?? []).some((s) => s.id === id)) return 'wall';
   const door = p.doors.find((d) => d.id === id);

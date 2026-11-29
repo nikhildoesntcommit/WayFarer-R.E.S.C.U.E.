@@ -10,18 +10,19 @@ import { erase, eraseMark, pan } from './tools/erase';
 import { calibrateTool, measureTool } from './tools/measuring';
 import { block, fire, hotspot } from './tools/points';
 import { selectTool } from './tools/select';
+import { notesTool } from './tools/notes';
 import { wallTool } from './tools/wall';
 import type { EditorMode, EditorTool } from './types';
 
 /** EDIT-20: one key per tool, unique within its layer */
 const KEYS: Record<EditorMode, Partial<Record<EditorTool['id'], string>>> = {
-  draw: { select: 'v', wall: 'w', room: 'r', door: 'd', furniture: 'f', stairs: 's', measure: 'm', erase: 'e', calibrate: 'c', pan: 'h' },
+  draw: { select: 'v', wall: 'w', room: 'r', door: 'd', furniture: 'f', stairs: 's', measure: 'm', notes: 'n', erase: 'e', calibrate: 'c', pan: 'h' },
   mark: { exit: 'x', area: 'a', hotspot: 'p', fire: 'f', block: 'b', nogo: 'z', assembly: 'g', erase: 'e', select: 'v', pan: 'h' },
 };
 
 export function makeTools(mode: EditorMode): EditorTool[] {
   const tools = mode === 'draw'
-    ? [selectTool(), wallTool(), room, doorTool(false), furnitureTool(), stairs, measureTool(), erase, calibrateTool(), pan]
+    ? [selectTool(), wallTool(), room, doorTool(false), furnitureTool(), stairs, measureTool(), notesTool(), erase, calibrateTool(), pan]
     : [doorTool(true), area, hotspot, fire, block, nogo, assembly, eraseMark, selectTool(), pan];
   return tools.map((t) => ({ ...t, key: KEYS[mode][t.id] }));
 }

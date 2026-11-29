@@ -108,6 +108,16 @@ export interface Underlay {
 }
 
 /** A drawn wall centre-line. wallsWorld polygons are derived from these. */
+/** EDIT-17: notes on the drawing: a text label, a dimension line, an arrow, or the title block. Never read by the simulation. */
+export interface Annotation {
+  id: string;
+  kind: 'text' | 'dimension' | 'arrow' | 'title';
+  a: WorldPoint;
+  /** the other end of a dimension line or an arrow */
+  b?: WorldPoint;
+  text?: string;
+}
+
 /**
  * EDIT-15: what is known about a room besides its walls. The room itself is found from the walls; this record is pinned
  * to it by a point inside it, so it follows the room through any change that keeps that point inside.
@@ -212,6 +222,9 @@ export interface Plan {
   windows?: WindowOpening[];
   /** EDIT-15: names, uses and heights of rooms */
   rooms?: RoomInfo[];
+  /** EDIT-17: notes on the drawing, and where north is (degrees anticlockwise from the top of the plan; absent: no north arrow) */
+  annotations?: Annotation[];
+  northDeg?: number;
 }
 
 export interface MapScenario {

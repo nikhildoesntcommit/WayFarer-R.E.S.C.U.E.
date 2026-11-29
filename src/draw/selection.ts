@@ -10,7 +10,7 @@ import type { Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
 import { joinCollinear } from './junctions';
 
-export type SelKind = 'wall' | 'door' | 'obstacle' | 'zone' | 'area' | 'hotspot' | 'hazard' | 'assembly';
+export type SelKind = 'wall' | 'door' | 'obstacle' | 'zone' | 'area' | 'hotspot' | 'hazard' | 'assembly' | 'note';
 type Xf = (p: WorldPoint) => WorldPoint;
 
 export function kindOf(plan: Plan, id: string): SelKind | null {
@@ -22,6 +22,7 @@ export function kindOf(plan: Plan, id: string): SelKind | null {
   if ((plan.hotspots ?? []).some((h) => h.id === id)) return 'hotspot';
   if (plan.hazards.some((h) => h.id === id)) return 'hazard';
   if ((plan.assemblyAreas ?? []).some((a) => a.id === id)) return 'assembly';
+  if ((plan.annotations ?? []).some((a) => a.id === id)) return 'note';
   return null;
 }
 
@@ -36,6 +37,7 @@ export function pointsOf(plan: Plan, id: string): WorldPoint[] {
     case 'hotspot': { const h = plan.hotspots!.find((x) => x.id === id)!; return [{ x: h.at.x - h.radiusM, y: h.at.y - h.radiusM }, { x: h.at.x + h.radiusM, y: h.at.y + h.radiusM }]; }
     case 'hazard': return plan.hazards.find((x) => x.id === id)!.polygonWorld ?? [];
     case 'assembly': return plan.assemblyAreas!.find((x) => x.id === id)!.polygonWorld;
+    case 'note': { const n = plan.annotations!.find((x) => x.id === id)!; return n.b ? [n.a, n.b] : [n.a]; }
     default: return [];
   }
 }
@@ -50,7 +52,7 @@ export function idsInBox(plan: Plan, a: WorldPoint, b: WorldPoint, layer: 'draw'
   const box: WorldPolygon = [{ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { x: Math.max(a.x, b.x), y: Math.min(a.y, b.y) }, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) }, { x: Math.min(a.x, b.x), y: Math.max(a.y, b.y) }];
   const inside = (id: string) => { const pts = pointsOf(plan, id); return pts.length > 0 && pts.every((p) => pointInPolygon(p, box)); };
   const ids = layer === 'draw'
-    ? [...(plan.wallSegments ?? []).map((s) => s.id), ...plan.obstaclesWorld.map((_, k) => `obstacle-${k}`), ...(plan.zones ?? []).map((z) => z.id)]
+    ? [...(plan.wallSegments ?? []).map((s) => s.id), ...plan.obstaclesWorld.map((_, k) => `obstacle-${k}`), ...(plan.zones ?? []).map((z) => z.id), ...(plan.annotations ?? []).map((n) => n.id)]
     : [...plan.clusters.map((c) => c.id), ...(plan.hotspots ?? []).map((h) => h.id), ...plan.hazards.filter((h) => h.polygonWorld?.length).map((h) => h.id), ...(plan.assemblyAreas ?? []).map((x) => x.id)];
   return ids.filter(inside);
 }
@@ -68,6 +70,7 @@ export function similarIds(plan: Plan, id: string): string[] {
     case 'hotspot': return (plan.hotspots ?? []).map((h) => h.id);
     case 'hazard': { const hk = plan.hazards.find((h) => h.id === id)!.kind; return plan.hazards.filter((h) => h.kind === hk).map((h) => h.id); }
     case 'assembly': return (plan.assemblyAreas ?? []).map((a) => a.id);
+    case 'note': return (plan.annotations ?? []).map((a) => a.id);
   }
 }
 
@@ -87,6 +90,7 @@ export function transformSelection(plan: Plan, ids: string[], f: Xf): Plan {
     hotspots: plan.hotspots?.map((h) => (sel.has(h.id) ? { ...h, at: f(h.at) } : h)),
     hazards: plan.hazards.map((h) => (sel.has(h.id) && h.polygonWorld ? { ...h, polygonWorld: poly(h.polygonWorld) } : h)),
     assemblyAreas: plan.assemblyAreas?.map((a) => (sel.has(a.id) ? { ...a, polygonWorld: poly(a.polygonWorld) } : a)),
+    annotations: plan.annotations?.map((n) => (sel.has(n.id) ? { ...n, a: f(n.a), ...(n.b ? { b: f(n.b) } : {}) } : n)),
   };
 }
 
@@ -215,6 +219,7 @@ export function removeSelection(plan: Plan, ids: string[]): Plan {
     hotspots: plan.hotspots?.filter((h) => !sel.has(h.id)),
     hazards: plan.hazards.filter((h) => !sel.has(h.id) && !(h.doorId && doorsGone.has(h.doorId))),
     assemblyAreas: plan.assemblyAreas?.filter((a) => !sel.has(a.id)),
+    annotations: plan.annotations?.filter((n) => !sel.has(n.id)),
     clusterExitAssignment: Object.fromEntries(Object.entries(plan.clusterExitAssignment ?? {}).filter(([c, e]) => !sel.has(c) && !doorsGone.has(e))),
   }, freed);
 }

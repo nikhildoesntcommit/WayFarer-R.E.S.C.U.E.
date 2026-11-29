@@ -40,7 +40,7 @@ describe('the editor is a shell and a set of tools (EDIT-01)', () => {
       const { ctx } = fakeCtx(mode);
       for (const t of tools) expect(t.hint(ctx).length, t.id).toBeGreaterThan(10);
     }
-    expect(makeTools('draw').map((t) => t.id)).toEqual(['select', 'wall', 'room', 'door', 'furniture', 'stairs', 'measure', 'erase', 'calibrate', 'pan']);
+    expect(makeTools('draw').map((t) => t.id)).toEqual(['select', 'wall', 'room', 'door', 'furniture', 'stairs', 'measure', 'notes', 'erase', 'calibrate', 'pan']);
     expect(makeTools('mark').map((t) => t.id)).toEqual(['exit', 'area', 'hotspot', 'fire', 'block', 'nogo', 'assembly', 'erase', 'select', 'pan']);
   });
 
