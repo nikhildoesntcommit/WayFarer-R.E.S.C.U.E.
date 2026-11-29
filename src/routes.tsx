@@ -9,10 +9,9 @@ import { WalkScan } from './scan/WalkScan';
 import { ArScan } from './scan/ArScan';
 import { RoomScan } from './scan/room/RoomScan';
 import { CalibrateStage } from './scan/CalibrateStage';
-import { LayoutEditor } from './draw/LayoutEditor';
+import { EditorRoute } from './editor/EditorRoute';
 import { DisasterSetup } from './map/DisasterSetup';
 import { MapSimulateStage } from './map/MapSimulateStage';
-import { MarkingStage } from './marking/MarkingStage';
 import { SimulationStage } from './simulation/SimulationStage';
 import { ResultsStage } from './results/ResultsStage';
 import { ReportStage } from './report/ReportStage';
@@ -35,10 +34,10 @@ export function AppRoutes() {
       <Route path="/scan/walk" element={<WalkScan />} />
       <Route path="/scan/size" element={<SizeScan />} />
       <Route path="/calibrate" element={<CalibrateStage />} />
-      <Route path="/draw" element={<LayoutEditor />} />
+      <Route path="/draw" element={<EditorRoute />} />
       <Route path="/map" element={<DisasterSetup />} />
       <Route path="/map-simulate" element={<MapSimulateStage />} />
-      <Route path="/mark" element={<MarkingStage />} />
+      <Route path="/mark" element={<EditorRoute />} />
       <Route path="/simulate" element={<SimulationStage />} />
       <Route path="/results" element={<ResultsStage />} />
       <Route path="/whatif" element={<ResultsStage whatIfOpen />} />

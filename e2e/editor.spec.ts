@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dragWall, tapWorld } from './helpers';
+import { buildRoom, dragWall, tapWorld } from './helpers';
 
 test('editor: room tool, typed wall length, furniture rows, undo and redo, whole-room people area, warnings', async ({ page }) => {
   await page.goto('/');
@@ -77,4 +77,25 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
   await view.click();
   await expect(page.getByTestId('range')).toBeVisible();
   await page.screenshot({ path: 'test-results/screens/editor-results.png', fullPage: true });
+});
+
+test('one editor, two layers: a door is added while marking, without leaving the plan, and undo spans both layers (EDIT-02)', async ({ page }) => {
+  const mark = await buildRoom(page);
+  await expect(page.getByTestId('layer-people')).toHaveAttribute('aria-pressed', 'true');
+  const exitRow = page.getByTestId('validation').locator('[title*="final exit(s) in the outer wall"]');
+  await expect(exitRow).toHaveAttribute('title', /^2 final exit/);
+  // to the building layer: same screen, the building tools
+  await page.getByTestId('layer-building').click();
+  await expect(page.getByTestId('tool-door')).toBeVisible();
+  await expect(page.getByTestId('undo')).toBeEnabled(); // the history of the marking step is still there
+  await page.getByTestId('tool-door').click();
+  await tapWorld(page, mark, 2, 5.5);
+  await page.getByRole('button', { name: 'OK' }).click();
+  await page.getByTestId('layer-people').click();
+  await expect(page.getByTestId('tool-exit')).toBeVisible();
+  await expect(exitRow).toHaveAttribute('title', /^3 final exit/);
+  // one undo takes it away again, from the other layer
+  await page.getByTestId('tool-select').click();
+  await page.getByTestId('undo').click();
+  await expect(exitRow).toHaveAttribute('title', /^2 final exit/);
 });

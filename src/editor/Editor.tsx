@@ -53,6 +53,15 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const [dims, setDims] = useState(mode === 'draw');
   const [more, setMore] = useState(false);
   const [lenStr, setLenStr] = useState('');
+  // EDIT-02: the layer changed (the same editor, other tools): start the layer's first tool, keep everything else
+  const shownMode = useRef(mode);
+  useEffect(() => {
+    if (shownMode.current === mode) return;
+    shownMode.current = mode;
+    setToolId(mode === 'draw' ? 'wall' : 'exit');
+    setSelectedId(null);
+    setDlg(null);
+  }, [mode, setDlg]);
 
   const canvas = useRef<PlanCanvasHandle>(null);
   const planRef = useRef<Plan | null>(plan);
@@ -244,7 +253,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
       <TopBar
         mode={mode} plan={plan} rename={(name) => patchPlan((p) => ({ ...p, name }))} canUndo={history.canUndo} canRedo={history.canRedo}
         undo={undo} redo={redo} fit={fitPlan} more={more} toggleMore={() => setMore((m) => !m)} nextOk={nextOk}
-        next={() => nav(mode === 'draw' ? '/mark' : '/simulate')} back={() => nav(mode === 'draw' ? '/' : '/draw')}
+        next={() => nav(mode === 'draw' ? '/mark' : '/simulate')} back={() => nav('/')}
+        layer={(m) => { if (m !== mode) { cancelDraft(); nav(m === 'draw' ? '/draw' : '/mark'); } }}
+        peopleBlocked={validation?.canMark ? null : 'Close the outer wall first: people and exits are placed inside a closed building.'}
       />
       {more ? (
         <MoreBar

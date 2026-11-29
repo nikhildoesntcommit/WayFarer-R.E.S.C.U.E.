@@ -18,13 +18,21 @@ export interface TopBarProps {
   nextOk: boolean;
   next: () => void;
   back: () => void;
+  /** EDIT-02: switch between the two layers of the same editor */
+  layer: (m: EditorMode) => void;
+  /** why the people layer cannot be opened yet, or null when it can */
+  peopleBlocked: string | null;
 }
 
 export function TopBar(p: TopBarProps) {
   return (
     <header className="topbar">
-      <button className="btn small" onClick={p.back} aria-label="Back">{p.mode === 'draw' ? '← Back' : '← Building'}</button>
+      <button className="btn small" onClick={p.back} aria-label="Back to the library">← Library</button>
       <input aria-label="Plan name" className="plan-name" value={p.plan.name} onChange={(e) => p.rename(e.target.value)} />
+      <span className="seg layers" role="group" aria-label="Layer">
+        <button className={`btn small${p.mode === 'draw' ? ' active' : ''}`} aria-pressed={p.mode === 'draw'} onClick={() => p.layer('draw')} data-testid="layer-building">Building</button>
+        <button className={`btn small${p.mode === 'mark' ? ' active' : ''}`} aria-pressed={p.mode === 'mark'} disabled={p.mode === 'draw' && !!p.peopleBlocked} title={p.peopleBlocked ?? undefined} onClick={() => p.layer('mark')} data-testid="layer-people">People and hazards</button>
+      </span>
       <button className="btn small" onClick={p.undo} disabled={!p.canUndo} data-testid="undo">Undo</button>
       <button className="btn small" onClick={p.redo} disabled={!p.canRedo} data-testid="redo">Redo</button>
       <button className="btn small" onClick={p.fit}>Fit</button>
