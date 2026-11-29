@@ -99,6 +99,7 @@ export const levelSchema: Desc = obj({
   walls: arr(wall, LIMITS.walls),
   wallPolygons: arr(polygon(), LIMITS.walls, 'Only in files converted from version 1 plans that had no wall centre-lines.'),
   openings: arr(opening, LIMITS.openings),
+  windows: arr(obj({ id: id(), wallId: id('The wall the window is in.'), a: point, b: point, widthM: num(0.1, 50), sillM: num(0, 10) }, ['sillM'], 'A window: an opening people cannot pass.'), LIMITS.openings, 'Windows (optional).'),
   obstacles: arr(obstacle, LIMITS.obstacles),
   slowZones: arr(slowZone, LIMITS.zones),
   assemblyAreas: arr(obj({ id: id(), label: str(LIMITS.label), polygon: polygon(), capacity: int(0, 1_000_000) }, ['capacity'], 'An assembly area outside the building.'), LIMITS.zones, 'Where people gather once they are out (optional).'),
@@ -108,7 +109,7 @@ export const levelSchema: Desc = obj({
   underlay,
   scan,
   extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
-}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras', 'assemblyAreas']);
+}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras', 'assemblyAreas', 'windows']);
 
 export const projectSchema: Desc = obj({
   format: exactly(FORMAT_NAME),
@@ -151,6 +152,7 @@ export interface FileLevel {
   obstacles: { id: string; label: string; polygon: FilePoint[] }[];
   slowZones: { id: string; kind: 'stairs' | 'ramp' | 'seating' | 'rough'; label: string; polygon: FilePoint[]; speedFactor: number }[];
   assemblyAreas?: { id: string; label: string; polygon: FilePoint[]; capacity?: number }[];
+  windows?: { id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number; sillM?: number }[];
   peopleAreas: { id: string; label: string; polygon: FilePoint[]; people: number; mix: FileMix }[];
   hotspots: { id: string; label: string; at: FilePoint; people: number; radiusM: number; mix: FileMix }[];
   hazards: FileHazard[];

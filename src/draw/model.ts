@@ -108,7 +108,12 @@ export function splitWall(plan: Plan, wallId: string, at: WorldPoint, newId: str
     const mid = { x: (d.startWorld.x + d.endWorld.x) / 2, y: (d.startWorld.y + d.endWorld.y) / 2 };
     return closestOnSegment(mid, w.a, w.b).t > c.t ? { ...d, wallId: newId } : d;
   });
-  return { ...plan, doors, wallSegments: segs.flatMap((s) => (s.id === w.id ? [first, second] : [s])) };
+  const windows = plan.windows?.map((x) => {
+    if (x.wallId !== w.id) return x;
+    const mid = { x: (x.startWorld.x + x.endWorld.x) / 2, y: (x.startWorld.y + x.endWorld.y) / 2 };
+    return closestOnSegment(mid, w.a, w.b).t > c.t ? { ...x, wallId: newId } : x;
+  });
+  return { ...plan, doors, windows, wallSegments: segs.flatMap((s) => (s.id === w.id ? [first, second] : [s])) };
 }
 
 export function deleteWall(plan: Plan, wallId: string): Plan {

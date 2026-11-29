@@ -80,6 +80,7 @@ export function transformSelection(plan: Plan, ids: string[], f: Xf): Plan {
     ...plan,
     wallSegments: (plan.wallSegments ?? []).map((s) => (walls.has(s.id) ? { ...s, a: f(s.a), b: f(s.b) } : s)),
     doors: plan.doors.map((d) => (walls.has(d.wallId) ? { ...d, startWorld: f(d.startWorld), endWorld: f(d.endWorld) } : d)),
+    windows: plan.windows?.map((x) => (walls.has(x.wallId) ? { ...x, startWorld: f(x.startWorld), endWorld: f(x.endWorld) } : x)),
     obstaclesWorld: plan.obstaclesWorld.map((q, k) => (sel.has(`obstacle-${k}`) ? poly(q) : q)),
     zones: plan.zones?.map((z) => (sel.has(z.id) ? { ...z, polygonWorld: poly(z.polygonWorld) } : z)),
     clusters: plan.clusters.map((c) => (sel.has(c.id) ? { ...c, polygonWorld: poly(c.polygonWorld) } : c)),

@@ -58,6 +58,7 @@ export function joinCollinear(plan: Plan, at: WorldPoint[]): Plan {
       ...p,
       wallSegments: segs.filter((w) => w.id !== o.id).map((w) => (w.id === s.id ? merged : w)),
       doors: p.doors.map((d) => (d.wallId === o.id ? { ...d, wallId: s.id } : d)),
+      windows: p.windows?.map((x) => (x.wallId === o.id ? { ...x, wallId: s.id } : x)),
     };
   }
   return p;

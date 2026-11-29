@@ -404,6 +404,83 @@
                   },
                   "maxItems": 5000
                 },
+                "windows": {
+                  "description": "Windows (optional).",
+                  "type": "array",
+                  "items": {
+                    "description": "A window: an opening people cannot pass.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "wallId": {
+                        "description": "The wall the window is in.",
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "a": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "b": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      },
+                      "widthM": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 50
+                      },
+                      "sillM": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "wallId",
+                      "a",
+                      "b",
+                      "widthM"
+                    ]
+                  },
+                  "maxItems": 5000
+                },
                 "obstacles": {
                   "type": "array",
                   "items": {

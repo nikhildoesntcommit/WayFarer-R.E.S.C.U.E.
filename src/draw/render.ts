@@ -1,6 +1,6 @@
-import { wallPolygons } from './walls';
+import { thicknessOf, wallPolygons } from './walls';
 import type { Gfx } from '../components/PlanCanvas';
-import type { Plan, WorldPoint, WorldPolygon } from '../types';
+import type { Door, Plan, WorldPoint, WorldPolygon } from '../types';
 import { polygonCentroid } from '../utils/geo';
 import { exitLabels } from '../ai/rules';
 
@@ -321,31 +321,110 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
     }
   }
 
-  // doors / exits
+  // windows (EDIT-14): a thin double line across the wall, not an opening people can use
+  for (const win of plan.windows ?? []) {
+    const a = g.w2s(win.startWorld);
+    const b = g.w2s(win.endWorld);
+    const t = thicknessOf((plan.wallSegments ?? []).find((s) => s.id === win.wallId) ?? {}) * g.scale;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = (-(b.y - a.y) / len) * t * 0.25;
+    const ny = ((b.x - a.x) / len) * t * 0.25;
+    ctx.strokeStyle = COLOURS.paper;
+    ctx.lineWidth = Math.max(3, t * 0.9);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.strokeStyle = o.selectedId === win.id ? COLOURS.brass : COLOURS.inkSoft;
+    ctx.lineWidth = o.selectedId === win.id ? 2 : 1;
+    for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(a.x + nx * k, a.y + ny * k); ctx.lineTo(b.x + nx * k, b.y + ny * k); ctx.stroke(); }
+  }
+
+  // doors / exits: the opening through the wall, then the door as its kind is drawn on plans (EDIT-14)
   const names = exitLabels(plan);
   for (const d of plan.doors) {
     const a = g.w2s(d.startWorld);
     const b = g.w2s(d.endWorld);
     const sel = o.selectedId === d.id;
-    // opening: paper-coloured gap through the wall, then the door leaf
+    const wallT = thicknessOf((plan.wallSegments ?? []).find((s) => s.id === d.wallId) ?? {});
     ctx.lineCap = 'butt';
     ctx.strokeStyle = COLOURS.paper;
-    ctx.lineWidth = Math.max(4, 0.26 * g.scale);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-    ctx.strokeStyle = d.isExit ? COLOURS.brass : COLOURS.inkSoft;
+    ctx.lineWidth = Math.max(4, (wallT + 0.06) * g.scale);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    const colour = d.isExit ? COLOURS.brass : COLOURS.inkSoft;
+    ctx.strokeStyle = colour;
     ctx.lineWidth = d.isExit ? (sel ? 5 : 3) : sel ? 3 : 1.5;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    drawDoorKind(g, d, colour);
     if (o.labels !== false && d.isExit) {
       const mid = { x: (d.startWorld.x + d.endWorld.x) / 2, y: (d.startWorld.y + d.endWorld.y) / 2 };
       label(g, names[d.id] ?? 'Exit', mid, { colour: COLOURS.brass, size: 11, dy: 16, font: SANS });
     }
   }
+}
+
+/**
+ * A door's kind as architects draw it: a hinged door (or a gate) as its leaf open at a right angle with the arc it
+ * sweeps, on the side it swings into; a double door as two leaves; a sliding door as its leaf beside the opening; a
+ * revolving door as a circle with its wings; a turnstile as a cross; a roller shutter as a dashed line. A plain opening
+ * is only the gap.
+ */
+function drawDoorKind(g: Gfx, d: Door, colour: string): void {
+  const kind = d.doorType ?? 'opening';
+  if (kind === 'opening') return;
+  const { ctx } = g;
+  const a = d.startWorld;
+  const b = d.endWorld;
+  const w = Math.hypot(b.x - a.x, b.y - a.y);
+  if (w < 1e-6) return;
+  const u = { x: (b.x - a.x) / w, y: (b.y - a.y) / w };
+  // the side the leaf swings into: left of start -> end unless set to the right
+  const side = d.swing === 'right' ? -1 : 1;
+  const n = { x: -u.y * side, y: u.x * side };
+  ctx.save();
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 1.2;
+  const leaf = (hinge: WorldPoint, along: WorldPoint, len: number) => {
+    const tip = { x: hinge.x + n.x * len, y: hinge.y + n.y * len };
+    const h = g.w2s(hinge);
+    const t = g.w2s(tip);
+    ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+    // the arc the leaf's tip sweeps, from the closed position to the open one
+    const closed = g.w2s({ x: hinge.x + along.x * len, y: hinge.y + along.y * len });
+    const r = len * g.scale;
+    const a0 = Math.atan2(closed.y - h.y, closed.x - h.x);
+    const a1 = Math.atan2(t.y - h.y, t.x - h.x);
+    let sweep = a1 - a0;
+    while (sweep > Math.PI) sweep -= 2 * Math.PI;
+    while (sweep < -Math.PI) sweep += 2 * Math.PI;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.arc(h.x, h.y, r, a0, a1, sweep < 0); ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  if (kind === 'hinged' || kind === 'gate') {
+    if ((d.leaves ?? 1) === 2) { leaf(a, u, w / 2); leaf(b, { x: -u.x, y: -u.y }, w / 2); } else leaf(a, u, w);
+  } else if (kind === 'double') {
+    leaf(a, u, w / 2); leaf(b, { x: -u.x, y: -u.y }, w / 2);
+  } else if (kind === 'sliding') {
+    const off = 0.18;
+    const p = g.w2s({ x: a.x + n.x * off, y: a.y + n.y * off });
+    const q = g.w2s({ x: b.x + n.x * off - u.x * w * 0.1, y: b.y + n.y * off - u.y * w * 0.1 });
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+  } else if (kind === 'revolving') {
+    const c = g.w2s({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const r = (w / 2) * g.scale;
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.stroke();
+    for (const k of [0, 1]) { const ang = Math.PI / 4 + (k * Math.PI) / 2; ctx.beginPath(); ctx.moveTo(c.x - Math.cos(ang) * r, c.y - Math.sin(ang) * r); ctx.lineTo(c.x + Math.cos(ang) * r, c.y + Math.sin(ang) * r); ctx.stroke(); }
+  } else if (kind === 'turnstile') {
+    const c = g.w2s({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const r = Math.min(10, (w / 3) * g.scale);
+    ctx.beginPath(); ctx.moveTo(c.x - r, c.y - r); ctx.lineTo(c.x + r, c.y + r); ctx.moveTo(c.x + r, c.y - r); ctx.lineTo(c.x - r, c.y + r); ctx.stroke();
+  } else if (kind === 'roller-shutter') {
+    const p = g.w2s({ x: a.x + n.x * 0.12, y: a.y + n.y * 0.12 });
+    const q = g.w2s({ x: b.x + n.x * 0.12, y: b.y + n.y * 0.12 });
+    ctx.setLineDash([4, 2]);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
 }
 
 /** Distance scale bar, bottom left. */

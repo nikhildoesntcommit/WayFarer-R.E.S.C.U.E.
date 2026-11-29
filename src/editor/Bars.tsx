@@ -7,6 +7,7 @@ import { rebuildPlan, uid } from '../draw/tools';
 import type { Validation } from '../marking/validation';
 import type { Plan, WallKind, WallSegment } from '../types';
 import { bendWall, curveOf, rebendCurve } from '../draw/junctions';
+import { setDoorSpan, setWindowSpan, spanOf } from '../draw/openings';
 import { thicknessOf } from '../draw/walls';
 import { evalExpr } from '../utils/expr';
 import type { EditorMode } from './types';
@@ -139,9 +140,29 @@ function ShapeNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; edit
   );
 }
 
+/** EDIT-14: where a door or window starts along its wall, and its width (and a window's sill). */
+function OpeningNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; edit: Edit; remove: () => void }) {
+  const door = plan.doors.find((d) => d.id === id);
+  const win = (plan.windows ?? []).find((x) => x.id === id);
+  const o = door ?? win;
+  const sp = o ? spanOf(plan, o) : null;
+  if (!o || !sp) return null;
+  const set = (offset: number, width: number) => edit((p) => rebuildPlan(door ? setDoorSpan(p, id, offset, width) : setWindowSpan(p, id, offset, width)), door ? 'Move door' : 'Move window', `span:${id}`);
+  return (
+    <span className="seg" data-testid="opening-inspector">
+      <NumberField label="From the wall's start" unit="m" value={sp.offsetM} min={0} max={sp.wallM} testId="opening-offset" onSet={(v) => set(v, sp.widthM)} />
+      <NumberField label="Width" unit="m" value={sp.widthM} min={door ? 0.3 : 0.1} max={sp.wallM} testId="opening-width" onSet={(v) => set(Math.min(sp.offsetM, sp.wallM - v), v)} />
+      {win ? <NumberField label="Sill" unit="m" value={win.sillM ?? 0.9} min={0} max={5} testId="window-sill"
+        onSet={(v) => edit((p) => ({ ...p, windows: (p.windows ?? []).map((x) => (x.id === id ? { ...x, sillM: v } : x)) }), 'Window sill', `sill:${id}`)} /> : null}
+      {win ? <button className="btn small danger" onClick={remove}>Delete window</button> : null}
+    </span>
+  );
+}
+
 /** EDIT-12: every geometric property of the one selected object, as a number that can be typed. */
 export function SelectionBar({ plan, selectedId, edit, remove }: { plan: Plan; selectedId: string | null; mode: EditorMode; edit: Edit; remove: () => void }) {
   if (!selectedId) return null;
+  if (plan.doors.some((d) => d.id === selectedId) || (plan.windows ?? []).some((x) => x.id === selectedId)) return <OpeningNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
   if ((plan.wallSegments ?? []).some((s) => s.id === selectedId)) return <WallNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
   return <ShapeNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
 }

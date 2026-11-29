@@ -108,6 +108,17 @@ export interface Underlay {
 }
 
 /** A drawn wall centre-line. wallsWorld polygons are derived from these. */
+/** EDIT-14: a window in a wall. People cannot pass it; it matters for smoke and for rescue (later tasks). */
+export interface WindowOpening {
+  id: string;
+  wallId: string;
+  startWorld: WorldPoint;
+  endWorld: WorldPoint;
+  widthM: number;
+  /** height of the sill above the floor, m (absent: not recorded) */
+  sillM?: number;
+}
+
 /** EDIT-11: what a wall is made of. Every kind stops people; the kind matters for how it is drawn, and later for smoke and sight. */
 export type WallKind = 'solid' | 'barrier' | 'glazed' | 'partition' | 'fence';
 
@@ -183,6 +194,8 @@ export interface Plan {
   assemblyAreas?: AssemblyArea[];
   /** Simulated time (s) after which a run is stopped. Absent = chosen from the size of the building and the crowd (engine/context). */
   maxTimeS?: number;
+  /** EDIT-14: windows (not passable) */
+  windows?: WindowOpening[];
 }
 
 export interface MapScenario {

@@ -5,7 +5,7 @@ import { joinCollinear } from '../draw/junctions';
 import type { Plan, WorldPoint } from '../types';
 import { closestOnSegment, dist, pointInPolygon } from '../utils/geo';
 
-export type Hit = { type: 'door' | 'wall' | 'zone' | 'hazard' | 'hotspot' | 'obstacle' | 'slow'; id: string } | null;
+export type Hit = { type: 'door' | 'window' | 'wall' | 'zone' | 'hazard' | 'hotspot' | 'obstacle' | 'slow'; id: string } | null;
 
 /** Remove doors and everything that refers to them (exit assignments, blocked-exit hazards). */
 export function dropDoorRefs(p: Plan, doorIds: string[]): Plan {
@@ -24,6 +24,10 @@ export function hitTest(plan: Plan, w: WorldPoint, tol: number, building: boolea
   for (const d of plan.doors) {
     const dd = closestOnSegment(w, d.startWorld, d.endWorld).d;
     if (dd <= tol) consider(dd * 0.5, { type: 'door', id: d.id });
+  }
+  if (building) for (const win of plan.windows ?? []) {
+    const dd = closestOnSegment(w, win.startWorld, win.endWorld).d;
+    if (dd <= tol) consider(dd * 0.6, { type: 'window', id: win.id });
   }
   for (const h of plan.hazards) {
     if (h.kind === 'fire_origin' && h.polygonWorld?.[0]) {
@@ -56,6 +60,7 @@ export function hitTest(plan: Plan, w: WorldPoint, tol: number, building: boolea
 /** The plan without the object that has this id (a wall, door, furniture, slow zone, hazard, area or hotspot). */
 export function withoutObject(p: Plan, id: string): Plan {
   if (id.startsWith('obstacle-')) return removeObstacle(p, Number(id.slice(9)));
+  if ((p.windows ?? []).some((x) => x.id === id)) return { ...p, windows: (p.windows ?? []).filter((x) => x.id !== id) };
   const w = (p.wallSegments ?? []).find((s) => s.id === id);
   // a wall that went: the two walls it divided, if they are in a straight line, become one again (EDIT-11)
   if (w) return rebuildPlan(joinCollinear(deleteWall(p, id), [w.a, w.b]));
@@ -75,6 +80,7 @@ export function withoutObject(p: Plan, id: string): Plan {
 export function objectName(p: Plan | null, id: string): string {
   if (!p) return 'item';
   if (id.startsWith('obstacle-')) return 'furniture';
+  if ((p.windows ?? []).some((x) => x.id === id)) return 'window';
   if ((p.wallSegments ?? []).some((s) => s.id === id)) return 'wall';
   const door = p.doors.find((d) => d.id === id);
   if (door) return door.isExit ? 'exit' : 'door';

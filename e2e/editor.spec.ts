@@ -335,3 +335,44 @@ test('walls: a wall drawn to the middle of another splits it (a T), thickness an
   await tapWorld(page, canvas, 3.5, 2);
   await expect(page.getByTestId('wall-length')).toHaveValue('10.00');
 });
+
+test('openings: a window, a door placed by typed offset, resized by dragging its end, drawn by its kind (EDIT-14)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await page.keyboard.press('r');
+  await dragWall(page, canvas, [2, 2], [14, 9]);
+  // a window in the top wall
+  await page.keyboard.press('d');
+  await page.getByTestId('opening-window').click();
+  await tapWorld(page, canvas, 8, 9);
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Add window');
+  // a hinged door in the bottom wall
+  await page.getByTestId('opening-door').click();
+  await tapWorld(page, canvas, 6, 2);
+  await page.getByText('Kind of door, lock and capacity').click();
+  await page.getByTestId('door-type').selectOption('hinged');
+  await page.getByRole('button', { name: 'OK' }).click();
+  // select it: type where it starts and how wide it is
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 6, 2);
+  await page.getByRole('button', { name: 'Cancel' }).click(); // the door's form opened too
+  await expect(page.getByTestId('opening-inspector')).toBeVisible();
+  await page.getByTestId('opening-width').fill('1.2');
+  await page.getByTestId('opening-width').press('Enter');
+  await page.getByTestId('opening-offset').fill('3');
+  await page.getByTestId('opening-offset').press('Enter');
+  await expect(page.getByTestId('opening-offset')).toHaveValue('3.00');
+  await expect(page.getByTestId('opening-width')).toHaveValue('1.20');
+  // the bottom wall runs from x = 2, so the door spans x = 5 to 6.2: drag its right end to x = 7, making it 2 m wide
+  await dragWall(page, canvas, [6.2, 2], [7, 2]);
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Resize door');
+  await expect(page.getByTestId('opening-width')).toHaveValue('2.00');
+  // the window can be selected and made wider
+  await tapWorld(page, canvas, 8, 9);
+  await page.getByTestId('opening-width').fill('2');
+  await page.getByTestId('opening-width').press('Enter');
+  await expect(page.getByTestId('opening-width')).toHaveValue('2.00');
+  await expect(page.getByTestId('window-sill')).toBeVisible();
+});

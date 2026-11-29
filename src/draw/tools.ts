@@ -158,9 +158,30 @@ export const DOOR_WIDTH_CHOICES_M = [0.8, 0.9, 1.0, 1.2, 1.5, 1.8, 2.4];
  * kept while the walls do not close (so a half-edited scan still has a floor).
  */
 export function rebuildPlan(p: Plan): Plan {
-  return p.source === 'camera' && p.buildingPerimeterWorld.length >= 3
-    ? deriveGeometry(p, { fallback: p.buildingPerimeterWorld })
-    : deriveGeometry(p);
+  const q = refitWindows(p);
+  return q.source === 'camera' && q.buildingPerimeterWorld.length >= 3
+    ? deriveGeometry(q, { fallback: q.buildingPerimeterWorld })
+    : deriveGeometry(q);
+}
+
+/** EDIT-14: windows stay on their walls when walls move, change length or are deleted (a window on no wall is dropped). */
+function refitWindows(p: Plan): Plan {
+  if (!p.windows?.length) return p;
+  const walls = new Map((p.wallSegments ?? []).map((s) => [s.id, s]));
+  const out = p.windows.flatMap((w) => {
+    const s = walls.get(w.wallId);
+    if (!s) return [];
+    const len = dist(s.a, s.b);
+    if (len < 0.1) return [];
+    const width = Math.min(w.widthM, len);
+    const mid = { x: (w.startWorld.x + w.endWorld.x) / 2, y: (w.startWorld.y + w.endWorld.y) / 2 };
+    const c = closestOnSegment(mid, s.a, s.b);
+    const off = Math.min(len - width, Math.max(0, c.t * len - width / 2));
+    const ux = (s.b.x - s.a.x) / len;
+    const uy = (s.b.y - s.a.y) / len;
+    return [{ ...w, widthM: width, startWorld: { x: s.a.x + ux * off, y: s.a.y + uy * off }, endWorld: { x: s.a.x + ux * (off + width), y: s.a.y + uy * (off + width) } }];
+  });
+  return { ...p, windows: out };
 }
 
 /** Only the wall polygons: cheap enough to run on every pointer move while something is being dragged. */

@@ -231,7 +231,7 @@ table.data td.n { text-align: right; font-family: var(--font-mono); font-variant
 .subbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 12px; border-top: var(--hairline); background: var(--paper); font-size: 0.88rem; }
 .subbar .seg { display: inline-flex; gap: 4px; }
 .subbar .btn.active, .seg .btn.active { background: var(--ink); color: var(--paper); }
-.toast { position: absolute; left: 12px; right: 12px; top: 10px; background: var(--paper); border: 1px solid var(--vermillion); color: var(--vermillion); padding: 6px 10px; border-radius: var(--radius); z-index: 5; font-weight: 600; border-width: 2px; }
+.toast { position: absolute; left: 12px; right: 64px; top: 10px; background: var(--paper); border: 1px solid var(--vermillion); color: var(--vermillion); padding: 6px 10px; border-radius: var(--radius); z-index: 5; font-weight: 600; border-width: 2px; }
 .warn-text { color: var(--brass); }
 .topbar .btn.small { white-space: nowrap; }
 

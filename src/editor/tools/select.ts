@@ -5,6 +5,7 @@
  */
 import { movePoly, moveVertex, moveWall, rectPoly, slideDoor, snapPoint } from '../../draw/model';
 import { idsInBox, translate } from '../../draw/selection';
+import { dragDoorEnd, setWindowSpan, spanOf } from '../../draw/openings';
 import { COLOURS } from '../../draw/render';
 import { quickGeometry, rebuildPlan } from '../../draw/tools';
 import { checkNewArea } from '../../marking/areas';
@@ -25,12 +26,16 @@ type Drag =
   | { k: 'hotspot'; id: string }
   | { k: 'fire'; id: string }
   /** EDIT-10: a press on one of several selected objects moves them all */
-  | { k: 'group'; ids: string[] };
+  | { k: 'group'; ids: string[] }
+  /** EDIT-14: an end of the selected door, to resize it; a window, to slide it */
+  | { k: 'doorEnd'; id: string; end: 'start' | 'end' }
+  | { k: 'window'; id: string };
 
 /** The name of each kind of drag as a command in the history (EDIT-03). */
 const DRAG_NAMES: Record<Drag['k'], string> = {
   vertex: 'Move corner', wall: 'Move wall', door: 'Slide door', obstacle: 'Move furniture', zone: 'Move slow floor',
   area: 'Move people area', areaVertex: 'Reshape people area', hotspot: 'Move hotspot', fire: 'Move fire', group: 'Move selection',
+  doorEnd: 'Resize door', window: 'Slide window',
 };
 
 /** What a press at `w` would grab. */
@@ -39,6 +44,11 @@ function grab(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number): Drag | nul
   if (many.length > 1) {
     const h = hitTest(cur, w, tol, ctx.mode === 'draw', ctx.mode === 'mark');
     if (h && many.includes(h.id)) return { k: 'group', ids: many };
+  }
+  const selDoor = cur.doors.find((d) => d.id === ctx.selectedId());
+  if (selDoor) {
+    if (dist(selDoor.startWorld, w) <= tol) return { k: 'doorEnd', id: selDoor.id, end: 'start' };
+    if (dist(selDoor.endWorld, w) <= tol) return { k: 'doorEnd', id: selDoor.id, end: 'end' };
   }
   if (ctx.mode === 'draw') {
     for (const s of cur.wallSegments ?? []) for (const e of [s.a, s.b]) if (dist(e, w) <= tol) return { k: 'vertex', from: { ...e } };
@@ -50,6 +60,7 @@ function grab(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number): Drag | nul
   if (!h) return null;
   switch (h.type) {
     case 'door': return { k: 'door', id: h.id };
+    case 'window': return { k: 'window', id: h.id };
     case 'wall': return { k: 'wall', id: h.id };
     case 'obstacle': return { k: 'obstacle', index: Number(h.id.slice(9)) };
     case 'slow': return { k: 'zone', id: h.id };
@@ -81,6 +92,15 @@ function applyDrag(ctx: EditorCtx, what: Drag, o: Plan, start: WorldPoint, w: Wo
     case 'hotspot': return { ...o, hotspots: (o.hotspots ?? []).map((h) => (h.id === what.id ? { ...h, at: { x: h.at.x + dx, y: h.at.y + dy } } : h)) };
     case 'fire': return { ...o, hazards: o.hazards.map((h) => (h.id === what.id && h.polygonWorld?.[0] ? { ...h, polygonWorld: [{ x: h.polygonWorld[0].x + dx, y: h.polygonWorld[0].y + dy }] } : h)) };
     case 'group': return translate(o, what.ids, g(dx), g(dy));
+    case 'doorEnd': return dragDoorEnd(o, what.id, what.end, w);
+    case 'window': {
+      const win = (o.windows ?? []).find((x) => x.id === what.id);
+      const sp = win ? spanOf(o, win) : null;
+      if (!win || !sp) return o;
+      const wall = (o.wallSegments ?? []).find((s) => s.id === win.wallId)!;
+      const t = ((w.x - wall.a.x) * (wall.b.x - wall.a.x) + (w.y - wall.a.y) * (wall.b.y - wall.a.y)) / (sp.wallM || 1);
+      return setWindowSpan(o, win.id, g(t - sp.widthM / 2), sp.widthM);
+    }
   }
 }
 
@@ -179,6 +199,8 @@ export function selectTool(): EditorTool {
       if (ctx.mode === 'draw' && g.scale > 6) for (const s of cur.wallSegments ?? []) { handle(g, s.a, COLOURS.inkSoft, 3); handle(g, s.b, COLOURS.inkSoft, 3); }
       const c = cur.clusters.find((x) => x.id === ctx.selectedId());
       if (c && ctx.mode === 'mark') for (const q of c.polygonWorld) handle(g, q, COLOURS.brass);
+      const door = cur.doors.find((x) => x.id === ctx.selectedId());
+      if (door) { handle(g, door.startWorld, COLOURS.brass, 5); handle(g, door.endWorld, COLOURS.brass, 5); }
       if (box?.moved) dashed(g, rectPoly(box.a, box.b), true);
     },
   };
