@@ -21,6 +21,7 @@ import { fileToUnderlay } from './files';
 import { objectName, withoutObject } from './hit';
 import { useHistory } from './history';
 import { InspectorContent } from './Inspector';
+import { drawCached, invalidateLayer } from './layer';
 import { crosshair, snapIndicator } from './paint';
 import { makeTools } from './registry';
 import { MoreBar, TopBar } from './TopBar';
@@ -148,7 +149,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     if (!hydrated) return;
     if (mode === 'draw' && !useApp.getState().plan) { setSource('draw'); setPlanStore(emptyPlan('Untitled plan', 'draw')); }
   }, [hydrated, mode, setPlanStore, setSource]);
-  useEffect(() => { onUnderlayLoaded(redraw); return () => onUnderlayLoaded(undefined); }, [redraw]);
+  useEffect(() => { onUnderlayLoaded(() => { invalidateLayer(); redraw(); }); return () => onUnderlayLoaded(undefined); }, [redraw]);
 
   const undo = useCallback(() => { history.back(); cancelDraft(); }, [history, cancelDraft]);
   const redo = useCallback(() => { history.forward(); redraw(); }, [history, redraw]);
@@ -200,7 +201,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
 
   const paint = (g: Gfx) => {
     scaleRef.current = g.scale;
-    renderPlan(g, planRef.current, { selectedId, dimensions: dims });
+    // EDIT-04: the static drawing comes from a cached layer; names and lengths are left out when they would be unreadable
+    const cur = planRef.current;
+    drawCached(g, [cur, selectedId, dims], (lg) => renderPlan(lg, cur, { selectedId, dimensions: dims && g.scale >= 8, labels: g.scale >= 4 }));
     tool.paint?.(ctx, g, hover.current, start.current);
     if (snapRef.current && tool.showsSnap?.(ctx)) snapIndicator(g, snapRef.current);
     if (hover.current && tool.id !== 'pan' && tool.id !== 'select') crosshair(g, hover.current);
