@@ -66,9 +66,26 @@ They are recorded per device in `docs/bench/` by `npm run bench` and by Diagnost
 
 ## 7. Component tests from the published verification suites
 
-Each case below is taken from a published verification suite (which test, and which tests have no case yet, is in
+Each case below is taken from a published verification suite, or is one of the development plan's own analytical
+cases checked against a hand calculation (which test, and which tests have no case yet, is in
 `docs/vv/matrix.md`). "Met" means the simulator did what the test expects. A case marked "known deviation" is one the
 model does not meet; it stays in the list, with the reason, until it does.
+
+### A crowd waiting at a door drains at the door's capacity
+
+*Case `door-drain`, analytical.* 60 people packed in front of a 1 m door, no reaction time. Hand calculation: once the queue stands, one person leaves every 1/c seconds, c being the SFPE capacity of the door; the 10th to the 50th person take 40/c.
+
+- Expected: 44.0 s from the 10th to the 50th person (40 / 0.91 persons/s), within 2 %.
+- Measured: 44.0 s (0.0 % off).
+- **Met.**
+
+### A door fed at a known rate: a queue forms only when people arrive faster than it serves
+
+*Case `served-queue`, analytical.* 50 people released one at a time just inside a 1 m door, first at twice the door's capacity, then at half of it. Hand calculation: at twice the capacity they leave one every 1/c; at half, at the rate they were released, with no queue.
+
+- Expected: 10th to 40th person: 33.0 s when fed faster than the door serves, 65.9 s when fed more slowly; each within 2 %.
+- Measured: 33.0 s (0.1 % off) and 66.4 s (0.7 % off).
+- **Met.**
 
 ### Keeping an assigned walking speed in a corridor
 
@@ -180,7 +197,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 
 - Expected: the corner result lies between the two straight results.
 - Measured: 107.4 s straight (34 m), 163.0 s round the corner, 121.1 s straight (46 m).
-- **NOT met (known deviation).** The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model; ENG-06 (routing that takes congestion into account) and ENG-04 (calibration against corner experiments) address it.
+- **NOT met (known deviation).** The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model. Congestion-aware routing (ENG-06) did not remove it: the measurement here is with it on. Calibration against the published corner experiments (ENG-04 with VV-11) is the next step.
 
 ### Flow is lower in a very dense crowd than in a moderately dense one
 

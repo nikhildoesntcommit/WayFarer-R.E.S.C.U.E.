@@ -13,7 +13,8 @@ const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** The "component tests" section of VALIDATION.md. */
 export function componentSection(runs: VvRun[]): string[] {
   const L: string[] = [];
-  L.push('Each case below is taken from a published verification suite (which test, and which tests have no case yet, is in');
+  L.push('Each case below is taken from a published verification suite, or is one of the development plan\'s own analytical');
+  L.push('cases checked against a hand calculation (which test, and which tests have no case yet, is in');
   L.push('`docs/vv/matrix.md`). "Met" means the simulator did what the test expects. A case marked "known deviation" is one the');
   L.push('model does not meet; it stays in the list, with the reason, until it does.', '');
   for (const c of VV_CASES) {

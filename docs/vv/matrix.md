@@ -18,6 +18,7 @@ and has **not** been read; see its row.
 | IMO MSC.1/Circ.1533 | 12 | 8 | 0 | 4 | 0 |
 | RiMEA 4.1.2 | 19 | 11 | 1 | 7 | 0 |
 | ISO 20414:2020 | 1 | 0 | 0 | 1 | 0 |
+| Analytical (VV-04) | 5 | 3 | 0 | 2 | 0 |
 
 ## NIST TN 1822
 
@@ -87,6 +88,16 @@ and has **not** been read; see its row.
 | Test | What it checks | State | Case | Result of the case | Task | Note |
 |---|---|---|---|---|---|---|
 | all | Verification and validation protocol for building fire evacuation models | No case yet |  |  | VV-01 (owner: obtain the standard) | The text is not openly available and has not been read. Its component tests are covered through NIST TN 1822 above until each clause can be mapped from a purchased copy. No claim about ISO 20414 is made anywhere in the app. |
+
+## Analytical (VV-04)
+
+| Test | What it checks | State | Case | Result of the case | Task | Note |
+|---|---|---|---|---|---|---|
+| Single door | A crowd waiting at a door drains at its capacity | Automated | `door-drain` | met |  | Also at 0.8 m and 1.8 m in the unit tests. |
+| Corridor | One person walks a corridor at their free speed | Automated | `corridor-speed` | met |  |  |
+| Stair | Descent time of one person on a stair | No case yet |  |  | VERT-03 | Floor marked as stairs is within 2 % of its hand calculation (VALIDATION.md section 1); a stair as an object comes with VERT-02 and VERT-03. |
+| Lift cycle | Round-trip time of a lift | No case yet |  |  | VERT-09 | No lifts yet. |
+| Queue with a known service rate | A door fed faster and slower than it serves | Automated | `served-queue` | met |  |  |
 
 ## Validation against experiments and drills
 

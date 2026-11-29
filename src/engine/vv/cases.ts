@@ -388,7 +388,76 @@ export function crowdCorner(shape: 'corner' | 'short' | 'long'): { out: number; 
 // the registry
 // ---------------------------------------------------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------------------------------------------------
+// 11. Analytical cases against a hand calculation (VV-04): a crowd draining through a door, and a door served by a
+//     known arrival rate (a single-server queue with deterministic service)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** People packed in front of a door: once the queue stands, person k leaves 1/c after person k-1 (c = the door's capacity). */
+export function doorDrain(width = 1.0, people = 60): { measuredS: number; handS: number; capacity: number; out: number } {
+  const plan = vvPlan({ walls: rectWalls(0, 0, 10, 6), doors: [{ id: 'd', wall: 'w-right', at: [10, 3], width }], areas: [{ rect: [5, 1, 9.5, 5], people }] });
+  const ts = sortedTimes(run1(plan, 3, PLAIN).r);
+  const c = doorCapacity(width);
+  // the 10th to the 50th person: the queue is formed and not yet emptying
+  return { measuredS: ts[49]! - ts[9]!, handS: 40 / c, capacity: c, out: ts.length };
+}
+
+/**
+ * People released one by one at a fixed rate towards a door from a small area just inside it. If they arrive faster
+ * than the door serves (rate above capacity) a queue forms and they leave one every 1/c; if slower, nobody waits and
+ * they leave at the rate they were released. Either way the hand calculation is exact for the steady part.
+ */
+export function servedQueue(arrivalPerS: number, width = 1.0, people = 50): { measuredS: number; handS: number; capacity: number; out: number; queued: boolean } {
+  const plan = vvPlan({ walls: rectWalls(0, 0, 8, 6), doors: [{ id: 'd', wall: 'w-right', at: [8, 3], width }], areas: [{ rect: [5.5, 2, 7, 4], people }] });
+  const c = doorCapacity(width);
+  const opts: SimOptions = { noGroups: true, noParamUncertainty: true };
+  // release order by distance to the door, so that each person released is the next to arrive
+  const { r } = run1(plan, 7, opts, (a) => {
+    const order = a.map((p, k) => ({ k, d: Math.hypot(8 - p.x, 3 - p.y) })).sort((x, y) => x.d - y.d);
+    order.forEach((o, rank) => { a[o.k]!.preMovementDelay = 5 + rank / arrivalPerS; });
+  });
+  const ts = sortedTimes(r);
+  const queued = arrivalPerS > c;
+  const rate = queued ? c : arrivalPerS;
+  return { measuredS: ts[39]! - ts[9]!, handS: 30 / rate, capacity: c, out: ts.length, queued };
+}
+
 export const VV_CASES: VvCase[] = [
+  {
+    id: 'door-drain',
+    title: 'A crowd waiting at a door drains at the door\'s capacity',
+    kind: 'analytical',
+    setup: '60 people packed in front of a 1 m door, no reaction time. Hand calculation: once the queue stands, one person leaves every 1/c seconds, c being the SFPE capacity of the door; the 10th to the 50th person take 40/c.',
+    run: () => {
+      const d = doorDrain();
+      const err = Math.abs(d.measuredS - d.handS) / d.handS;
+      return {
+        pass: d.out === 60 && err < 0.02,
+        expected: `${f(d.handS, 1)} s from the 10th to the 50th person (40 / ${f(d.capacity)} persons/s), within 2 %`,
+        measured: `${f(d.measuredS, 1)} s (${f(err * 100, 1)} % off)`,
+        values: { measuredS: d.measuredS, handS: d.handS, err },
+      };
+    },
+  },
+  {
+    id: 'served-queue',
+    title: 'A door fed at a known rate: a queue forms only when people arrive faster than it serves',
+    kind: 'analytical',
+    setup: '50 people released one at a time just inside a 1 m door, first at twice the door\'s capacity, then at half of it. Hand calculation: at twice the capacity they leave one every 1/c; at half, at the rate they were released, with no queue.',
+    run: () => {
+      const fast = servedQueue(2 * doorCapacity(1.0));
+      const slow = servedQueue(0.5 * doorCapacity(1.0));
+      const ef = Math.abs(fast.measuredS - fast.handS) / fast.handS;
+      const es = Math.abs(slow.measuredS - slow.handS) / slow.handS;
+      return {
+        pass: fast.out === 50 && slow.out === 50 && ef < 0.02 && es < 0.02,
+        expected: `10th to 40th person: ${f(fast.handS, 1)} s when fed faster than the door serves, ${f(slow.handS, 1)} s when fed more slowly; each within 2 %`,
+        measured: `${f(fast.measuredS, 1)} s (${f(ef * 100, 1)} % off) and ${f(slow.measuredS, 1)} s (${f(es * 100, 1)} % off)`,
+        values: { fastS: fast.measuredS, slowS: slow.measuredS, ef, es },
+      };
+    },
+  },
+
   {
     id: 'corridor-speed',
     title: 'Keeping an assigned walking speed in a corridor',
@@ -605,7 +674,7 @@ export const VV_CASES: VvCase[] = [
     title: 'A large crowd round a corner takes between the shortest and the longest straight route',
     kind: 'emergent',
     slow: true,
-    knownDeviation: 'The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model; ENG-06 (routing that takes congestion into account) and ENG-04 (calibration against corner experiments) address it.',
+    knownDeviation: 'The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model. Congestion-aware routing (ENG-06) did not remove it: the measurement here is with it on. Calibration against the published corner experiments (ENG-04 with VV-11) is the next step.',
     setup: '500 people start in a 30 m by 6 m area and walk a 6 m wide corridor: straight for 34 m, round a right-angle corner (34 m along the inside, 46 m along the outside), straight for 46 m. (The start area is longer than in the published figure so that people do not start overlapping.)',
     run: () => {
       const s = crowdCorner('short');

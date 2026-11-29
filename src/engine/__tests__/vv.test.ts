@@ -44,3 +44,13 @@ describe('the statistics the cases use', () => {
     expect(ksDistance(uniform, (x) => x * x)).toBeGreaterThan(0.2);
   });
 });
+
+describe('analytical cases at other door widths (VV-04)', () => {
+  it('the drain of a waiting crowd matches the hand calculation within 2 % at 0.8 m and 1.8 m too', async () => {
+    const { doorDrain } = await import('../vv/cases');
+    for (const w of [0.8, 1.8]) {
+      const d = doorDrain(w);
+      expect(Math.abs(d.measuredS - d.handS) / d.handS, `${w} m`).toBeLessThan(0.02);
+    }
+  });
+});

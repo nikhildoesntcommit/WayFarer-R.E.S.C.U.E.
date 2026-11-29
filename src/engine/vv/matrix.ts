@@ -9,11 +9,14 @@
  *  - RiMEA guideline, version 4.1.2 of 17 April 2026, annex: tests 1 to 16.
  *  - ISO 20414:2020 could NOT be read (it is sold, not published openly). Its scope statement says it tests the same
  *    components; its individual tests are mapped through NIST TN 1822, which it grew out of, until a copy is obtained.
+ *
+ * The last group is not a published suite: it is the development plan's own list of analytical cases (VV-04), each to be
+ * within 2 % of a hand calculation.
  */
 export type VvStatus = 'automated' | 'interim' | 'planned' | 'not-applicable';
 
 export interface VvRow {
-  suite: 'NIST TN 1822' | 'IMO MSC.1/Circ.1533' | 'RiMEA 4.1.2' | 'ISO 20414:2020';
+  suite: 'NIST TN 1822' | 'IMO MSC.1/Circ.1533' | 'RiMEA 4.1.2' | 'ISO 20414:2020' | 'Analytical (VV-04)';
   test: string;
   title: string;
   status: VvStatus;
@@ -85,4 +88,10 @@ export const VV_MATRIX: VvRow[] = [
 
   // ---- ISO 20414:2020 ----
   { suite: 'ISO 20414:2020', test: 'all', title: 'Verification and validation protocol for building fire evacuation models', status: 'planned', task: 'VV-01 (owner: obtain the standard)', note: 'The text is not openly available and has not been read. Its component tests are covered through NIST TN 1822 above until each clause can be mapped from a purchased copy. No claim about ISO 20414 is made anywhere in the app.' },
+  // ---- the plan's own analytical cases (VV-04): each within 2 % of a hand calculation ----
+  { suite: 'Analytical (VV-04)', test: 'Single door', title: 'A crowd waiting at a door drains at its capacity', status: 'automated', case: 'door-drain', note: 'Also at 0.8 m and 1.8 m in the unit tests.' },
+  { suite: 'Analytical (VV-04)', test: 'Corridor', title: 'One person walks a corridor at their free speed', status: 'automated', case: 'corridor-speed' },
+  { suite: 'Analytical (VV-04)', test: 'Stair', title: 'Descent time of one person on a stair', status: 'planned', task: 'VERT-03', note: 'Floor marked as stairs is within 2 % of its hand calculation (VALIDATION.md section 1); a stair as an object comes with VERT-02 and VERT-03.' },
+  { suite: 'Analytical (VV-04)', test: 'Lift cycle', title: 'Round-trip time of a lift', status: 'planned', task: 'VERT-09', note: 'No lifts yet.' },
+  { suite: 'Analytical (VV-04)', test: 'Queue with a known service rate', title: 'A door fed faster and slower than it serves', status: 'automated', case: 'served-queue' },
 ];

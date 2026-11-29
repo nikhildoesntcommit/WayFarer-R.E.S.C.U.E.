@@ -7,13 +7,13 @@ import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, P
 import { makeRoomPlan } from './helpers';
 
 describe('V4 movement model: verification', () => {
-  it('one person walks 40 m at their free speed (within 2%); stairs halve it', () => {
+  it('one person walks 40 m at their free speed (within 2%); stairs halve it (within 2%)', () => {
     const f = freeWalk();
     expect(Math.abs(f.seconds - f.expected) / f.expected).toBeLessThan(0.02);
     expect(f.seconds).toBeGreaterThan(26);
     expect(f.seconds).toBeLessThan(34); // RiMEA test 1 window for 1.33 m/s over 40 m
     const s = freeWalk(1.33, 0.5);
-    expect(Math.abs(s.seconds - s.expected) / s.expected).toBeLessThan(0.03);
+    expect(Math.abs(s.seconds - s.expected) / s.expected).toBeLessThan(0.02); // VV-04: within 2 %
   });
 
   it('a door never passes people faster than its SFPE capacity, and reaches it when a crowd is waiting', () => {
