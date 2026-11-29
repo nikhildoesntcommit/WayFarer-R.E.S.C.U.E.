@@ -1,6 +1,6 @@
-import { PlanEditor } from '../components/PlanEditor';
+import { Editor } from '../editor/Editor';
 
 /** Draw the layout. Walls, doors, zones, calibrate. */
 export function LayoutEditor() {
-  return <PlanEditor mode="draw" />;
+  return <Editor mode="draw" />;
 }

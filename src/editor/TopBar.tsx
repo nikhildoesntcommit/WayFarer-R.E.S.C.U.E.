@@ -1,0 +1,93 @@
+/** The editor's top bar (name, undo, redo, fit, more, next) and the "More" bar (snapping, tracing a picture, files, scenario). */
+import { useRef } from 'react';
+import { RESPONSE_PRESETS } from '../constants';
+import type { Plan } from '../types';
+import type { EditorMode } from './types';
+
+export interface TopBarProps {
+  mode: EditorMode;
+  plan: Plan;
+  rename: (name: string) => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  undo: () => void;
+  redo: () => void;
+  fit: () => void;
+  more: boolean;
+  toggleMore: () => void;
+  nextOk: boolean;
+  next: () => void;
+  back: () => void;
+}
+
+export function TopBar(p: TopBarProps) {
+  return (
+    <header className="topbar">
+      <button className="btn small" onClick={p.back} aria-label="Back">{p.mode === 'draw' ? '← Back' : '← Building'}</button>
+      <input aria-label="Plan name" className="plan-name" value={p.plan.name} onChange={(e) => p.rename(e.target.value)} />
+      <button className="btn small" onClick={p.undo} disabled={!p.canUndo} data-testid="undo">Undo</button>
+      <button className="btn small" onClick={p.redo} disabled={!p.canRedo} data-testid="redo">Redo</button>
+      <button className="btn small" onClick={p.fit}>Fit</button>
+      <button className={`btn small${p.more ? ' active' : ''}`} onClick={p.toggleMore} aria-expanded={p.more} data-testid="more">More</button>
+      <button className="btn primary" disabled={!p.nextOk} onClick={p.next} data-testid="next">{p.mode === 'draw' ? 'Continue to marking' : 'Run simulation'}</button>
+    </header>
+  );
+}
+
+export interface MoreBarProps {
+  mode: EditorMode;
+  plan: Plan;
+  gridStep: number;
+  cycleGrid: () => void;
+  angleSnap: boolean;
+  toggleAngle: () => void;
+  dims: boolean;
+  toggleDims: () => void;
+  setOpacity: (v: number) => void;
+  removePicture: () => void;
+  pickImage: (f: File | undefined) => void;
+  openFile: (f: File | undefined) => void;
+  saveFile: () => void;
+  openScenario: () => void;
+}
+
+export function MoreBar(p: MoreBarProps) {
+  const imageInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const response = RESPONSE_PRESETS[p.plan.response ?? 'typical'];
+  return (
+    <div className="subbar" data-testid="more-bar">
+      {p.mode === 'draw' ? (
+        <>
+          <span className="seg" role="group" aria-label="Snapping">
+            <button className="btn small" onClick={p.cycleGrid} data-testid="grid-step">Grid: {p.gridStep > 0 ? `${p.gridStep} m` : 'off'}</button>
+            <button className={`btn small${p.angleSnap ? ' active' : ''}`} aria-pressed={p.angleSnap} onClick={p.toggleAngle}>Angles 15°</button>
+            <button className={`btn small${p.dims ? ' active' : ''}`} aria-pressed={p.dims} onClick={p.toggleDims}>Lengths</button>
+          </span>
+          <span className="seg">
+            <button className="btn small" onClick={() => imageInput.current?.click()} data-testid="trace-image">Trace a picture…</button>
+            {p.plan.underlay ? (
+              <>
+                <label className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  Picture
+                  <input type="range" min={0.1} max={1} step={0.05} value={p.plan.underlay.opacity} aria-label="Picture opacity" onChange={(e) => p.setOpacity(Number(e.target.value))} />
+                </label>
+                <button className="btn small" onClick={p.removePicture}>Remove picture</button>
+              </>
+            ) : null}
+          </span>
+        </>
+      ) : (
+        <button className="btn small" onClick={p.openScenario} data-testid="scenario">
+          Alarm at {p.plan.alarmTimeSeconds} s · response: {response.label.split(' (')[0]}
+        </button>
+      )}
+      <span className="seg">
+        <button className="btn small" onClick={() => fileInput.current?.click()} data-testid="open-file">Open file…</button>
+        <button className="btn small" onClick={p.saveFile} data-testid="save-file">Save file</button>
+      </span>
+      <input ref={imageInput} type="file" accept="image/*" hidden onChange={(e) => { p.pickImage(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={fileInput} type="file" accept=".json,application/json" hidden data-testid="open-file-input" onChange={(e) => { p.openFile(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
+  );
+}

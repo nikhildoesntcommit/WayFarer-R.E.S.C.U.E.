@@ -1,0 +1,282 @@
+/**
+ * EDIT-01. The plan editor's shell: canvas, selection, history, snapping and the docked inspector. Everything a tool does
+ * is in its own file under `tools/`; this file only routes pointer events to the active tool and draws what it asks.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { DockedForms } from '../components/Modal';
+import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
+import { snapPoint, type SnapResult } from '../draw/model';
+import { onUnderlayLoaded, renderPlan, scaleBar } from '../draw/render';
+import { emptyPlan } from '../draw/tools';
+import { checkNewArea } from '../marking/areas';
+import { exportPlanJSON, importPlanJSON } from '../persistence/db';
+import { useApp } from '../store';
+import type { Plan, WorldPoint, WorldPolygon } from '../types';
+import { downloadText } from '../utils/download';
+import { polygonArea } from '../utils/geo';
+import { SelectionBar, ValidationBar } from './Bars';
+import { useChecks } from './checks';
+import { fileToUnderlay } from './files';
+import { withoutObject } from './hit';
+import { useHistory } from './history';
+import { InspectorContent } from './Inspector';
+import { crosshair, snapIndicator } from './paint';
+import { makeTools } from './registry';
+import { MoreBar, TopBar } from './TopBar';
+import type { AreaShape, Dlg, EditorCtx, EditorMode, EditorTool, ToolId } from './types';
+
+const GRID_STEPS = [0.25, 0.05, 0] as const;
+
+export function Editor({ mode }: { mode: EditorMode }) {
+  const nav = useNavigate();
+  const plan = useApp((s) => s.plan);
+  const hydrated = useApp((s) => s.hydrated);
+  const setPlanStore = useApp((s) => s.setPlan);
+  const setSource = useApp((s) => s.setSource);
+  const patchPlan = useApp((s) => s.patchPlan);
+  const { validation, last: lastValidation, quick } = useChecks(plan);
+
+  const tools = useMemo(() => makeTools(mode), [mode]);
+  const [toolId, setToolId] = useState<ToolId>(mode === 'draw' ? 'wall' : 'exit');
+  const tool: EditorTool = tools.find((t) => t.id === toolId) ?? tools[0]!;
+  const [areaShape, setAreaShape] = useState<AreaShape>('rect');
+  const [poly, setPolyState] = useState<WorldPolygon>([]);
+  const [dlg, setDlgState] = useState<Dlg>(null);
+  // a new key for every object opened, so the inspector's form starts from that object's values
+  const dlgKey = useRef(0);
+  const setDlg = useCallback((d: Dlg) => { dlgKey.current++; setDlgState(d); }, []);
+  const [toast, setToast] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [gridStep, setGridStep] = useState<number>(GRID_STEPS[0]);
+  const [angleSnap, setAngleSnap] = useState(true);
+  const [dims, setDims] = useState(mode === 'draw');
+  const [more, setMore] = useState(false);
+  const [lenStr, setLenStr] = useState('');
+
+  const canvas = useRef<PlanCanvasHandle>(null);
+  const planRef = useRef<Plan | null>(plan);
+  planRef.current = plan;
+  // the latest values, for tools that read them between renders
+  const live = useRef({ selectedId, areaShape, poly, gridStep, angleSnap, lastValidation });
+  live.current = { selectedId, areaShape, poly, gridStep, angleSnap, lastValidation };
+  const scaleRef = useRef(30);
+  const hover = useRef<WorldPoint | null>(null);
+  const start = useRef<WorldPoint | null>(null);
+  const snapRef = useRef<SnapResult | null>(null);
+
+  const current = useCallback(() => planRef.current, []);
+  const setPlan = useCallback((p: Plan) => setPlanStore({ ...p, updatedAt: Date.now() }), [setPlanStore]);
+  const history = useHistory(current, setPlan);
+  const redraw = useCallback(() => canvas.current?.redraw(), []);
+  const say = useCallback((m: string) => {
+    setToast(m);
+    window.setTimeout(() => setToast((cur) => (cur === m ? '' : cur)), 4000);
+  }, []);
+  const edit = useCallback((fn: (p: Plan) => Plan) => {
+    const cur = planRef.current;
+    if (!cur) return;
+    history.push(cur);
+    patchPlan(fn);
+  }, [history, patchPlan]);
+  const setPoly = useCallback((fn: (p: WorldPolygon) => WorldPolygon) => { live.current.poly = fn(live.current.poly); setPolyState(live.current.poly); }, []);
+
+  const cancelDraft = useCallback(() => {
+    for (const t of tools) t.reset?.();
+    start.current = null;
+    setPolyState([]);
+    live.current.poly = [];
+    redraw();
+  }, [tools, redraw]);
+
+  const fitPlan = useCallback(() => {
+    const p = planRef.current;
+    const pts: WorldPoint[] = p ? [...p.buildingPerimeterWorld, ...(p.wallSegments ?? []).flatMap((s) => [s.a, s.b])] : [];
+    if (p?.underlay && pts.length === 0) pts.push({ x: p.underlay.x, y: p.underlay.y }, { x: p.underlay.x + p.underlay.widthM, y: p.underlay.y + p.underlay.heightM });
+    canvas.current?.fit(pts);
+  }, []);
+
+  const ctx: EditorCtx = {
+    mode, plan: current, scale: () => scaleRef.current, edit, setPlan, patchPlan, pushUndo: history.push, popUndo: history.pop, say,
+    open: setDlg, redraw,
+    wallSnap: (p, from, ignorePoint, ignore) => {
+      const r = snapPoint(planRef.current, p, { scale: scaleRef.current, from, grid: live.current.gridStep, angle: live.current.angleSnap, ignorePoint, ignore });
+      snapRef.current = r;
+      return r.p;
+    },
+    gridSnap: (p) => {
+      snapRef.current = null;
+      const g = live.current.gridStep > 0 ? live.current.gridStep : 0.01;
+      return { x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g };
+    },
+    gridStep: () => live.current.gridStep,
+    setSnap: (r) => { snapRef.current = r; },
+    snapResult: () => snapRef.current,
+    selectedId: () => live.current.selectedId,
+    select: (id) => { live.current.selectedId = id; setSelectedId(id); },
+    setLength: setLenStr,
+    areaShape: () => live.current.areaShape,
+    setAreaShape: (s) => { live.current.areaShape = s; setAreaShape(s); },
+    preview: (p) => useApp.setState({ plan: { ...p, updatedAt: Date.now() }, result: null, findings: [] }),
+    poly: () => live.current.poly,
+    setPoly,
+    submitArea: (pts, areaM2) => {
+      const cur = planRef.current;
+      if (!cur) return;
+      const verdict = checkNewArea(cur, pts);
+      if (!verdict.ok) { say(verdict.reason); setPoly(() => []); redraw(); return; }
+      setDlg({ k: 'areaNew', poly: pts, areaM2: areaM2 ?? polygonArea(pts) });
+    },
+    lastValidation: () => live.current.lastValidation,
+    removeById: (id) => edit((p) => withoutObject(p, id)),
+  };
+  const snapOf = (t: EditorTool, w: WorldPoint, from: WorldPoint | null): WorldPoint =>
+    t.snapAt ? t.snapAt(ctx, w, from) : t.snap === 'wall' ? ctx.wallSnap(w, null) : t.snap === 'grid' ? ctx.gridSnap(w) : w;
+  const tol = () => Math.max(0.3, 14 / scaleRef.current);
+
+  // A drawn plan is created on first entry (Home resets the store when a path is chosen).
+  useEffect(() => {
+    if (!hydrated) return;
+    if (mode === 'draw' && !useApp.getState().plan) { setSource('draw'); setPlanStore(emptyPlan('Untitled plan', 'draw')); }
+  }, [hydrated, mode, setPlanStore, setSource]);
+  useEffect(() => { onUnderlayLoaded(redraw); return () => onUnderlayLoaded(undefined); }, [redraw]);
+
+  const undo = useCallback(() => { history.back(); cancelDraft(); }, [history, cancelDraft]);
+  const redo = useCallback(() => { history.forward(); redraw(); }, [history, redraw]);
+  const deleteSelected = useCallback(() => {
+    const id = live.current.selectedId;
+    if (!id || !planRef.current) return;
+    live.current.selectedId = null;
+    setSelectedId(null);
+    edit((p) => withoutObject(p, id));
+  }, [edit]);
+
+  useEffect(() => {
+    const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable]');
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelDraft();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+      else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target) && selectedId && !dlg) { e.preventDefault(); deleteSelected(); }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [cancelDraft, undo, redo, deleteSelected, selectedId, dlg]);
+
+  // when the plan first appears with walls (resume, a scan handed over), frame it; the view never jumps while drawing
+  const framed = useRef(false);
+  useEffect(() => {
+    if (plan && !framed.current) { framed.current = true; if ((plan.wallSegments?.length ?? 0) > 0) fitPlan(); }
+  }, [plan, fitPlan]);
+
+  const handlers = {
+    onDown: (w: WorldPoint) => {
+      start.current = snapOf(tool, w, null);
+      hover.current = start.current;
+      tool.down?.(ctx, { w, start: start.current, tol: tol() });
+    },
+    onMove: (w: WorldPoint) => {
+      if (tool.move?.(ctx, { w, start: start.current, tol: tol() })) { hover.current = w; return; }
+      hover.current = snapOf(tool, w, start.current);
+      redraw();
+    },
+    onUp: (w: WorldPoint) => {
+      const s = start.current;
+      start.current = null;
+      tool.up?.(ctx, { w, start: s, tol: tol() });
+    },
+    onCancel: () => { tool.cancel?.(ctx); start.current = null; },
+  };
+
+  const paint = (g: Gfx) => {
+    scaleRef.current = g.scale;
+    renderPlan(g, planRef.current, { selectedId, dimensions: dims });
+    tool.paint?.(ctx, g, hover.current, start.current);
+    if (snapRef.current && tool.showsSnap?.(ctx)) snapIndicator(g, snapRef.current);
+    if (hover.current && tool.id !== 'pan' && tool.id !== 'select') crosshair(g, hover.current);
+    scaleBar(g);
+  };
+
+  if (!plan) {
+    return (
+      <div className="screen"><div className="page"><p>No plan is open.</p><button className="btn" onClick={() => nav('/')}>Back to start</button></div></div>
+    );
+  }
+
+  const changeTool = (t: ToolId) => { cancelDraft(); ctx.select(null); setToolId(t); };
+  const pickImage = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const { dataUrl, aspect } = await fileToUnderlay(file);
+      edit((p) => ({ ...p, underlay: { dataUrl, x: 0, y: 0, widthM: 20, heightM: 20 * aspect, opacity: 0.55 } }));
+      say('Picture added. Use Calibrate on two points of the picture whose real distance you know, then trace the walls over it.');
+      changeTool('calibrate');
+      window.setTimeout(fitPlan, 50);
+    } catch (e) { say((e as Error).message); }
+  };
+  const openFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const p = importPlanJSON(await file.text());
+      history.push(plan);
+      setPlan(p);
+      window.setTimeout(fitPlan, 50);
+    } catch (e) {
+      const problems = (e as { problems?: string[] }).problems ?? [];
+      say(`${(e as Error).message || 'That file could not be opened.'}${problems.length ? ` First problem: ${problems[0]}` : ''}`);
+    }
+  };
+
+  const nextOk = mode === 'draw' ? !!validation?.canMark : !!validation?.canSimulate;
+  const shown = validation ?? lastValidation;
+  const vertical = mode === 'mark';
+  const toolbar = (
+    <div className={`toolbar${vertical ? ' vertical' : ''}`} role="toolbar" aria-label="Tools">
+      {tools.map((t) => (
+        <button key={t.id} className={`btn${toolId === t.id ? ' active' : ''}`} aria-pressed={toolId === t.id} data-testid={`tool-${t.id}`} onClick={() => changeTool(t.id)}>{t.text}</button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="screen">
+      <TopBar
+        mode={mode} plan={plan} rename={(name) => patchPlan((p) => ({ ...p, name }))} canUndo={history.canUndo} canRedo={history.canRedo}
+        undo={undo} redo={redo} fit={fitPlan} more={more} toggleMore={() => setMore((m) => !m)} nextOk={nextOk}
+        next={() => nav(mode === 'draw' ? '/mark' : '/simulate')} back={() => nav(mode === 'draw' ? '/' : '/draw')}
+      />
+      {more ? (
+        <MoreBar
+          mode={mode} plan={plan} gridStep={gridStep} cycleGrid={() => setGridStep(GRID_STEPS[(GRID_STEPS.indexOf(gridStep as 0.25) + 1) % GRID_STEPS.length]!)}
+          angleSnap={angleSnap} toggleAngle={() => setAngleSnap((v) => !v)} dims={dims} toggleDims={() => setDims((v) => !v)}
+          setOpacity={(v) => patchPlan((p) => (p.underlay ? { ...p, underlay: { ...p.underlay, opacity: v } } : p))}
+          removePicture={() => edit((p) => ({ ...p, underlay: undefined }))}
+          pickImage={(f) => void pickImage(f)} openFile={(f) => void openFile(f)}
+          saveFile={() => downloadText(`${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`, exportPlanJSON(plan))}
+          openScenario={() => setDlg({ k: 'scenario' })}
+        />
+      ) : null}
+      <div className="editor">
+        {vertical ? toolbar : null}
+        <div className="editor-col">
+          <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
+          {toast ? <div className="toast" role="status">{toast}</div> : null}
+          <div className="subbar">
+            <span className="muted">{tool.hint(ctx)}</span>
+            {tool.bar?.(ctx)}
+            <SelectionBar plan={plan} selectedId={selectedId} mode={mode} lenStr={lenStr} setLenStr={setLenStr} edit={edit} remove={deleteSelected} />
+          </div>
+          {!vertical ? toolbar : null}
+          {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
+        </div>
+        {dlg ? (
+          <DockedForms.Provider value>
+            <InspectorContent key={dlgKey.current} dlg={dlg} plan={plan} edit={edit} say={say} fitPlan={fitPlan}
+              close={() => setDlg(null)} clearPoly={() => { setPoly(() => []); redraw(); }} />
+          </DockedForms.Provider>
+        ) : null}
+      </div>
+    </div>
+  );
+}
