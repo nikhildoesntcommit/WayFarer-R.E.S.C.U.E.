@@ -3,7 +3,19 @@ import { useRef } from 'react';
 import { RESPONSE_PRESETS } from '../constants';
 import type { Plan } from '../types';
 import { SNAP_TOGGLES, type SnapToggle } from '../draw/snap';
-import type { EditorMode } from './types';
+import type { EditorMode, EditorTool, ToolId } from './types';
+
+/** The tools of the layer, a row under the plan (a column beside it in the people layer). */
+export function ToolStrip({ tools, active, vertical, pick }: { tools: EditorTool[]; active: ToolId; vertical: boolean; pick: (t: ToolId) => void }) {
+  return (
+    <div className={`toolbar${vertical ? ' vertical' : ''}`} role="toolbar" aria-label="Tools">
+      {tools.map((t) => (
+        <button key={t.id} className={`btn${active === t.id ? ' active' : ''}`} aria-pressed={active === t.id} data-testid={`tool-${t.id}`} onClick={() => pick(t.id)}
+          aria-keyshortcuts={t.key?.toUpperCase()} title={t.key ? `${t.text} (${t.key.toUpperCase()})` : t.text}>{t.text}</button>
+      ))}
+    </div>
+  );
+}
 
 export interface TopBarProps {
   mode: EditorMode;
@@ -28,6 +40,9 @@ export interface TopBarProps {
   layer: (m: EditorMode) => void;
   /** why the people layer cannot be opened yet, or null when it can */
   peopleBlocked: string | null;
+  /** EDIT-21: the outline, the editor for keyboard and screen-reader users */
+  outline: boolean;
+  toggleOutline: () => void;
 }
 
 export function TopBar(p: TopBarProps) {
@@ -51,6 +66,7 @@ export function TopBar(p: TopBarProps) {
           </ol>
         </details>
       ) : null}
+      <button className={`btn small${p.outline ? ' active' : ''}`} onClick={p.toggleOutline} aria-pressed={p.outline} aria-keyshortcuts="O" title="The plan as lists, edited by keyboard (O)" data-testid="outline-toggle">Outline</button>
       <button className="btn small" onClick={p.fit}>Fit</button>
       <button className={`btn small${p.more ? ' active' : ''}`} onClick={p.toggleMore} aria-expanded={p.more} data-testid="more">More</button>
       <button className="btn primary" disabled={!p.nextOk} onClick={p.next} data-testid="next">{p.mode === 'draw' ? 'Continue to marking' : 'Run simulation'}</button>

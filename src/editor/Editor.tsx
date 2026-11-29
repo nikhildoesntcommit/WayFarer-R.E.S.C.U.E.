@@ -28,6 +28,8 @@ import { useHistory } from './history';
 import { InspectorContent } from './Inspector';
 import { IssuesList } from './IssuesList';
 import { ContextMenu, formFor, menuAt, stepTurner, type MenuState } from './ContextMenu';
+import { Announcer, cycleFrom, Outline } from './Outline';
+import { ToolStrip } from './TopBar';
 import { hasClipboard } from './SelectionActions';
 import { drawCached, invalidateLayer } from './layer';
 import { crosshair, dashed, snapIndicator } from './paint';
@@ -68,6 +70,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const [dims, setDims] = useState(mode === 'draw');
   const [more, setMore] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [outline, setOutline] = useState(false);
   // EDIT-13: snap kinds switched off (remembered on this device), and Alt held to suspend snapping altogether
   const [snapOff, setSnapOff] = useState<Partial<Record<SnapToggle, boolean>>>(() => { try { return JSON.parse(localStorage.getItem(SNAP_KEY) ?? '{}'); } catch { return {}; } });
   const altDown = useRef(false);
@@ -193,6 +196,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
     edit((p) => (ids.length === 1 ? withoutObject(p, ids[0]!) : rebuildPlan(removeSelection(p, ids))), label);
   }, [edit]);
 
+  const openForm = (id: string) => { changeTool('select'); ctx.select(id); const f = planRef.current && formFor(planRef.current, id); if (f) setDlg(f); };
+  const removeObj = (id: string) => edit((p) => withoutObject(p, id), `Delete ${objectName(planRef.current, id)}`);
   const changeTool = (t: ToolId) => { cancelDraft(); ctx.select(null); setToolId(t); };
   useEffect(() => {
     const alt = (e: KeyboardEvent) => { altDown.current = e.altKey; };
@@ -213,6 +218,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      else if (e.key === 'Enter' && !typing(e.target) && !dlg && live.current.selection.length === 1 && e.target === document.body) { e.preventDefault(); openForm(live.current.selection[0]!); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target) && selection.length > 0 && !dlg) { e.preventDefault(); deleteSelected(); }
       else if (!mod && !e.altKey && !typing(e.target) && !dlg && e.key === '?') { e.preventDefault(); setKeysOpen(true); }
       else if (!mod && !e.altKey && !typing(e.target) && !dlg && e.key.startsWith('Arrow') && live.current.selection.length > 0) {
@@ -227,6 +233,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
       else if (!mod && !e.altKey && !typing(e.target) && !dlg && e.key.length === 1) {
         const t = tools.find((x) => x.key === e.key.toLowerCase());
         if (t) { e.preventDefault(); changeTool(t.id); }
+        // EDIT-21: O the outline; ] and [ walk the objects of this layer (spoken by the announcer)
+        else if (e.key === 'o' || e.key === 'O') { e.preventDefault(); setOutline((o) => !o); }
+        else if ((e.key === ']' || e.key === '[') && planRef.current) { e.preventDefault(); const id = cycleFrom(planRef.current, mode, live.current.selection[0] ?? null, e.key === ']' ? 1 : -1); if (id) { changeTool('select'); ctx.setSelection([id]); } }
       }
       else if (mod && !typing(e.target) && !dlg && ['c', 'v', 'd', 'a'].includes(e.key.toLowerCase())) {
         // EDIT-10: copy, paste, duplicate, select all of this layer
@@ -326,14 +335,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const nextOk = mode === 'draw' ? !!validation?.canMark : !!validation?.canSimulate;
   const shown = validation ?? lastValidation;
   const vertical = mode === 'mark';
-  const toolbar = (
-    <div className={`toolbar${vertical ? ' vertical' : ''}`} role="toolbar" aria-label="Tools">
-      {tools.map((t) => (
-        <button key={t.id} className={`btn${toolId === t.id ? ' active' : ''}`} aria-pressed={toolId === t.id} data-testid={`tool-${t.id}`} onClick={() => changeTool(t.id)}
-          aria-keyshortcuts={t.key?.toUpperCase()} title={t.key ? `${t.text} (${t.key.toUpperCase()})` : t.text}>{t.text}</button>
-      ))}
-    </div>
-  );
+  const toolbar = <ToolStrip tools={tools} active={toolId} vertical={vertical} pick={changeTool} />;
 
   return (
     <div className="screen">
@@ -344,7 +346,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
         next={() => nav(mode === 'draw' ? '/mark' : '/simulate')} back={() => nav('/')}
         layer={(m) => { if (m !== mode) { cancelDraft(); nav(m === 'draw' ? '/draw' : '/mark'); } }}
         peopleBlocked={validation?.canMark ? null : 'Close the outer wall first: people and exits are placed inside a closed building.'}
+        outline={outline} toggleOutline={() => setOutline((o) => !o)}
       />
+      <Announcer plan={plan} undoCount={history.undoList.length} undoLabel={history.undoLabel} selection={selection} />
       {more ? (
         <MoreBar
           mode={mode} plan={plan} gridStep={gridStep} cycleGrid={() => setGridStep(GRID_STEPS[(GRID_STEPS.indexOf(gridStep as 0.25) + 1) % GRID_STEPS.length]!)}
@@ -364,7 +368,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
             <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Mark →' : 'Run →'}</button>
             <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
-            {mode === 'draw' ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(apply, label) => edit(apply, label)} /> : null}
+            {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}
+            {mode === 'draw' && !outline ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(apply, label) => edit(apply, label)} /> : null}
             <div className="floating-actions">
               <SelectionBar plan={plan} selectedId={selectedId} mode={mode} edit={edit} remove={deleteSelected} />
               {tool.id === 'select' ? <SelectionActions api={selApi} /> : null}
@@ -379,8 +384,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
         </div>
         {menu && plan ? (
         <ContextMenu menu={menu} plan={plan} mode={mode} tol={tol()} close={() => setMenu(null)}
-          select={(id) => ctx.select(id)} edit={(id) => { changeTool('select'); ctx.select(id); const f = formFor(plan, id); if (f) setDlg(f); }}
-          remove={(id) => edit((p) => withoutObject(p, id), `Delete ${objectName(plan, id)}`)}
+          select={(id) => ctx.select(id)} edit={openForm} remove={removeObj}
           duplicate={(id) => { ctx.setSelection([id]); selCommands.duplicate(); }} paste={() => selCommands.paste()} canPaste={hasClipboard()} fit={fitPlan} />
       ) : null}
       {keysOpen ? <KeysSheet tools={tools} onClose={() => setKeysOpen(false)} /> : null}

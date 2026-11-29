@@ -7,6 +7,7 @@ const GENERAL: [string, string][] = [
   ['Ctrl+C, Ctrl+V', 'Copy and paste the selection'], ['Ctrl+D', 'Duplicate the selection'], ['Ctrl+A', 'Select everything in this layer'],
   ['Arrow keys', 'Move the selection by one grid step'], ['Shift+arrow keys', 'Move it by ten grid steps'],
   ['Shift+click', 'Add to or take from the selection'], ['Space+drag', 'Pan the view'], ['Escape', 'Stop drawing'], ['?', 'This sheet'],
+  ['O', 'The outline: the plan as lists, edited by keyboard'], ['] and [', 'Select the next or previous object (it is read out)'], ['Enter', 'Open the form of what is selected'],
 ];
 
 export function KeysSheet({ tools, onClose }: { tools: EditorTool[]; onClose: () => void }) {
