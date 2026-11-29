@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CHROMIUM_ONLY, expectOrientation, watchOrientation } from './helpers';
+import { CHROMIUM_ONLY, expectOrientation, hasWebGL, NEEDS_WEBGL, watchOrientation } from './helpers';
 
 test.describe('scan without a camera', () => {
   test('shows the error and a "Use draw mode" way out', async ({ page }) => {
@@ -161,6 +161,7 @@ test.describe('other ways to scan', () => {
       (window as unknown as { __nextCorner: () => void }).__nextCorner = () => { n++; };
     });
     await page.goto('/scan');
+    test.skip(!(await hasWebGL(page)), NEEDS_WEBGL);
     await page.getByTestId('scan-opt-ar').click();
     await page.getByTestId('ar-start').click();
     await expect(page.getByTestId('ar-hud')).toBeVisible();

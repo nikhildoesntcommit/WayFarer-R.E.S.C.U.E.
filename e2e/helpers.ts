@@ -70,3 +70,14 @@ export async function expectOrientation(page: Page, alpha: number, beta: number)
     .poll(() => page.evaluate(() => (window as unknown as { __orientation: [number, number] | null }).__orientation), { message: 'the emulated orientation never reached the page', timeout: 5000 })
     .toEqual([alpha, beta]);
 }
+
+/**
+ * The AR scans draw through WebGL, as WebXR requires. A browser without WebGL (headless Firefox on a Linux machine with no
+ * graphics processor, as on CI) cannot run them at all, so the test says so and skips instead of failing for a reason
+ * that has nothing to do with the app. Call after the first page load.
+ */
+export const NEEDS_WEBGL = 'needs WebGL, which this test browser does not provide (headless Firefox without a graphics processor)';
+export async function hasWebGL(page: Page): Promise<boolean> {
+  return page.evaluate(() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } });
+}
+

@@ -4,11 +4,13 @@ export default defineConfig({
   testDir: './e2e',
   // the README pictures are refreshed on demand (npm run docshots), alone, so that they never compete with the simulations of other tests
   testIgnore: process.env.DOCSHOTS ? [] : ['**/docshots.spec.ts'],
-  timeout: 120_000,
+  // CI runners have four slow cores and several browser tests run full simulations, which use every core they get
+  timeout: process.env.CI ? 240_000 : 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,
-  // three at a time: with more, the simulations of several tests compete for the processor and time out
-  workers: 3,
+  // three at a time: with more, the simulations of several tests compete for the processor and time out. On CI's
+  // four-core runners even three compete, so there they run one at a time
+  workers: process.env.CI ? 1 : 3,
   retries: 0,
   reporter: [['list']],
   use: {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CHROMIUM_ONLY, expectOrientation, watchOrientation } from './helpers';
+import { CHROMIUM_ONLY, expectOrientation, hasWebGL, NEEDS_WEBGL, watchOrientation } from './helpers';
 
 test('practice scan: a simulated room is scanned, reviewed and becomes an editable plan', async ({ page }) => {
   await page.goto('/scan');
@@ -64,6 +64,7 @@ test('AR room scan: a stand-in depth camera turning in a 6 x 4 m room gives that
     (window as unknown as { XRWebGLLayer: unknown }).XRWebGLLayer = class {};
   });
   await page.goto('/scan');
+  test.skip(!(await hasWebGL(page)), NEEDS_WEBGL);
   await page.getByTestId('scan-opt-room').click();
   await page.getByTestId('room-start').click();
   await expect(page.getByTestId('room-stats')).toContainText('Depth camera');
