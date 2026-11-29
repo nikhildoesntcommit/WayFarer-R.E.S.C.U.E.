@@ -1,11 +1,21 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** Plan metres -> page pixels for the plan canvas currently on screen. */
+/**
+ * Plan metres -> page pixels for the plan canvas currently on screen. The canvas records its view each time it draws;
+ * after a layout change (a bar appearing, the toolbar moving) the record is a frame behind the canvas's new size, so this
+ * waits until the two agree.
+ */
 export async function worldToPage(page: Page, canvas: Locator, x: number, y: number): Promise<{ x: number; y: number }> {
-  const box = (await canvas.boundingBox())!;
-  const raw = (await canvas.getAttribute('data-view'))!;
-  const [cx, cy, scale, w, h] = raw.split(',').map(Number) as [number, number, number, number, number];
-  return { x: box.x + w / 2 + (x - cx) * scale, y: box.y + h / 2 - (y - cy) * scale };
+  const deadline = Date.now() + 3_000;
+  for (;;) {
+    const box = (await canvas.boundingBox())!;
+    const raw = (await canvas.getAttribute('data-view'))!;
+    const [cx, cy, scale, w, h] = raw.split(',').map(Number) as [number, number, number, number, number];
+    if ((Math.abs(box.width - w) < 1.5 && Math.abs(box.height - h) < 1.5) || Date.now() > deadline) {
+      return { x: box.x + w / 2 + (x - cx) * scale, y: box.y + h / 2 - (y - cy) * scale };
+    }
+    await page.waitForTimeout(30);
+  }
 }
 
 export async function dragWall(page: Page, canvas: Locator, a: [number, number], b: [number, number]) {
