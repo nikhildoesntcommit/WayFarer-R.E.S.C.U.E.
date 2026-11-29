@@ -9,6 +9,10 @@ One line per task of the plan (`final-plan.md`, kept outside this repository by 
 
 A task is never marked done on the strength of something that was not measured.
 
+**Demo-ready main.** `e2e/demo.spec.ts` is the demonstration path, run by CI in Chromium, Firefox and WebKit: a template
+simulated to results and its report; a practice scan that becomes a plan, is marked and simulated; a cyclone on the map
+to results; and a template run to its report with the network off after one visit. Main is not left with it failing.
+
 ## Phase 0: foundations and truth
 
 | Task | State | Evidence, or what is needed |
