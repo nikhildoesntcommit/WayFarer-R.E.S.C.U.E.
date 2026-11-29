@@ -123,6 +123,7 @@ function Guide() {
         <li>Each finding has a severity word (<em>critical</em>, <em>warning</em>, <em>note</em>). <strong>Why? Show the evidence</strong> opens a plain-language explanation of how the app reached it.</li>
         <li><strong>What if…</strong> tests one proposed change against the same trials and shows before, after and the difference. <em>Keep change</em> adopts it.</li>
         <li><strong>Report</strong> makes a printable summary with signature lines.</li>
+        <li data-testid="help-two-kinds"><strong>Uncertainty</strong> shows two bands. The first comes from not knowing this crowd exactly (how quickly it reacts, how fast it walks, how many people a door passes) and would shrink if those were measured. The second comes from one evacuation differing from the next with the same crowd, because who stands where and who reaches a door first changes every time; better data cannot remove it. The tornado chart says which unknown moves the answer most, so you know what is worth measuring.</li>
       </ul>
 
       <h2>If something goes wrong</h2>

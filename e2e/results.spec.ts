@@ -28,6 +28,13 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
   // RES-02, RES-03
   await page.getByTestId('tab-spread').click();
   await expect(page.getByTestId('hist-last')).toBeVisible();
+  // UQ-03, UQ-04, UQ-08: which unknown matters, the two bands, and what the worst trials share
+  await page.getByTestId('tab-unknowns').click();
+  await expect(page.getByTestId('tornado-table').locator('tbody tr')).toHaveCount(4);
+  await expect(page.getByTestId('band-knowledge')).toContainText(/s|min/);
+  await expect(page.getByTestId('band-variability')).toContainText(/s|min/);
+  await expect(page.getByTestId('uq-tail')).toContainText('slowest trials');
+  await expect(page.getByTestId('uq-panel')).not.toContainText(/exit-[a-z0-9]|area-[a-z0-9]|cluster-/);
   await page.getByTestId('tab-doors').click();
   await expect(page.getByTestId('door-chart')).toContainText('capacity');
 

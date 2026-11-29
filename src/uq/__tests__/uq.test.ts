@@ -208,3 +208,24 @@ describe('reproducibility manifest (UQ-07)', () => {
     expect(isCurrent(undefined, plan)).toBe(false);
   });
 });
+
+describe('the uncertainty view (UQ-03, UQ-04, UQ-08 on screen)', () => {
+  it('every fact about the worst trials reads as a sentence with no internal identifier in it', async () => {
+    const { tailSentence } = await import('../../results/UncertaintyPanel');
+    const facts = [
+      { what: 'input', key: 'preMovement', label: 'x', worst: 1.3, all: 1, effect: 2 },
+      { what: 'input', key: 'speed', label: 'x', worst: 0.9, all: 1, effect: -1 },
+      { what: 'input', key: 'doorFlow', label: 'x', worst: 0.9, all: 1, effect: -1 },
+      { what: 'input', key: 'timeGap', label: 'x', worst: 1.1, all: 1, effect: 1 },
+      { what: 'exit-load', key: 'exit-7f3a', label: 'Exit A', worst: 40, all: 30, effect: 1 },
+      { what: 'exit-wait', key: 'exit-7f3a', label: 'Exit A', worst: 40, all: 30, effect: 1 },
+      { what: 'last-kind', key: 'wheelchair', label: 'wheelchair', worst: 0.6, all: 0.2, effect: 3 },
+      { what: 'last-area', key: 'cluster-19', label: 'Hall seating', worst: 0.6, all: 0.2, effect: 3 },
+    ] as const;
+    for (const f of facts) {
+      const s = tailSentence(f);
+      expect(s).toMatch(/^[A-Z].*\.$/);
+      expect(s).not.toMatch(/exit-|cluster-|area-|preMovement|doorFlow|timeGap/);
+    }
+  });
+});

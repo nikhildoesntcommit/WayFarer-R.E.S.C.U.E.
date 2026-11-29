@@ -6,13 +6,14 @@ import { downloadText } from '../utils/download';
 import { LineBandChart, Histogram, type LineSeries } from './charts';
 import { ReplayPanel } from './ReplayPanel';
 import { MapsPanel } from './MapsPanel';
+import { UncertaintyPanel } from './UncertaintyPanel';
 import { curvesCSV, resultJSON, resultTables, seriesNames, tableCSV, trialsCSV, pedpyTrajectory, type Table } from './tables';
 import { replayInWorker } from '../engine/replay';
 import { column, trialTable } from '../uq/table';
 
-type Tab = 'time' | 'spread' | 'doors' | 'maps' | 'replay' | 'tables' | 'export';
+type Tab = 'time' | 'spread' | 'unknowns' | 'doors' | 'maps' | 'replay' | 'tables' | 'export';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'time', label: 'Over time' }, { id: 'spread', label: 'Spread' }, { id: 'doors', label: 'Doors' },
+  { id: 'time', label: 'Over time' }, { id: 'spread', label: 'Spread' }, { id: 'unknowns', label: 'Uncertainty' }, { id: 'doors', label: 'Doors' },
   { id: 'maps', label: 'Maps' }, { id: 'replay', label: 'Replay' }, { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
 ];
 const GROUPS: { id: CurveGroup; label: string }[] = [
@@ -22,7 +23,7 @@ const MAX_SERIES = 8;
 
 const safeName = (s: string): string => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'plan';
 
-/** The results workspace (RES-01 to RES-06, RES-11): everything measured, at any level of detail. Buildings only. */
+/** The results workspace (RES-01 to RES-06, RES-11; UQ-03, UQ-04, UQ-08 under Uncertainty): everything measured, at any level of detail. Buildings only. */
 export function Workspace({ plan, result, analysis }: { plan: Plan; result: SimulationResult; analysis: BuildingAnalysis | null }) {
   const [tab, setTab] = useState<Tab>('time');
   return (
@@ -35,6 +36,7 @@ export function Workspace({ plan, result, analysis }: { plan: Plan; result: Simu
       <div role="tabpanel">
         {tab === 'time' ? <OverTime plan={plan} result={result} /> : null}
         {tab === 'spread' ? <Spread result={result} /> : null}
+        {tab === 'unknowns' ? <UncertaintyPanel plan={plan} result={result} /> : null}
         {tab === 'doors' ? <Doors result={result} analysis={analysis} /> : null}
         {tab === 'maps' ? <MapsPanel plan={plan} result={result} /> : null}
         {tab === 'replay' ? <ReplayPanel plan={plan} result={result} /> : null}

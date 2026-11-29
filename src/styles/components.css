@@ -400,6 +400,11 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .chart-note { font-size: 0.82rem; margin: 2px 0 8px; }
 .chart-table summary { cursor: pointer; font-size: 0.85rem; min-height: 24px; }
 .table-block { margin-bottom: 14px; }
+.tornado { margin: 0 0 14px; }
+.tornado-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 8px; align-items: center; margin: 4px 0; font-size: 0.85rem; }
+.tornado-track { position: relative; height: 14px; background: var(--paper); border: var(--hairline); border-radius: 2px; }
+.tornado-axis { position: absolute; left: 50%; top: -2px; bottom: -2px; border-left: 1px solid var(--ink); }
+.tornado-bar { position: absolute; top: 2px; bottom: 2px; background: var(--series-1); border-radius: 1px; }
 .table-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .table-scroll { overflow-x: auto; }
 .th-sort { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; text-align: left; }

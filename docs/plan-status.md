@@ -58,7 +58,7 @@ need phones (ENG-13, SCAN-01).
 | ANL-06 single failures (N−1) | Done (screen only) | Door-capacity estimate per exit and limiting opening; confirming the worst by simulation waits for the mesoscopic model (ENG-23) |
 | ANL-07 equity | Done | By kind of person and by people area, with the gap and its main reason |
 | ANL-08 graded status | Done | Six indicators replace PASS / CRITICAL for buildings (`e2e/report.spec.ts`); the regional path keeps its stamp until REG-60 |
-| UQ-01 to UQ-04, UQ-06 to UQ-08 | Done | `src/uq/__tests__` |
+| UQ-01 to UQ-04, UQ-06 to UQ-08 | Done | `src/uq/__tests__`. On screen under Results → Uncertainty: the tornado chart with its table (UQ-03), the two bands (UQ-04, explained in Help in three sentences) and why the worst trials are bad (UQ-08) (`e2e/results.spec.ts`). These three were computed but not shown until the audit of 29 November 2026 |
 | RES-01 clearance curve | Done | Per trial arrivals on 200 time bins for everyone, each exit, kind and area; median and 5–95 band; crosshair, table view (`src/engine/__tests__/curves.test.ts`, `e2e/results.spec.ts`). Per level waits for VERT-01 |
 | RES-02 distributions | Done | Histograms of last-out per trial and of every person's time, percentiles marked |
 | RES-03 flow at every opening | Done | Mean passages per second at every door against its SFPE capacity |
@@ -79,3 +79,6 @@ need phones (ENG-13, SCAN-01).
 | REP-04 report integrity | Done | The report's JSON carries the plan file, the manifest and checksums; "Verify a report" on Home says whether it is intact and whether the plan has changed since, and opens the exact plan (`src/report/__tests__/integrity.test.ts`, `e2e/report.spec.ts`) |
 | PLAT-07 privacy | Done | Privacy statement in Help; `e2e/privacy.spec.ts` fails if any request leaves the app's origin during the building, report and map workflows |
 | UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |
+
+**Audit of the Phase 1 tasks marked Done (29 November 2026).** Each was checked against its "done when" in the plan.
+Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen.
