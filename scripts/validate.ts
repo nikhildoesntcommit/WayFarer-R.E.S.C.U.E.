@@ -4,12 +4,12 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { APP, CSM, PRE_MOVEMENT, SIM } from '../src/constants';
-import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, sensitivity } from '../src/engine/__tests__/cases';
+import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow } from '../src/engine/__tests__/cases';
+import { convergenceLadders, trialConvergence } from '../src/engine/vv/numerics';
 import { componentSection, matrixDocument, runAllCases } from '../src/engine/vv/report';
 import { measureRouting, routingCases } from '../src/engine/vv/routing';
 
 const f = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : 'n/a');
-const pct = (a: number, b: number) => `${(((a - b) / b) * 100).toFixed(1)}%`;
 const L: string[] = [];
 L.push(`# What was measured: ${APP.modelVersion}`, '');
 L.push('This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;');
@@ -42,15 +42,32 @@ L.push('| Density (p/m²) | Measured speed (m/s) | Weidmann speed (m/s) | Sample
 for (const p of fundamentalDiagram()) L.push(`| ${p.density.toFixed(1)} | ${f(p.speed)} | ${f(p.weidmann)} | ${p.samples} |`);
 L.push('', 'Reading: the model is close to Weidmann at low density and differs at higher density. Published speed-density curves differ from one another by a similar amount, so this is recorded, not tuned away.', '');
 
-L.push('## 4. Sensitivity to the time step and the grid', '');
-const ref = sensitivity(SIM.dtS, SIM.defaultMetresPerCell);
-L.push(`Reference: 200 people, two exits, step ${SIM.dtS} s, cell ${SIM.defaultMetresPerCell} m: last person out ${f(ref.lastS, 1)} s, mean time ${f(ref.meanS, 1)} s, split ${ref.loads.join(' / ')}.`, '');
-L.push('| Time step (s) | Cell (m) | Last person out (s) | Change | Mean time (s) | Change | Split between the exits |', '|---|---|---|---|---|---|---|');
-for (const [dt, cell] of [[0.05, 0.25], [0.1, 0.125], [0.1, 0.5], [0.1, 0.75]] as const) {
-  const s = sensitivity(dt, cell);
-  L.push(`| ${dt} | ${cell} | ${f(s.lastS, 1)} | ${pct(s.lastS, ref.lastS)} | ${f(s.meanS, 1)} | ${pct(s.meanS, ref.meanS)} | ${s.loads.join(' / ')} |`);
+L.push('## 4. Numerical convergence: time step, grid, trials and seeds (VV-03)', '');
+{
+  const SEEDS = 16;
+  const { step, grid } = convergenceLadders(SEEDS);
+  const pc = (c: { rel: number; halfRel: number }): string => `${(c.rel * 100).toFixed(1)} % ± ${(c.halfRel * 100).toFixed(1)} %`;
+  const ord = (o: number | null): string => (o === null ? 'within noise' : o.toFixed(2));
+  L.push(`200 people, two exits (1.2 m and 0.9 m), no reaction time. Every setting is run on the same ${SEEDS} seeds and averaged, so`);
+  L.push('a difference between settings is the discretisation error, with its 95 % interval, not the trial-to-trial chaos of one crowd.', '');
+  for (const lad of [step, grid]) {
+    L.push(`| ${lad.what} | Mean time out (s) | Last person out (s) |`, '|---|---|---|');
+    lad.values.forEach((v, k) => L.push(`| ${v} | ${f(lad.mean[k]!, 1)} | ${f(lad.last[k]!, 1)} |`));
+    L.push('', `Default against the finest: mean time ${pc(lad.defaultVsFinest.mean)}, last person out ${pc(lad.defaultVsFinest.last)}. Observed order of convergence: mean ${ord(lad.order.mean)}, last out ${ord(lad.order.last)}.`, '');
+  }
+  const blowUp = step.last[0]! > 1.2 * step.last[1]!;
+  L.push(blowUp
+    ? `Reading: at the default step (${SIM.dtS} s) and the default cell (${SIM.defaultMetresPerCell} m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At ${step.values[0]} s the model breaks down (the last person is out after ${f(step.last[0]!, 0)} s instead of about ${f(step.last[1]!, 0)} s): the collision-free model needs a step no longer than ${SIM.dtS} s, and the app offers no other.`
+    : `Reading: at the default step (${SIM.dtS} s) and the default cell (${SIM.defaultMetresPerCell} m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance.`, '');
+  const tc = trialConvergence();
+  L.push('Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.', '');
+  L.push('| Trials | 95th percentile (s) | Half-width of its interval (s) |', '|---|---|---|');
+  tc.trials.forEach((n, k) => L.push(`| ${n} | ${f(tc.p95[k]!, 1)} | ${f(tc.halfWidth[k]!, 2)} |`));
+  L.push('', `The half-width falls as trials^${f(tc.slope, 2)} (theory: trials^-0.5).`, '');
+  const overlap = tc.seeds.every((a) => tc.seeds.every((b) => a.lo <= b.hi && b.lo <= a.hi));
+  L.push(`Seeds: 200 trials each from five master seeds give ${tc.seeds.map((s) => f(s.p95, 1)).join(', ')} s; ${overlap ? 'every interval overlaps every other' : 'NOT every interval overlaps every other'}.`);
+  L.push('Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).', '');
 }
-L.push('');
 
 const id = interiorDoorFlow(0.9);
 const ct = cornerTurn();

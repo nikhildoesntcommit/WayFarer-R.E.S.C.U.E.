@@ -3,7 +3,7 @@ import { PRE_MOVEMENT, RESPONSE_PRESETS } from '../../constants';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun } from '../agents';
 import { absorb, addRun, finalizeTally, metaOf, newTally, plannedRuns, runMonteCarloSync, runTrial } from '../pipeline';
-import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, PLAIN, sensitivity, twoRoomPlan } from './cases';
+import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, PLAIN, twoRoomPlan } from './cases';
 import { makeRoomPlan } from './helpers';
 
 describe('V4 movement model: verification', () => {
@@ -49,17 +49,19 @@ describe('V4 movement model: verification', () => {
     for (let k = 1; k < fd.length; k++) if (fd[k]!.density >= 1) expect(fd[k]!.speed).toBeLessThan(fd[k - 1]!.speed + 0.05);
   });
 
-  it('the answers do not depend much on the time step or the grid size', () => {
-    const ref = sensitivity(0.1, 0.25);
-    const half = sensitivity(0.05, 0.25);
-    expect(Math.abs(half.meanS - ref.meanS) / ref.meanS).toBeLessThan(0.03);
-    expect(Math.abs(half.lastS - ref.lastS) / ref.lastS).toBeLessThan(0.08);
-    for (const cell of [0.125, 0.5, 0.75]) {
-      const g = sensitivity(0.1, cell);
-      expect(Math.abs(g.meanS - ref.meanS) / ref.meanS).toBeLessThan(0.03);
-      expect(Math.abs(g.lastS - ref.lastS) / ref.lastS).toBeLessThan(0.05);
+  it('VV-03: at the default step and cell the answer has converged (paired over seeds, under 3 %), and a 0.2 s step breaks the model', async () => {
+    const { pairedChange, runSetting } = await import('../vv/numerics');
+    const ref = runSetting(0.1, 0.25, 8);
+    for (const other of [runSetting(0.05, 0.25, 8), runSetting(0.1, 0.125, 8)]) {
+      const m = pairedChange(other.mean, ref.mean);
+      const l = pairedChange(other.last, ref.last);
+      expect(Math.abs(m.rel), `mean, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
+      expect(Math.abs(l.rel), `last out, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
     }
-  });
+    // documented in VALIDATION.md section 4: the model needs a step no longer than 0.1 s
+    const coarse = runSetting(0.2, 0.25, 4);
+    expect(coarse.last.reduce((a, b) => a + b, 0) / 4).toBeGreaterThan(1.2 * (ref.last.slice(0, 4).reduce((a, b) => a + b, 0) / 4));
+  }, 120_000);
 
   it('an interior door limits the flow too, and a wall with no door lets nobody through', () => {
     const d = interiorDoorFlow(0.9);

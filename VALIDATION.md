@@ -43,16 +43,42 @@ handbook figure (roughly 1.3 to 2.2 persons per metre per second depending on th
 
 Reading: the model is close to Weidmann at low density and differs at higher density. Published speed-density curves differ from one another by a similar amount, so this is recorded, not tuned away.
 
-## 4. Sensitivity to the time step and the grid
+## 4. Numerical convergence: time step, grid, trials and seeds (VV-03)
 
-Reference: 200 people, two exits, step 0.1 s, cell 0.25 m: last person out 108.5 s, mean time 52.1 s, split 116 / 84.
+200 people, two exits (1.2 m and 0.9 m), no reaction time. Every setting is run on the same 16 seeds and averaged, so
+a difference between settings is the discretisation error, with its 95 % interval, not the trial-to-trial chaos of one crowd.
 
-| Time step (s) | Cell (m) | Last person out (s) | Change | Mean time (s) | Change | Split between the exits |
-|---|---|---|---|---|---|---|
-| 0.05 | 0.25 | 111.6 | 2.9% | 52.2 | 0.2% | 114 / 86 |
-| 0.1 | 0.125 | 105.9 | -2.4% | 52.1 | 0.0% | 118 / 82 |
-| 0.1 | 0.5 | 105.7 | -2.6% | 52.0 | -0.2% | 118 / 82 |
-| 0.1 | 0.75 | 103.4 | -4.7% | 51.8 | -0.6% | 121 / 79 |
+| time step (s) | Mean time out (s) | Last person out (s) |
+|---|---|---|
+| 0.2 | 59.4 | 344.1 |
+| 0.1 | 51.9 | 106.8 |
+| 0.05 | 52.0 | 106.7 |
+
+Default against the finest: mean time -0.2 % ± 0.3 %, last person out 0.2 % ± 1.6 %. Observed order of convergence: mean within noise, last out within noise.
+
+| navigation cell (m) | Mean time out (s) | Last person out (s) |
+|---|---|---|
+| 0.5 | 52.0 | 106.1 |
+| 0.25 | 51.9 | 106.8 |
+| 0.125 | 52.0 | 108.1 |
+
+Default against the finest: mean time -0.2 % ± 0.3 %, last person out -1.1 % ± 1.6 %. Observed order of convergence: mean within noise, last out within noise.
+
+Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At 0.2 s the model breaks down (the last person is out after 344 s instead of about 107 s): the collision-free model needs a step no longer than 0.1 s, and the app offers no other.
+
+Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.
+
+| Trials | 95th percentile (s) | Half-width of its interval (s) |
+|---|---|---|
+| 40 | 307.1 | 7.24 |
+| 80 | 310.1 | 4.17 |
+| 160 | 308.4 | 2.95 |
+| 320 | 307.4 | 2.30 |
+
+The half-width falls as trials^-0.55 (theory: trials^-0.5).
+
+Seeds: 200 trials each from five master seeds give 304.7, 306.9, 306.7, 306.7, 305.7 s; every interval overlaps every other.
+Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).
 
 ## 5. Walls, interior doors and corners
 

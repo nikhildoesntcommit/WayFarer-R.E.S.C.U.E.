@@ -84,14 +84,6 @@ export function fundamentalDiagram(): { density: number; speed: number; weidmann
   return [...bins].filter(([, e]) => e.n >= 4).sort((a, b) => a[0] - b[0]).map(([b, e]) => ({ density: b, speed: e.v / e.n, weidmann: weidmannSpeed(b), samples: e.n }));
 }
 
-/** The same 200-person, two-exit room at a different time step or grid size: how much do the answers move? */
-export function sensitivity(dtS: number, metresPerCell: number): { lastS: number; meanS: number; loads: number[] } {
-  const plan = makeRoomPlan({ w: 12, h: 12, exits: [{ side: 'bottom', width: 1.2 }, { side: 'right', width: 0.9 }], clusters: [{ rect: [1, 1, 11, 9], people: 200 }], metresPerCell });
-  const ctx = buildSimContext(plan);
-  const r = simulateRun(ctx, sampleAgents(ctx, new SeededRandom(1), PLAIN), { ...PLAIN, dtS });
-  return { lastS: r.lastCompletion, meanS: r.evacuationTimes.reduce((x, y) => x + y, 0) / r.evacuationTimes.length, loads: [...r.exitLoads.values()] };
-}
-
 /** Two rooms joined by one interior door; the only exit is in the far room. Returns the plan (with or without the door). */
 export function twoRoomPlan(interiorDoorM: number | null, people = 60): Plan {
   let plan = makeRoomPlan({ w: 20, h: 8, exits: [{ side: 'right', width: 2.4 }], clusters: [{ rect: [1, 1, 8, 7], people }] });

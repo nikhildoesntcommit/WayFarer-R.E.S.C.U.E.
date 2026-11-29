@@ -133,7 +133,7 @@ export const ROUTE = {
 
 // ---- Simulation numerics (not in the original table; named here so nothing is magic) ----
 export const SIM = {
-  dtS: 0.1, // s, time step (spec §6.5)
+  dtS: 0.1, // s, time step (spec §6.5). VV-03: 0.1 and 0.05 agree within noise; at 0.2 the model breaks down (VALIDATION.md section 4), so no setting may offer a larger step
   maxTimeS: 1200, // s: the SHORTEST time limit a run is given; the limit itself is chosen per plan (engine `timeLimitFor`), V3 used this for every plan
   maxTimeCapS: 4 * 3600, // s: the longest time limit chosen automatically
   timeLimitFactor: 2, // the automatic limit is this many times a generous hand estimate of the clearance time
