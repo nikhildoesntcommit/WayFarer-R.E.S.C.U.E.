@@ -145,6 +145,7 @@ function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
       })),
     } : {}),
     ...(isObj(raw.underlay) ? { underlay: raw.underlay as unknown as Plan['underlay'] } : {}),
+    ...(Array.isArray(raw.moreUnderlays) ? { moreUnderlays: raw.moreUnderlays as unknown as Plan['moreUnderlays'] } : {}),
     ...(isObj(raw.scanInfo) ? { scanInfo: raw.scanInfo as unknown as Plan['scanInfo'] } : {}),
     ...(isObj(raw.container) ? { container: raw.container as unknown as Plan['container'] } : {}),
     ...(isObj(raw.extras) ? { extras: raw.extras as Plan['extras'] } : {}),

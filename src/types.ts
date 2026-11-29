@@ -105,6 +105,10 @@ export interface Underlay {
   widthM: number;
   heightM: number;
   opacity: number;
+  /** EDIT-18: turned about its centre, degrees anticlockwise */
+  rotationDeg?: number;
+  /** EDIT-18: the part of the picture shown, as fractions of its width and height cut from each side */
+  crop?: { left: number; right: number; top: number; bottom: number };
 }
 
 /** A drawn wall centre-line. wallsWorld polygons are derived from these. */
@@ -201,6 +205,8 @@ export interface Plan {
   /** Labels for obstacles, parallel to obstaclesWorld (furniture, pillars, a stage). */
   obstacleLabels?: string[];
   underlay?: Underlay;
+  /** EDIT-18: further pictures on the same level */
+  moreUnderlays?: Underlay[];
   /** How a scanned plan was captured and how well the walls were supported by the data. */
   scanInfo?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
   /** How the plan came to be, as the file format names it. `source` (draw / camera) only says whether the outline is traced from the walls. */

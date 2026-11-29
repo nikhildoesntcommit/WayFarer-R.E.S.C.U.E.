@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { MapScenario, Plan, SimulationResult } from '../types';
+import type { MapScenario, Plan, SimulationResult, Underlay } from '../types';
 import type { ResultManifest } from '../uq/manifest';
 import { EMPTY_SIGNOFF, useApp, type Signoff } from '../store';
 import { loadPlan, parsePlanFile, planFileText } from '../model/load';
@@ -98,10 +98,9 @@ export async function savePlan(plan: Plan): Promise<void> {
 const REF = 'attachment:';
 let lastPicture: { dataUrl: string; hash: string } | null = null;
 
-/** A stored copy of the plan with its traced picture replaced by a reference; the picture is stored once by its hash. */
-export async function detachAttachments(plan: Plan): Promise<Plan> {
-  const u = plan.underlay;
-  if (!u || !u.dataUrl.startsWith('data:')) return plan;
+/** One picture replaced by a reference; the picture is stored once by its hash. */
+async function detachOne(u: Underlay): Promise<Underlay> {
+  if (!u.dataUrl.startsWith('data:')) return u;
   // hashing a picture of several megabytes on every autosave would cost more than writing it: the last one is remembered
   let hash: string;
   if (lastPicture && lastPicture.dataUrl === u.dataUrl) hash = lastPicture.hash;
@@ -112,16 +111,33 @@ export async function detachAttachments(plan: Plan): Promise<Plan> {
     if (!(await d.getKey('attachments', hash))) await d.put('attachments', { hash, dataUrl: u.dataUrl, bytes: u.dataUrl.length });
     lastPicture = { dataUrl: u.dataUrl, hash };
   }
-  return { ...plan, underlay: { ...u, dataUrl: REF + hash } };
+  return { ...u, dataUrl: REF + hash };
+}
+
+/** A stored copy of the plan with its traced pictures replaced by references (MODEL-04; every picture, EDIT-18). */
+export async function detachAttachments(plan: Plan): Promise<Plan> {
+  if (!plan.underlay && !plan.moreUnderlays?.length) return plan;
+  return {
+    ...plan,
+    ...(plan.underlay ? { underlay: await detachOne(plan.underlay) } : {}),
+    ...(plan.moreUnderlays?.length ? { moreUnderlays: await Promise.all(plan.moreUnderlays.map(detachOne)) } : {}),
+  };
+}
+
+async function attachOne(u: Underlay): Promise<Underlay | null> {
+  if (!u.dataUrl.startsWith(REF)) return u;
+  const row = await (await db()).get('attachments', u.dataUrl.slice(REF.length));
+  return row ? { ...u, dataUrl: row.dataUrl } : null;
 }
 
 /** The plan with its pictures back in place (a missing picture is dropped, never left as a broken reference). */
 export async function attachAttachments(plan: Plan): Promise<Plan> {
-  const u = plan.underlay;
-  if (!u || !u.dataUrl.startsWith(REF)) return plan;
-  const row = await (await db()).get('attachments', u.dataUrl.slice(REF.length));
-  if (!row) { const { underlay: _drop, ...rest } = plan; void _drop; return rest as Plan; }
-  return { ...plan, underlay: { ...u, dataUrl: row.dataUrl } };
+  if (!plan.underlay && !plan.moreUnderlays?.length) return plan;
+  const main = plan.underlay ? await attachOne(plan.underlay) : null;
+  const more = plan.moreUnderlays ? (await Promise.all(plan.moreUnderlays.map(attachOne))).filter((u): u is Underlay => !!u) : [];
+  const { underlay: _u, moreUnderlays: _m, ...rest } = plan;
+  void _u; void _m;
+  return { ...rest, ...(main ? { underlay: main } : {}), ...(more.length ? { moreUnderlays: more } : {}) } as Plan;
 }
 
 /** A storage failure in words a person can act on. */

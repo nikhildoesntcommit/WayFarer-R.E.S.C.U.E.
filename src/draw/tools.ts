@@ -1,6 +1,6 @@
 import { thicknessOf } from './walls';
 import { SEEDS, SIM } from '../constants';
-import type { Cluster, Door, GroupMix, Hotspot, Plan, WallSegment, WorldPoint, WorldPolygon } from '../types';
+import type { Cluster, Door, GroupMix, Hotspot, Plan, Underlay, WallSegment, WorldPoint, WorldPolygon } from '../types';
 import { deriveExits } from '../utils/exits';
 import { traceFootprint } from '../utils/footprint';
 import { boundingBox, closestOnSegment, dist, thickSegmentPolygon } from '../utils/geo';
@@ -137,6 +137,7 @@ export function newHotspot(index: number, at: WorldPoint, people: number, radius
 export function scalePlan(plan: Plan, factor: number): Plan {
   const sp = (p: WorldPoint): WorldPoint => ({ x: p.x * factor, y: p.y * factor });
   const spoly = (q: WorldPolygon): WorldPolygon => q.map(sp);
+  const su = (u: Underlay): Underlay => ({ ...u, x: u.x * factor, y: u.y * factor, widthM: u.widthM * factor, heightM: u.heightM * factor });
   return deriveGeometry({
     ...plan,
     wallSegments: (plan.wallSegments ?? []).map((s) => ({ ...s, a: sp(s.a), b: sp(s.b) })),
@@ -146,7 +147,13 @@ export function scalePlan(plan: Plan, factor: number): Plan {
     hotspots: (plan.hotspots ?? []).map((h) => ({ ...h, at: sp(h.at), radiusM: h.radiusM * factor })),
     hazards: plan.hazards.map((h) => ({ ...h, polygonWorld: h.polygonWorld ? spoly(h.polygonWorld) : undefined })),
     zones: plan.zones?.map((z) => ({ ...z, polygonWorld: spoly(z.polygonWorld) })),
-    underlay: plan.underlay ? { ...plan.underlay, x: plan.underlay.x * factor, y: plan.underlay.y * factor, widthM: plan.underlay.widthM * factor, heightM: plan.underlay.heightM * factor } : undefined,
+    underlay: plan.underlay ? su(plan.underlay) : undefined,
+    // everything else that lives in plan metres scales too (assembly areas were missed before EDIT-18)
+    moreUnderlays: plan.moreUnderlays?.map(su),
+    assemblyAreas: plan.assemblyAreas?.map((a) => ({ ...a, polygonWorld: spoly(a.polygonWorld) })),
+    windows: plan.windows?.map((w) => ({ ...w, startWorld: sp(w.startWorld), endWorld: sp(w.endWorld), widthM: w.widthM * factor })),
+    rooms: plan.rooms?.map((r) => ({ ...r, at: sp(r.at) })),
+    annotations: plan.annotations?.map((n) => ({ ...n, a: sp(n.a), ...(n.b ? { b: sp(n.b) } : {}) })),
   }, plan.source === 'camera' ? { perimeter: spoly(plan.buildingPerimeterWorld) } : {});
 }
 

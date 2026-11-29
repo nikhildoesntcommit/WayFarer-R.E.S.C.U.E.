@@ -471,3 +471,50 @@ test('notes: text, dimension, arrow, title block and north arrow, printed with t
   expect(json).toMatch(/"northDeg":\s*20/);
   await page.locator('.report-map canvas').first().screenshot({ path: 'test-results/screens/report-notes.png' });
 });
+
+test('pictures: a phone photo of a wall-mounted plan is squared up and calibrated in three steps (EDIT-18)', async ({ page }, info) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  // a 400 x 300 photo: a white sheet seen at an angle, corners at (60,40) (350,70) (330,260) (40,240), a plan drawn on it
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 400; c.height = 300;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#777'; g.fillRect(0, 0, 400, 300);
+    g.fillStyle = '#fff';
+    g.beginPath(); g.moveTo(60, 40); g.lineTo(350, 70); g.lineTo(330, 260); g.lineTo(40, 240); g.closePath(); g.fill();
+    g.strokeStyle = '#000'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(90, 70); g.lineTo(310, 95); g.lineTo(295, 230); g.lineTo(75, 215); g.closePath(); g.stroke();
+    return c.toDataURL('image/png').split(',')[1]!;
+  });
+  const file = info.outputPath('wall-plan.png');
+  (await import('node:fs')).writeFileSync(file, Buffer.from(png, 'base64'));
+  // step 1: the photo goes under the plan (20 m wide, so 15 m high)
+  await page.keyboard.press('p');
+  await page.getByTestId('picture-input').setInputFiles(file);
+  await expect(page.getByTestId('picture-bar')).toBeVisible();
+  await page.getByRole('button', { name: 'Fit' }).click();
+  // step 2: drag the four handles from the picture's corners onto the sheet's corners, then Apply
+  await page.getByTestId('picture-square').click();
+  const px = (x: number, y: number): [number, number] => [(x / 400) * 20, 15 - (y / 300) * 15];
+  const from: [number, number][] = [[0, 15], [20, 15], [20, 0], [0, 0]];
+  const to = [px(60, 40), px(350, 70), px(330, 260), px(40, 240)];
+  for (let k = 0; k < 4; k++) await dragWall(page, canvas, from[k]!, to[k]!);
+  await page.getByTestId('picture-apply').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Square up picture');
+  // step 3: calibrate on the sheet's known width: its left and right edges, 10 m apart in reality
+  await page.getByRole('button', { name: 'Fit' }).click();
+  await page.keyboard.press('c');
+  await page.getByTestId('more').click(); // the grid off, so the taps land where they are made
+  await page.getByTestId('grid-step').click();
+  await page.getByTestId('grid-step').click();
+  await page.getByTestId('more').click();
+  await tapWorld(page, canvas, 2.05, 7);
+  await tapWorld(page, canvas, 16.4, 7);
+  await page.getByLabel('Real distance (m)').fill('10');
+  await page.getByRole('button', { name: 'Rescale plan' }).click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Rescale plan');
+  await canvas.screenshot({ path: 'test-results/screens/squared.png' });
+});

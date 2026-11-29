@@ -83,7 +83,9 @@ const hazard = obj({
 const underlay = obj({
   dataUrl: str(LIMITS.underlayBytes, 'A PNG or JPEG as a data URL. Nothing else is accepted.', '^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]*$'),
   x: coord, y: coord, widthM: num(0.01, 2 * LIMITS.coordM), heightM: num(0.01, 2 * LIMITS.coordM), opacity: num(0, 1),
-}, [], 'A picture shown under the drawing so that it can be traced.');
+  rotationDeg: num(-360, 360, 'Turned about its centre, degrees anticlockwise.'),
+  crop: obj({ left: num(0, 1), right: num(0, 1), top: num(0, 1), bottom: num(0, 1) }, [], 'Fractions of the picture cut from each side.'),
+}, ['rotationDeg', 'crop'], 'A picture shown under the drawing so that it can be traced.');
 const scan = obj({
   method: str(LIMITS.label), capturedAt: num(0, 4e12), wallSupport: num(0, 1), rmsM: num(0, 10), note: str(500),
 }, ['wallSupport', 'rmsM', 'note'], 'How a scanned level was captured and how well the walls were supported by the data.');
@@ -110,9 +112,10 @@ export const levelSchema: Desc = obj({
   hotspots: arr(hotspot, LIMITS.hotspots),
   hazards: arr(hazard, LIMITS.hazards),
   underlay,
+  moreUnderlays: arr(underlay, 8, 'Further pictures on the same level (optional).'),
   scan,
   extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
-}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras', 'assemblyAreas', 'windows', 'rooms', 'annotations', 'northDeg']);
+}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras', 'assemblyAreas', 'windows', 'rooms', 'annotations', 'northDeg', 'moreUnderlays']);
 
 export const projectSchema: Desc = obj({
   format: exactly(FORMAT_NAME),
@@ -162,7 +165,8 @@ export interface FileLevel {
   peopleAreas: { id: string; label: string; polygon: FilePoint[]; people: number; mix: FileMix }[];
   hotspots: { id: string; label: string; at: FilePoint; people: number; radiusM: number; mix: FileMix }[];
   hazards: FileHazard[];
-  underlay?: { dataUrl: string; x: number; y: number; widthM: number; heightM: number; opacity: number };
+  underlay?: import('../types').Underlay;
+  moreUnderlays?: import('../types').Underlay[];
   scan?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
   extras?: unknown;
 }

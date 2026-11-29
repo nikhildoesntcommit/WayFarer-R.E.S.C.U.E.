@@ -1085,6 +1085,44 @@
                       "type": "number",
                       "minimum": 0,
                       "maximum": 1
+                    },
+                    "rotationDeg": {
+                      "description": "Turned about its centre, degrees anticlockwise.",
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "crop": {
+                      "description": "Fractions of the picture cut from each side.",
+                      "type": "object",
+                      "properties": {
+                        "left": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "right": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "top": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "bottom": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "left",
+                        "right",
+                        "top",
+                        "bottom"
+                      ]
                     }
                   },
                   "required": [
@@ -1095,6 +1133,94 @@
                     "heightM",
                     "opacity"
                   ]
+                },
+                "moreUnderlays": {
+                  "description": "Further pictures on the same level (optional).",
+                  "type": "array",
+                  "items": {
+                    "description": "A picture shown under the drawing so that it can be traced.",
+                    "type": "object",
+                    "properties": {
+                      "dataUrl": {
+                        "description": "A PNG or JPEG as a data URL. Nothing else is accepted.",
+                        "type": "string",
+                        "maxLength": 8388608,
+                        "pattern": "^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]*$"
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": -50000,
+                        "maximum": 50000
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -50000,
+                        "maximum": 50000
+                      },
+                      "widthM": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 100000
+                      },
+                      "heightM": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 100000
+                      },
+                      "opacity": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "rotationDeg": {
+                        "description": "Turned about its centre, degrees anticlockwise.",
+                        "type": "number",
+                        "minimum": -360,
+                        "maximum": 360
+                      },
+                      "crop": {
+                        "description": "Fractions of the picture cut from each side.",
+                        "type": "object",
+                        "properties": {
+                          "left": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "right": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "top": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "bottom": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "left",
+                          "right",
+                          "top",
+                          "bottom"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "dataUrl",
+                      "x",
+                      "y",
+                      "widthM",
+                      "heightM",
+                      "opacity"
+                    ]
+                  },
+                  "maxItems": 8
                 },
                 "scan": {
                   "description": "How a scanned level was captured and how well the walls were supported by the data.",

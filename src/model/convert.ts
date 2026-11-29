@@ -81,6 +81,7 @@ export function planToProject(plan: Plan): ProjectFile {
     hotspots: (plan.hotspots ?? []).map((h) => ({ id: h.id, label: h.label, at: pt(h.at), people: Math.max(0, Math.round(h.people)), radiusM: h.radiusM, mix: { ...h.groupMix } })),
     hazards,
     ...(plan.underlay ? { underlay: { ...plan.underlay } } : {}),
+    ...(plan.moreUnderlays?.length ? { moreUnderlays: plan.moreUnderlays.map((u) => ({ ...u })) } : {}),
     ...(plan.scanInfo ? { scan: { ...plan.scanInfo } } : {}),
     ...(plan.extras?.level !== undefined ? { extras: plan.extras.level } : {}),
   };
@@ -174,6 +175,7 @@ export function projectToPlan(file: ProjectFile, notes: string[] = []): Plan {
     ...(file.scenario.targetTimeS !== undefined ? { targetTimeS: file.scenario.targetTimeS } : {}),
     ...(file.scenario.targetSource !== undefined ? { targetSource: file.scenario.targetSource } : {}),
     ...(l.underlay ? { underlay: { ...l.underlay } } : {}),
+    ...(l.moreUnderlays?.length ? { moreUnderlays: l.moreUnderlays.map((u) => ({ ...u })) } : {}),
     ...(l.scan ? { scanInfo: { ...l.scan } } : {}),
     container: { buildingId: b.id, buildingName: b.name, levelId: l.id, levelName: l.name, elevationM: l.elevationM, ...(l.heightM !== undefined ? { heightM: l.heightM } : {}) },
     ...(file.extras !== undefined || l.extras !== undefined ? { extras: { project: file.extras, level: l.extras } } : {}),

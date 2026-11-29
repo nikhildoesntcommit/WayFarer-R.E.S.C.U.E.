@@ -85,8 +85,9 @@ export function searchProjects(projects: ProjectEntry[], query: string): Project
 
 /** Rough storage size of a plan (its JSON without the traced picture, plus the picture's own size). */
 export function approxSize(plan: Plan): number {
-  const pic = plan.underlay?.dataUrl.length ?? 0;
-  const rest = JSON.stringify(plan.underlay ? { ...plan, underlay: { ...plan.underlay, dataUrl: '' } } : plan).length;
+  const pics = [plan.underlay, ...(plan.moreUnderlays ?? [])].filter((u) => !!u);
+  const pic = pics.reduce((s, u) => s + u!.dataUrl.length, 0);
+  const rest = JSON.stringify({ ...plan, underlay: undefined, moreUnderlays: undefined }).length;
   return rest + Math.round(pic * 0.75); // a data URL is base64: about 4 characters for 3 bytes
 }
 
@@ -123,8 +124,8 @@ export async function listLibrary(): Promise<ProjectEntry[]> {
 /** MODEL-07: keep a finished run, and note it on the plan's library entry. */
 export async function storeResult(plan: Plan, result: SimulationResult, now = Date.now()): Promise<StoredResult> {
   const manifest = result.manifest ?? buildManifest(plan, result, plan.masterSeed);
-  const { underlay: _pic, ...withoutPicture } = plan;
-  void _pic;
+  const { underlay: _pic, moreUnderlays: _more, ...withoutPicture } = plan;
+  void _pic; void _more;
   const stored: StoredResult = { id: uid('result'), planId: plan.id, createdAt: now, manifest, result: { ...result, manifest }, plan: structuredClone(withoutPicture) as Plan };
   const d = await db();
   const meta = await getMeta(plan);
@@ -212,7 +213,7 @@ export async function purgeDeleted(olderThanMs: number, now = Date.now()): Promi
   // pictures no plan refers to any more, in the library or in an editor's undo history (EDIT-03)
   const histories = await d.getAll('history');
   const plans = [...(await d.getAll('plans')), ...histories.flatMap((h) => [...h.undo, ...h.redo].map((e) => e.plan))];
-  const refs = new Set(plans.map((p) => p.underlay?.dataUrl ?? '').filter((u) => u.startsWith('attachment:')).map((u) => u.slice('attachment:'.length)));
+  const refs = new Set(plans.flatMap((p) => [p.underlay?.dataUrl ?? '', ...(p.moreUnderlays ?? []).map((u) => u.dataUrl)]).filter((u) => u.startsWith('attachment:')).map((u) => u.slice('attachment:'.length)));
   for (const k of await d.getAllKeys('attachments')) if (!refs.has(k)) await d.delete('attachments', k);
   return n;
 }

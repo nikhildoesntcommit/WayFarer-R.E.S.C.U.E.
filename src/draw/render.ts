@@ -1,6 +1,6 @@
 import { thicknessOf, wallPolygons } from './walls';
 import type { Gfx } from '../components/PlanCanvas';
-import type { Door, Plan, WorldPoint, WorldPolygon } from '../types';
+import type { Door, Plan, Underlay, WorldPoint, WorldPolygon } from '../types';
 import { polygonCentroid } from '../utils/geo';
 import { exitLabels } from '../ai/rules';
 
@@ -140,19 +140,8 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
     ctx.fill();
   }
 
-  // picture being traced
-  if (plan.underlay && o.underlay !== false) {
-    const u = plan.underlay;
-    const img = underlayImage(u.dataUrl, () => underlayRedraw?.());
-    if (img) {
-      const a = g.w2s({ x: u.x, y: u.y + u.heightM });
-      const b = g.w2s({ x: u.x + u.widthM, y: u.y });
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, Math.max(0.05, u.opacity));
-      ctx.drawImage(img, a.x, a.y, b.x - a.x, b.y - a.y);
-      ctx.restore();
-    }
-  }
+  // pictures being traced (EDIT-18: several, each turned and cropped as set)
+  if (o.underlay !== false) for (const u of allUnderlays(plan)) drawUnderlay(g, u);
 
   // stairs, ramps and other slow floor
   for (const z of plan.zones ?? []) {
@@ -359,6 +348,33 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
     }
   }
   drawAnnotations(g, plan, o.selectedId);
+}
+
+/** Every picture of the plan, the main one first. */
+export const allUnderlays = (plan: Pick<Plan, 'underlay' | 'moreUnderlays'>): Underlay[] => [...(plan.underlay ? [plan.underlay] : []), ...(plan.moreUnderlays ?? [])];
+
+/** A picture placed by its lower-left corner and size in metres, turned about its centre, the cropped part only. */
+function drawUnderlay(g: Gfx, u: Underlay): void {
+  const img = underlayImage(u.dataUrl, () => underlayRedraw?.());
+  if (!img) return;
+  const { ctx } = g;
+  const c = u.crop ?? { left: 0, right: 0, top: 0, bottom: 0 };
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  const sx = c.left * iw;
+  const sy = c.top * ih;
+  const sw = Math.max(1, (1 - c.left - c.right) * iw);
+  const sh = Math.max(1, (1 - c.top - c.bottom) * ih);
+  const centre = g.w2s({ x: u.x + u.widthM / 2, y: u.y + u.heightM / 2 });
+  const w = u.widthM * g.scale;
+  const h = u.heightM * g.scale;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, Math.max(0.05, u.opacity));
+  ctx.translate(centre.x, centre.y);
+  ctx.rotate((-(u.rotationDeg ?? 0) * Math.PI) / 180); // anticlockwise on the plan is clockwise on a screen whose y points down
+  // the cropped part occupies the same share of the placed rectangle as it does of the picture
+  ctx.drawImage(img, sx, sy, sw, sh, -w / 2 + c.left * w, -h / 2 + c.top * h, w * (1 - c.left - c.right), h * (1 - c.top - c.bottom));
+  ctx.restore();
 }
 
 /** EDIT-17: the notes on a drawing, in the plan's metres; the north arrow sits in the top right corner of the view. */
