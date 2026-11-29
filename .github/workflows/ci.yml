@@ -28,6 +28,8 @@ jobs:
       # build fails: the documents may never say something the code does not do (VV-23).
       - run: npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json
       - run: npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md
+      # VV-23: every figure of the record within its locked tolerance (moving a figure means changing docs/vv/locks.json)
+      - run: npm run validate:check
       # GOV-01: nothing ships with a licence that is not on the allow-list, and the inventory is current
       - run: npm run licences && git diff --exit-code docs/licences/third-party.md
       # RES-11: PedPy itself reads the app's trajectory export, unchanged

@@ -10,6 +10,9 @@ import { componentSection, matrixDocument, runAllCases } from '../src/engine/vv/
 import { measureRouting, routingCases } from '../src/engine/vv/routing';
 
 const f = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : 'n/a');
+/** VV-23: every figure the record states is also collected here and checked against docs/vv/locks.json by `npm run validate:check`. */
+const FIG: Record<string, number> = {};
+const fig = (key: string, v: number): number => { FIG[key] = v; return v; };
 const L: string[] = [];
 L.push(`# What was measured: ${APP.modelVersion}`, '');
 L.push('This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;');
@@ -20,6 +23,8 @@ L.push('is a claim about any real building. Several cases follow the idea of the
 
 const fw = freeWalk();
 const st = freeWalk(1.33, 0.5);
+fig('walk.level.s', fw.seconds);
+fig('walk.stairs.s', st.seconds);
 L.push('## 1. Free walking speed', '');
 L.push(`One person, ${f(fw.distanceM, 1)} m corridor, free speed 1.33 m/s: **${f(fw.seconds)} s** (hand calculation ${f(fw.expected)} s; RiMEA test 1 accepts 26 to 34 s for 40 m).`);
 L.push(`Same corridor marked as stairs (speed factor 0.5): **${f(st.seconds)} s** (hand calculation ${f(st.expected)} s).`, '');
@@ -30,6 +35,8 @@ L.push('| Door width (m) | SFPE capacity (p/s) | Flow with the SFPE limit (p/s) 
 for (const w of [0.8, 1.0, 1.2, 1.8, 2.4]) {
   const c = doorFlow(w, true);
   const u = doorFlow(w, false);
+  fig(`door.${w}.capped`, c.flow);
+  fig(`door.${w}.uncapped`, u.flow);
   L.push(`| ${w.toFixed(1)} | ${f(c.sfpe)} | ${f(c.flow)} | ${f(u.flow)} | ${f(u.specific)} |`);
 }
 L.push('', 'Reading: with the limit on (the setting the app uses) a door passes exactly its handbook capacity when a crowd is waiting, and never more.');
@@ -39,7 +46,10 @@ L.push('handbook figure (roughly 1.3 to 2.2 persons per metre per second dependi
 L.push('## 3. Speed against density', '');
 L.push('4 m wide corridor, 4 m long measuring area, sampled every 2 s. Weidmann (1993) is the curve the previous engine imposed directly; here speed is not imposed, it comes out of the spacing rule.', '');
 L.push('| Density (p/m²) | Measured speed (m/s) | Weidmann speed (m/s) | Samples |', '|---|---|---|---|');
-for (const p of fundamentalDiagram()) L.push(`| ${p.density.toFixed(1)} | ${f(p.speed)} | ${f(p.weidmann)} | ${p.samples} |`);
+for (const p of fundamentalDiagram()) {
+  fig(`fd.${p.density.toFixed(1)}.speed`, p.speed);
+  L.push(`| ${p.density.toFixed(1)} | ${f(p.speed)} | ${f(p.weidmann)} | ${p.samples} |`);
+}
 L.push('', 'Reading: the model is close to Weidmann at low density and differs at higher density. Published speed-density curves differ from one another by a similar amount, so this is recorded, not tuned away.', '');
 
 L.push('## 4. Numerical convergence: time step, grid, trials and seeds (VV-03)', '');
@@ -50,7 +60,8 @@ L.push('## 4. Numerical convergence: time step, grid, trials and seeds (VV-03)',
   const ord = (o: number | null): string => (o === null ? 'within noise' : o.toFixed(2));
   L.push(`200 people, two exits (1.2 m and 0.9 m), no reaction time. Every setting is run on the same ${SEEDS} seeds and averaged, so`);
   L.push('a difference between settings is the discretisation error, with its 95 % interval, not the trial-to-trial chaos of one crowd.', '');
-  for (const lad of [step, grid]) {
+  for (const [name, lad] of [['step', step], ['grid', grid]] as const) {
+    lad.values.forEach((v, k) => { fig(`${name}.${v}.mean`, lad.mean[k]!); fig(`${name}.${v}.last`, lad.last[k]!); });
     L.push(`| ${lad.what} | Mean time out (s) | Last person out (s) |`, '|---|---|---|');
     lad.values.forEach((v, k) => L.push(`| ${v} | ${f(lad.mean[k]!, 1)} | ${f(lad.last[k]!, 1)} |`));
     L.push('', `Default against the finest: mean time ${pc(lad.defaultVsFinest.mean)}, last person out ${pc(lad.defaultVsFinest.last)}. Observed order of convergence: mean ${ord(lad.order.mean)}, last out ${ord(lad.order.last)}.`, '');
@@ -63,6 +74,8 @@ L.push('## 4. Numerical convergence: time step, grid, trials and seeds (VV-03)',
   L.push('Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.', '');
   L.push('| Trials | 95th percentile (s) | Half-width of its interval (s) |', '|---|---|---|');
   tc.trials.forEach((n, k) => L.push(`| ${n} | ${f(tc.p95[k]!, 1)} | ${f(tc.halfWidth[k]!, 2)} |`));
+  fig('trials.slope', tc.slope);
+  tc.trials.forEach((n, k) => fig(`trials.${n}.p95`, tc.p95[k]!));
   L.push('', `The half-width falls as trials^${f(tc.slope, 2)} (theory: trials^-0.5).`, '');
   const overlap = tc.seeds.every((a) => tc.seeds.every((b) => a.lo <= b.hi && b.lo <= a.hi));
   L.push(`Seeds: 200 trials each from five master seeds give ${tc.seeds.map((s) => f(s.p95, 1)).join(', ')} s; ${overlap ? 'every interval overlaps every other' : 'NOT every interval overlaps every other'}.`);
@@ -80,6 +93,10 @@ L.push('Timings depend on the machine, so they are not in this file (which must 
 L.push('They are recorded per device in `docs/bench/` by `npm run bench` and by Diagnostics -> Measure this device in the app.', '');
 
 const vvRuns = runAllCases();
+for (const r of vvRuns) {
+  fig(`case.${r.id}.pass`, r.outcome.pass ? 1 : 0);
+  for (const [k, v] of Object.entries(r.outcome.values)) fig(`case.${r.id}.${k}`, v);
+}
 L.push('## 7. Component tests from the published verification suites', '');
 L.push(...componentSection(vvRuns));
 
@@ -97,6 +114,7 @@ for (const c of routingCases()) {
   const v4 = measureRouting(c, { scheme: 'first' }, CSM.wallBodyRadiusM);
   const pt = measureRouting(c, {}, 0);
   worstNow = Math.max(worstNow, Math.abs(now.errorPct));
+  fig(`routing.${c.id}.errorPct`, now.errorPct);
   worstV4 = Math.max(worstV4, Math.abs(v4.errorPct));
   const sg = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} %`;
   L.push(`| ${c.what} | ${f(now.exactM)} | ${sg(v4.errorPct)} | ${sg(now.errorPct)} | ${sg(pt.errorPct)} |`);
@@ -112,4 +130,6 @@ L.push('');
 writeFileSync('VALIDATION.md', L.join('\n'));
 mkdirSync('docs/vv', { recursive: true });
 writeFileSync('docs/vv/matrix.md', matrixDocument(vvRuns));
+mkdirSync('test-results', { recursive: true });
+writeFileSync('test-results/vv-figures.json', `${JSON.stringify(FIG, null, 1)}\n`);
 console.log(L.join('\n'));

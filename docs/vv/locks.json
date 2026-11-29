@@ -1,0 +1,554 @@
+{
+ "case.bottleneck-length.longFlow": {
+  "value": 1.06796,
+  "tol": 0.0533981
+ },
+ "case.bottleneck-length.longS": {
+  "value": 140,
+  "tol": 7
+ },
+ "case.bottleneck-length.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.bottleneck-length.shortFlow": {
+  "value": 1.35802,
+  "tol": 0.0679012
+ },
+ "case.bottleneck-length.shortS": {
+  "value": 112.5,
+  "tol": 5.625
+ },
+ "case.bottleneck-series.flow1": {
+  "value": 1.41026,
+  "tol": 0.0705128
+ },
+ "case.bottleneck-series.flow2": {
+  "value": 1.21547,
+  "tol": 0.0607735
+ },
+ "case.bottleneck-series.lastS": {
+  "value": 142.823,
+  "tol": 7.14116
+ },
+ "case.bottleneck-series.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.bottleneck-series.peakMiddle": {
+  "value": 32,
+  "tol": 1.6
+ },
+ "case.bottleneck-width.flow08": {
+  "value": 0.78853,
+  "tol": 0.0394265
+ },
+ "case.bottleneck-width.flow10": {
+  "value": 1.06796,
+  "tol": 0.0533981
+ },
+ "case.bottleneck-width.flow12": {
+  "value": 1.57143,
+  "tol": 0.0785714
+ },
+ "case.bottleneck-width.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.corner.lastS": {
+  "value": 25.0106,
+  "tol": 1.25053
+ },
+ "case.corner.out": {
+  "value": 20,
+  "tol": 1
+ },
+ "case.corner.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.corner.wallCrossings": {
+  "value": 0,
+  "tol": 0.01
+ },
+ "case.corridor-speed.at0": {
+  "value": 40,
+  "tol": 2
+ },
+ "case.corridor-speed.at45": {
+  "value": 40,
+  "tol": 2
+ },
+ "case.corridor-speed.coarse": {
+  "value": 40.0006,
+  "tol": 2.00003
+ },
+ "case.corridor-speed.fine45": {
+  "value": 40,
+  "tol": 2
+ },
+ "case.corridor-speed.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.corridor-speed.worstError": {
+  "value": 0.0000152872,
+  "tol": 0.01
+ },
+ "case.crowd-corner.cornerS": {
+  "value": 163.006,
+  "tol": 8.1503
+ },
+ "case.crowd-corner.longS": {
+  "value": 121.109,
+  "tol": 6.05544
+ },
+ "case.crowd-corner.pass": {
+  "value": 0,
+  "tol": 0
+ },
+ "case.crowd-corner.shortS": {
+  "value": 107.384,
+  "tol": 5.36918
+ },
+ "case.demographics.ks_adult": {
+  "value": 0.0313463,
+  "tol": 0.01
+ },
+ "case.demographics.ks_child": {
+  "value": 0.0108914,
+  "tol": 0.01
+ },
+ "case.demographics.ks_elderly": {
+  "value": 0.0137264,
+  "tol": 0.01
+ },
+ "case.demographics.ks_wheelchair": {
+  "value": 0.0128675,
+  "tol": 0.01
+ },
+ "case.demographics.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.door-drain.err": {
+  "value": 0.000497009,
+  "tol": 0.01
+ },
+ "case.door-drain.handS": {
+  "value": 43.956,
+  "tol": 2.1978
+ },
+ "case.door-drain.measuredS": {
+  "value": 43.9779,
+  "tol": 2.19889
+ },
+ "case.door-drain.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.dynamic-exit.choseExit1First": {
+  "value": 38,
+  "tol": 1.9
+ },
+ "case.dynamic-exit.out": {
+  "value": 60,
+  "tol": 3
+ },
+ "case.dynamic-exit.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.dynamic-exit.usedExit1": {
+  "value": 0,
+  "tol": 0.01
+ },
+ "case.exit-allocation.out": {
+  "value": 23,
+  "tol": 1.15
+ },
+ "case.exit-allocation.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.exit-allocation.wouldHaveChosenOther": {
+  "value": 5,
+  "tol": 0.25
+ },
+ "case.exit-allocation.wrongExit": {
+  "value": 0,
+  "tol": 0.01
+ },
+ "case.exit-flow-limit.overall": {
+  "value": 0.894516,
+  "tol": 0.0447258
+ },
+ "case.exit-flow-limit.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.exit-flow-limit.peak5s": {
+  "value": 1,
+  "tol": 0.05
+ },
+ "case.exit-flow-limit.uncapped": {
+  "value": 1.90333,
+  "tol": 0.0951663
+ },
+ "case.flow-density.flowAtDensest": {
+  "value": 0.773884,
+  "tol": 0.0386942
+ },
+ "case.flow-density.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.flow-density.peakAt": {
+  "value": 1.5,
+  "tol": 0.075
+ },
+ "case.flow-density.peakFlow": {
+  "value": 1.40815,
+  "tol": 0.0704073
+ },
+ "case.flow-density.v_1.0": {
+  "value": 1.21383,
+  "tol": 0.0606917
+ },
+ "case.flow-density.v_1.5": {
+  "value": 0.938765,
+  "tol": 0.0469382
+ },
+ "case.flow-density.v_2.0": {
+  "value": 0.575118,
+  "tol": 0.0287559
+ },
+ "case.flow-density.v_2.5": {
+  "value": 0.39935,
+  "tol": 0.0199675
+ },
+ "case.flow-density.v_3.0": {
+  "value": 0.328287,
+  "tol": 0.0164144
+ },
+ "case.flow-density.v_3.5": {
+  "value": 0.22111,
+  "tol": 0.0110555
+ },
+ "case.large-room-doors.fourS": {
+  "value": 303.37,
+  "tol": 15.1685
+ },
+ "case.large-room-doors.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.large-room-doors.ratio": {
+  "value": 1.82144,
+  "tol": 0.0910722
+ },
+ "case.large-room-doors.twoS": {
+  "value": 552.57,
+  "tol": 27.6285
+ },
+ "case.premovement-assigned.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.premovement-assigned.worstEarlyS": {
+  "value": 0,
+  "tol": 0.01
+ },
+ "case.premovement-assigned.worstLateS": {
+  "value": 0,
+  "tol": 0.01
+ },
+ "case.premovement-distribution.ks_drilled": {
+  "value": 0.0175098,
+  "tol": 0.01
+ },
+ "case.premovement-distribution.ks_slow": {
+  "value": 0.0175098,
+  "tol": 0.01
+ },
+ "case.premovement-distribution.ks_typical": {
+  "value": 0.0175098,
+  "tol": 0.01
+ },
+ "case.premovement-distribution.max_drilled": {
+  "value": 79.9879,
+  "tol": 3.9994
+ },
+ "case.premovement-distribution.max_slow": {
+  "value": 578.599,
+  "tol": 28.93
+ },
+ "case.premovement-distribution.max_typical": {
+  "value": 208.883,
+  "tol": 10.4441
+ },
+ "case.premovement-distribution.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.served-queue.ef": {
+  "value": 0.000907973,
+  "tol": 0.01
+ },
+ "case.served-queue.es": {
+  "value": 0.00728553,
+  "tol": 0.01
+ },
+ "case.served-queue.fastS": {
+  "value": 32.997,
+  "tol": 1.64985
+ },
+ "case.served-queue.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.served-queue.slowS": {
+  "value": 66.4144,
+  "tol": 3.32072
+ },
+ "case.two-exit-choice.lastS": {
+  "value": 733.588,
+  "tol": 36.6794
+ },
+ "case.two-exit-choice.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.two-exit-choice.shareFar": {
+  "value": 0.338,
+  "tol": 0.0169
+ },
+ "case.two-exit-choice.shareNear": {
+  "value": 0.662,
+  "tol": 0.0331
+ },
+ "case.two-exit-choice.waitNear": {
+  "value": 325.757,
+  "tol": 16.2878
+ },
+ "door.0.8.capped": {
+  "value": 0.64891,
+  "tol": 0.0324455
+ },
+ "door.0.8.uncapped": {
+  "value": 1.50764,
+  "tol": 0.075382
+ },
+ "door.1.2.capped": {
+  "value": 1.16691,
+  "tol": 0.0583454
+ },
+ "door.1.2.uncapped": {
+  "value": 2.62544,
+  "tol": 0.131272
+ },
+ "door.1.8.capped": {
+  "value": 1.95054,
+  "tol": 0.0975268
+ },
+ "door.1.8.uncapped": {
+  "value": 4.07193,
+  "tol": 0.203596
+ },
+ "door.1.capped": {
+  "value": 0.909769,
+  "tol": 0.0454885
+ },
+ "door.1.uncapped": {
+  "value": 2.10654,
+  "tol": 0.105327
+ },
+ "door.2.4.capped": {
+  "value": 2.7281,
+  "tol": 0.136405
+ },
+ "door.2.4.uncapped": {
+  "value": 4.92641,
+  "tol": 0.246321
+ },
+ "fd.1.0.speed": {
+  "value": 1.21383,
+  "tol": 0.0606917
+ },
+ "fd.1.5.speed": {
+  "value": 0.938765,
+  "tol": 0.0469382
+ },
+ "fd.2.0.speed": {
+  "value": 0.575118,
+  "tol": 0.0287559
+ },
+ "fd.2.5.speed": {
+  "value": 0.39935,
+  "tol": 0.0199675
+ },
+ "fd.3.0.speed": {
+  "value": 0.328287,
+  "tol": 0.0164144
+ },
+ "fd.3.5.speed": {
+  "value": 0.22111,
+  "tol": 0.0110555
+ },
+ "grid.0.125.last": {
+  "value": 108.081,
+  "tol": 5.40406
+ },
+ "grid.0.125.mean": {
+  "value": 52.0308,
+  "tol": 2.60154
+ },
+ "grid.0.25.last": {
+  "value": 106.848,
+  "tol": 5.3424
+ },
+ "grid.0.25.mean": {
+  "value": 51.9468,
+  "tol": 2.59734
+ },
+ "grid.0.5.last": {
+  "value": 106.145,
+  "tol": 5.30723
+ },
+ "grid.0.5.mean": {
+  "value": 52.0477,
+  "tol": 2.60238
+ },
+ "routing.block-graze.errorPct": {
+  "value": 0.177526,
+  "tol": 0.01
+ },
+ "routing.block-offset.errorPct": {
+  "value": 0.38204,
+  "tol": 0.019102
+ },
+ "routing.block-through.errorPct": {
+  "value": 0.156107,
+  "tol": 0.01
+ },
+ "routing.door-oblique.errorPct": {
+  "value": 0.197112,
+  "tol": 0.01
+ },
+ "routing.door-same-side.errorPct": {
+  "value": 0.591791,
+  "tol": 0.0295896
+ },
+ "routing.door-straight.errorPct": {
+  "value": -0.0821287,
+  "tol": 0.01
+ },
+ "routing.ell-inside.errorPct": {
+  "value": 0.37724,
+  "tol": 0.018862
+ },
+ "routing.ell-shallow.errorPct": {
+  "value": 0.825111,
+  "tol": 0.0412555
+ },
+ "routing.open-0.errorPct": {
+  "value": -0.0380516,
+  "tol": 0.01
+ },
+ "routing.open-14.errorPct": {
+  "value": 0.197467,
+  "tol": 0.01
+ },
+ "routing.open-27.errorPct": {
+  "value": 0.205775,
+  "tol": 0.0102888
+ },
+ "routing.open-37.errorPct": {
+  "value": 0.0448935,
+  "tol": 0.01
+ },
+ "routing.open-45.errorPct": {
+  "value": -0.0324326,
+  "tol": 0.01
+ },
+ "routing.open-63.errorPct": {
+  "value": 0.241054,
+  "tol": 0.0120527
+ },
+ "routing.two-doors.errorPct": {
+  "value": -0.0337677,
+  "tol": 0.01
+ },
+ "routing.u-corridor-half.errorPct": {
+  "value": 0.172249,
+  "tol": 0.01
+ },
+ "routing.u-corridor.errorPct": {
+  "value": 0.0635535,
+  "tol": 0.01
+ },
+ "routing.wall-end-clear.errorPct": {
+  "value": -0.0247076,
+  "tol": 0.01
+ },
+ "routing.wall-end-far.errorPct": {
+  "value": -0.36869,
+  "tol": 0.0184345
+ },
+ "routing.wall-end-near.errorPct": {
+  "value": -0.134213,
+  "tol": 0.01
+ },
+ "step.0.05.last": {
+  "value": 106.673,
+  "tol": 5.33364
+ },
+ "step.0.05.mean": {
+  "value": 52.0378,
+  "tol": 2.60189
+ },
+ "step.0.1.last": {
+  "value": 106.848,
+  "tol": 5.3424
+ },
+ "step.0.1.mean": {
+  "value": 51.9468,
+  "tol": 2.59734
+ },
+ "step.0.2.last": {
+  "value": 344.073,
+  "tol": 17.2037
+ },
+ "step.0.2.mean": {
+  "value": 59.4228,
+  "tol": 2.97114
+ },
+ "trials.160.p95": {
+  "value": 308.417,
+  "tol": 15.4209
+ },
+ "trials.320.p95": {
+  "value": 307.411,
+  "tol": 15.3706
+ },
+ "trials.40.p95": {
+  "value": 307.136,
+  "tol": 15.3568
+ },
+ "trials.80.p95": {
+  "value": 310.087,
+  "tol": 15.5043
+ },
+ "trials.slope": {
+  "value": -0.546534,
+  "tol": 0.0273267
+ },
+ "walk.level.s": {
+  "value": 31.0374,
+  "tol": 1.55187
+ },
+ "walk.stairs.s": {
+  "value": 62.0748,
+  "tol": 3.10374
+ }
+}
