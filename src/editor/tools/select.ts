@@ -3,7 +3,8 @@
  * zone, an area or one of its corners, a hotspot or a fire. Every move is computed from the plan as it was when the drag
  * began, so a drag never accumulates rounding, and the whole drag is one undo step.
  */
-import { movePoly, moveVertex, moveWall, rectPoly, slideDoor, snapPoint } from '../../draw/model';
+import { movePoly, moveVertex, moveWall, rectPoly, roomAt, slideDoor, snapPoint } from '../../draw/model';
+import { roomId } from '../rooms';
 import { idsInBox, translate } from '../../draw/selection';
 import { dragDoorEnd, setWindowSpan, spanOf } from '../../draw/openings';
 import { COLOURS } from '../../draw/render';
@@ -113,6 +114,7 @@ function tap(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number, shift: boole
     ctx.setSelection(ids.includes(h.id) ? ids.filter((x) => x !== h.id) : [...ids, h.id]);
     return;
   }
+  if (!h && ctx.mode === 'draw' && roomAt(cur, w)) { ctx.select(roomId(w)); return; } // EDIT-15: the room under the pointer
   ctx.select(h?.id ?? null);
   if (!h) return;
   if (h.type === 'wall') {

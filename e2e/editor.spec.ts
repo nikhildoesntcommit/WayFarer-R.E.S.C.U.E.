@@ -376,3 +376,26 @@ test('openings: a window, a door placed by typed offset, resized by dragging its
   await expect(page.getByTestId('opening-width')).toHaveValue('2.00');
   await expect(page.getByTestId('window-sill')).toBeVisible();
 });
+
+test('rooms: tap the floor to name a room and give it a use; filling it with people uses both (EDIT-15)', async ({ page }) => {
+  await buildRoom(page); // 12 x 7 m room, with exits; a people area already in it
+  await page.getByTestId('layer-building').click();
+  const canvas = page.getByTestId('plan-canvas');
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 3, 3);
+  await expect(page.getByTestId('room-inspector')).toBeVisible();
+  await expect(page.getByTestId("room-size")).toContainText(/7\d\.\d m²/); // 12 x 7 m less the walls
+  await page.getByTestId('room-name').fill('Science lab');
+  await page.getByTestId('room-name').press('Enter');
+  await page.getByTestId('room-use').selectOption('classroom');
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Use of room');
+  // in the marking layer, the whole room as a people area takes its name and a head count from its use
+  await page.getByTestId('layer-people').click();
+  await page.getByTestId('tool-erase').click();
+  await tapWorld(page, canvas, 7, 6); // remove the existing area so the room is free
+  await page.getByTestId('tool-area').click();
+  await page.getByTestId('shape-room').click();
+  await tapWorld(page, canvas, 3, 3);
+  await expect(page.locator('#zone-label')).toHaveValue('Science lab');
+  await expect(page.getByLabel(/People in this area/i)).toHaveValue(/^(39|40)$/); // about 79 m² at 2 m² per pupil
+});

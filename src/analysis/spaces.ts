@@ -68,11 +68,20 @@ export function buildSpaceGraph(ctx: SimContext): SpaceGraph {
     }
   }
   // tiny slivers of floor (a cell or two cut off by a door frame) are not rooms: they are folded into the opening analysis by being skipped as nodes with no people
+  // EDIT-15: a room the user named is called by its name (the first record in a room wins, as in the editor)
+  const named = new Map<number, string>();
+  for (const r of ctx.plan.rooms ?? []) {
+    const col = Math.floor((r.at.x - grid.originX) / m);
+    const row = Math.floor((r.at.y - grid.originY) / m);
+    if (row < 0 || col < 0 || row >= grid.rows || col >= cols) continue;
+    const s = spaceOf[row * cols + col]!;
+    if (s >= 0 && !named.has(s) && r.label.trim()) named.set(s, r.label.trim());
+  }
   const spaces: Space[] = [];
   for (let s = 0; s < count; s++) {
-    let label = '';
+    let label = named.get(s) ?? '';
     let best = 0;
-    for (const [l, v] of labelVotes[s]!) if (v > best) { best = v; label = l; }
+    if (!label) for (const [l, v] of labelVotes[s]!) if (v > best) { best = v; label = l; }
     spaces.push({
       index: s, label: label || `Space ${s + 1}`, areaM2: area[s]! * m * m, people: people[s]!,
       centroid: { x: grid.originX + (sx[s]! / Math.max(1, area[s]!) + 0.5) * m, y: grid.originY + (sy[s]! / Math.max(1, area[s]!) + 0.5) * m },

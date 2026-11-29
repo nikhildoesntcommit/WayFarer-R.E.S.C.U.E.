@@ -8,6 +8,9 @@ import type { Validation } from '../marking/validation';
 import type { Plan, WallKind, WallSegment } from '../types';
 import { bendWall, curveOf, rebendCurve } from '../draw/junctions';
 import { setDoorSpan, setWindowSpan, spanOf } from '../draw/openings';
+import { roomInfoAt, setRoomInfo } from '../draw/rooms';
+import { OCCUPANCY_PRESETS } from '../draw/model';
+import { isRoomId, roomPoint } from './rooms';
 import { thicknessOf } from '../draw/walls';
 import { evalExpr } from '../utils/expr';
 import type { EditorMode } from './types';
@@ -159,9 +162,42 @@ function OpeningNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; ed
   );
 }
 
+/** A text field applied on Enter or when left. */
+function TextField({ label, value, onSet, testId }: { label: string; value: string; onSet: (v: string) => void; testId?: string }) {
+  const [text, setText] = useState(value);
+  useEffect(() => { setText(value); }, [value]);
+  const commit = () => { const v = text.trim(); if (v && v !== value) onSet(v); else setText(value); };
+  return (
+    <label className="muted num-field">{label}
+      <input value={text} maxLength={80} style={{ width: '10em' }} aria-label={label} data-testid={testId} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setText(value); }} />
+    </label>
+  );
+}
+
+/** EDIT-15: the room under the pointer: its name, use and height, with its floor area and perimeter. */
+function RoomNumbers({ plan, id, edit }: { plan: Plan; id: string; edit: Edit }) {
+  const p = roomPoint(id);
+  const r = roomInfoAt(plan, p);
+  if (!r) return null;
+  const set = (patch: Parameters<typeof setRoomInfo>[2], label: string) => edit((q) => setRoomInfo(q, p, patch), label, `${label}:${id}`);
+  return (
+    <span className="seg" data-testid="room-inspector">
+      <TextField label="Room" value={r.info?.label ?? ''} testId="room-name" onSet={(v) => set({ label: v }, 'Name room')} />
+      <select aria-label="Use of the room" value={r.info?.use ?? ''} data-testid="room-use" onChange={(e) => set({ use: e.target.value || undefined, ...(r.info ? {} : { label: OCCUPANCY_PRESETS.find((o) => o.id === e.target.value)?.label ?? 'Room' }) }, 'Use of room')}>
+        <option value="">Use…</option>
+        {OCCUPANCY_PRESETS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        <option value="other">Other</option>
+      </select>
+      <NumberField label="Height" unit="m" value={r.info?.heightM ?? 3} min={1} max={100} testId="room-height" onSet={(v) => set({ heightM: v }, 'Room height')} />
+      <span className="muted" data-testid="room-size">{r.areaM2.toFixed(1)} m² · perimeter {r.perimeterM.toFixed(1)} m</span>
+    </span>
+  );
+}
+
 /** EDIT-12: every geometric property of the one selected object, as a number that can be typed. */
 export function SelectionBar({ plan, selectedId, edit, remove }: { plan: Plan; selectedId: string | null; mode: EditorMode; edit: Edit; remove: () => void }) {
   if (!selectedId) return null;
+  if (isRoomId(selectedId)) return <RoomNumbers plan={plan} id={selectedId} edit={edit} />;
   if (plan.doors.some((d) => d.id === selectedId) || (plan.windows ?? []).some((x) => x.id === selectedId)) return <OpeningNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
   if ((plan.wallSegments ?? []).some((s) => s.id === selectedId)) return <WallNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
   return <ShapeNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;

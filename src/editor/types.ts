@@ -18,7 +18,7 @@ export type AreaShape = 'rect' | 'poly' | 'room';
 export type Dlg =
   | { k: 'door'; segmentId: string; at: WorldPoint; exit: boolean }
   | { k: 'doorEdit'; id: string }
-  | { k: 'areaNew'; poly: WorldPolygon; areaM2: number }
+  | { k: 'areaNew'; poly: WorldPolygon; areaM2: number; label?: string; people?: number }
   | { k: 'areaEdit'; id: string }
   | { k: 'hotspotNew'; at: WorldPoint }
   | { k: 'hotspotEdit'; id: string }
@@ -76,7 +76,7 @@ export interface EditorCtx {
   poly: () => WorldPolygon;
   setPoly: (fn: (p: WorldPolygon) => WorldPolygon) => void;
   /** check a drawn outline, then ask for its people */
-  submitArea: (pts: WorldPolygon, areaM2?: number) => void;
+  submitArea: (pts: WorldPolygon, areaM2?: number, at?: WorldPoint) => void;
   lastValidation: () => Validation | null;
   /** remove whatever has this id, as the Delete key does */
   removeById: (id: string) => void;

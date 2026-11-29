@@ -8,6 +8,7 @@ import {
 } from '../draw/selection';
 import { rebuildPlan, uid } from '../draw/tools';
 import type { Plan } from '../types';
+import { isRoomId } from './rooms';
 
 /** What was last copied: kept across both layers and every plan of this session, as a clipboard is. */
 let clipboard: Fragment | null = null;
@@ -23,7 +24,9 @@ export interface SelectionApi {
 
 const OFFSET = 0.5;
 
-export function selectionCommands(api: SelectionApi) {
+export function selectionCommands(raw: SelectionApi) {
+  // a room is not an object to copy, turn or delete like the others: it has its own inspector (EDIT-15)
+  const api: SelectionApi = { ...raw, ids: () => raw.ids().filter((id) => !isRoomId(id)) };
   const n = () => api.ids().length;
   const count = () => `${n()} item${n() === 1 ? '' : 's'}`;
   const apply = (label: string, fn: (p: Plan, ids: string[]) => Plan) => { const ids = api.ids(); if (ids.length) api.edit((p) => rebuildPlan(fn(p, ids)), label); };
@@ -56,7 +59,7 @@ const EDGES: { e: AlignEdge; t: string }[] = [
 export function SelectionActions({ api }: { api: SelectionApi }) {
   const [deg, setDeg] = useState('15');
   const c = selectionCommands(api);
-  const n = api.ids().length;
+  const n = api.ids().filter((id) => !isRoomId(id)).length;
   if (n === 0) return hasClipboard() ? <span className="seg"><button className="btn small" onClick={c.paste} data-testid="sel-paste">Paste</button></span> : null;
   return (
     <span className="seg selection-actions" role="group" aria-label="Selection" data-testid="selection-actions">

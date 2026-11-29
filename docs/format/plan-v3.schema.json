@@ -404,6 +404,59 @@
                   },
                   "maxItems": 5000
                 },
+                "rooms": {
+                  "description": "Named rooms (optional).",
+                  "type": "array",
+                  "items": {
+                    "description": "What is known about a room: its name, use and height, pinned to a point inside it.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "use": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "heightM": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 100
+                      },
+                      "at": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -50000,
+                            "maximum": 50000
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "at"
+                    ]
+                  },
+                  "maxItems": 2000
+                },
                 "windows": {
                   "description": "Windows (optional).",
                   "type": "array",

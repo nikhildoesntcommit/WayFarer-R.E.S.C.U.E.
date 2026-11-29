@@ -108,6 +108,20 @@ export interface Underlay {
 }
 
 /** A drawn wall centre-line. wallsWorld polygons are derived from these. */
+/**
+ * EDIT-15: what is known about a room besides its walls. The room itself is found from the walls; this record is pinned
+ * to it by a point inside it, so it follows the room through any change that keeps that point inside.
+ */
+export interface RoomInfo {
+  id: string;
+  label: string;
+  /** what the room is used for: one of the occupancy uses (OCCUPANCY_PRESETS) or 'other' */
+  use?: string;
+  /** floor to ceiling, m */
+  heightM?: number;
+  at: WorldPoint;
+}
+
 /** EDIT-14: a window in a wall. People cannot pass it; it matters for smoke and for rescue (later tasks). */
 export interface WindowOpening {
   id: string;
@@ -196,6 +210,8 @@ export interface Plan {
   maxTimeS?: number;
   /** EDIT-14: windows (not passable) */
   windows?: WindowOpening[];
+  /** EDIT-15: names, uses and heights of rooms */
+  rooms?: RoomInfo[];
 }
 
 export interface MapScenario {

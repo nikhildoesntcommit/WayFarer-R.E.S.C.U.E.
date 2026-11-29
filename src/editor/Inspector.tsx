@@ -71,6 +71,8 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
           kind="area"
           title="New people area"
           areaM2={dlg.areaM2}
+          initialLabel={dlg.label}
+          initialPeople={dlg.people}
           onCancel={() => { close(); clearPoly(); }}
           onOk={({ label, people, mix }) => {
             const c = newCluster(plan.clusters.length + 1, dlg.poly, people, mix);

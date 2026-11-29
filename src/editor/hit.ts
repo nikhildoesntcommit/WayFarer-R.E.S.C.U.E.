@@ -2,6 +2,8 @@
 import { deleteWall, removeObstacle } from '../draw/model';
 import { rebuildPlan } from '../draw/tools';
 import { joinCollinear } from '../draw/junctions';
+import { clearRoomInfo } from '../draw/rooms';
+import { isRoomId, roomPoint } from './rooms';
 import type { Plan, WorldPoint } from '../types';
 import { closestOnSegment, dist, pointInPolygon } from '../utils/geo';
 
@@ -60,6 +62,7 @@ export function hitTest(plan: Plan, w: WorldPoint, tol: number, building: boolea
 /** The plan without the object that has this id (a wall, door, furniture, slow zone, hazard, area or hotspot). */
 export function withoutObject(p: Plan, id: string): Plan {
   if (id.startsWith('obstacle-')) return removeObstacle(p, Number(id.slice(9)));
+  if (isRoomId(id)) return clearRoomInfo(p, roomPoint(id));
   if ((p.windows ?? []).some((x) => x.id === id)) return { ...p, windows: (p.windows ?? []).filter((x) => x.id !== id) };
   const w = (p.wallSegments ?? []).find((s) => s.id === id);
   // a wall that went: the two walls it divided, if they are in a straight line, become one again (EDIT-11)
@@ -80,6 +83,7 @@ export function withoutObject(p: Plan, id: string): Plan {
 export function objectName(p: Plan | null, id: string): string {
   if (!p) return 'item';
   if (id.startsWith('obstacle-')) return 'furniture';
+  if (isRoomId(id)) return 'room name';
   if ((p.windows ?? []).some((x) => x.id === id)) return 'window';
   if ((p.wallSegments ?? []).some((s) => s.id === id)) return 'wall';
   const door = p.doors.find((d) => d.id === id);

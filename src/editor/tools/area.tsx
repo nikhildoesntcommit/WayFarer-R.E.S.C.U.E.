@@ -22,7 +22,7 @@ export const area: EditorTool = {
     if (shape === 'room') {
       const room = roomAt(cur, e.w);
       if (!room) ctx.say('Tap on open floor inside a room.');
-      else ctx.submitArea(room.polygon, room.areaM2);
+      else ctx.submitArea(room.polygon, room.areaM2, e.w);
       return;
     }
     const p = ctx.gridSnap(e.w);

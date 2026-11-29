@@ -9,7 +9,10 @@ import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanC
 import { snapPoint, type SnapResult } from '../draw/model';
 import { SNAP_TOGGLES, type SnapToggle } from '../draw/snap';
 import { pictureLines } from './pictureSnap';
-import { onUnderlayLoaded, renderPlan, scaleBar } from '../draw/render';
+import { COLOURS, label as drawLabel, onUnderlayLoaded, renderPlan, scaleBar } from '../draw/render';
+import { roomInfoAt, suggestedPeople } from '../draw/rooms';
+import { isRoomId, roomPoint } from './rooms';
+import { polygonCentroid } from '../utils/geo';
 import { emptyPlan, rebuildPlan } from '../draw/tools';
 import { checkNewArea } from '../marking/areas';
 import { exportPlanJSON, importPlanJSON } from '../persistence/db';
@@ -43,7 +46,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const setPlanStore = useApp((s) => s.setPlan);
   const setSource = useApp((s) => s.setSource);
   const patchPlan = useApp((s) => s.patchPlan);
-  const { validation, last: lastValidation, quick } = useChecks(plan);
+  const { validation, last: lastValidation, quick, rooms: namedRoomList } = useChecks(plan);
 
   const tools = useMemo(() => makeTools(mode), [mode]);
   const [toolId, setToolId] = useState<ToolId>(mode === 'draw' ? 'wall' : 'exit');
@@ -146,12 +149,15 @@ export function Editor({ mode }: { mode: EditorMode }) {
     preview: (p) => useApp.setState({ plan: { ...p, updatedAt: Date.now() }, result: null, findings: [] }),
     poly: () => live.current.poly,
     setPoly,
-    submitArea: (pts, areaM2) => {
+    submitArea: (pts, areaM2, at) => {
       const cur = planRef.current;
       if (!cur) return;
       const verdict = checkNewArea(cur, pts);
       if (!verdict.ok) { say(verdict.reason); setPoly(() => []); redraw(); return; }
-      setDlg({ k: 'areaNew', poly: pts, areaM2: areaM2 ?? polygonArea(pts) });
+      const area = areaM2 ?? polygonArea(pts);
+      // EDIT-15: a whole named room is filled under its name, with the head count its use suggests
+      const room = at ? roomInfoAt(cur, at)?.info : null;
+      setDlg({ k: 'areaNew', poly: pts, areaM2: area, label: room?.label, people: room ? suggestedPeople(room.use, area) ?? undefined : undefined });
     },
     lastValidation: () => live.current.lastValidation,
     removeById: (id) => edit((p) => withoutObject(p, id), `Delete ${objectName(planRef.current, id)}`),
@@ -252,12 +258,19 @@ export function Editor({ mode }: { mode: EditorMode }) {
     onCancel: () => { tool.cancel?.(ctx); start.current = null; },
   };
 
+  const selectedRoom = useMemo(() => (plan && isRoomId(selectedId) ? roomInfoAt(plan, roomPoint(selectedId)) : null), [plan, selectedId]);
   const paint = (g: Gfx) => {
     scaleRef.current = g.scale;
     // EDIT-04: the static drawing comes from a cached layer; names and lengths are left out when they would be unreadable
     const cur = planRef.current;
     drawCached(g, [cur, selectedId, dims], (lg) => renderPlan(lg, cur, { selectedId, dimensions: dims && g.scale >= 8, labels: g.scale >= 4 }));
     if (selection.length > 1 && cur) for (const id of selection) { const b = boxOf(cur, [id]); if (b) dashed(g, [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY }, { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }], true); }
+    // EDIT-15: room names, and the outline of a selected room
+    for (const r of namedRoomList) {
+      const c = polygonCentroid(r.polygon);
+      drawLabel(g, `${r.info.label} · ${r.areaM2.toFixed(0)} m²`, c, { colour: COLOURS.inkSoft, size: 11 });
+    }
+    if (selectedRoom) dashed(g, selectedRoom.polygon, true);
     tool.paint?.(ctx, g, hover.current, start.current);
     if (snapRef.current && tool.showsSnap?.(ctx)) snapIndicator(g, snapRef.current);
     if (hover.current && tool.id !== 'pan' && tool.id !== 'select') crosshair(g, hover.current);
