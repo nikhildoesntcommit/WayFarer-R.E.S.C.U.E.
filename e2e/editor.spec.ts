@@ -518,3 +518,24 @@ test('pictures: a phone photo of a wall-mounted plan is squared up and calibrate
   await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Rescale plan');
   await canvas.screenshot({ path: 'test-results/screens/squared.png' });
 });
+
+test('drawing checks: a gap in the outline is pointed out and closed with one tap (EDIT-22)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await dragWall(page, canvas, [2, 2], [12, 2]);
+  await dragWall(page, canvas, [12, 2], [12, 8]);
+  await dragWall(page, canvas, [12, 8], [2, 8]);
+  await dragWall(page, canvas, [2, 8], [2, 3]); // stops 1 m short of the first corner
+  await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
+  await page.getByTestId('drawing-checks-toggle').click();
+  await expect(page.getByTestId('check-gap')).toContainText('1.00 m');
+  await page.getByTestId('check-gap').getByRole('button', { name: 'Show me' }).click();
+  await page.getByTestId('fix-gap').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Close the gap');
+  await expect(page.getByTestId('validation').locator('[title="The walls enclose a floor area."]')).toBeVisible();
+  await expect(page.getByTestId('check-gap')).toHaveCount(0);
+  // closed now, the room has no door yet: that is the next thing the checks point out
+  await expect(page.getByTestId('check-no-door')).toContainText('A room');
+});

@@ -26,6 +26,7 @@ import { fileToUnderlay } from './files';
 import { objectName, withoutObject } from './hit';
 import { useHistory } from './history';
 import { InspectorContent } from './Inspector';
+import { IssuesList } from './IssuesList';
 import { drawCached, invalidateLayer } from './layer';
 import { crosshair, dashed, snapIndicator } from './paint';
 import { SelectionActions, selectionCommands, type SelectionApi } from './SelectionActions';
@@ -46,7 +47,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const setPlanStore = useApp((s) => s.setPlan);
   const setSource = useApp((s) => s.setSource);
   const patchPlan = useApp((s) => s.patchPlan);
-  const { validation, last: lastValidation, quick, rooms: namedRoomList } = useChecks(plan);
+  const { validation, last: lastValidation, quick, rooms: namedRoomList, issues } = useChecks(plan);
 
   const tools = useMemo(() => makeTools(mode), [mode]);
   const [toolId, setToolId] = useState<ToolId>(mode === 'draw' ? 'wall' : 'exit');
@@ -68,6 +69,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
   // EDIT-13: snap kinds switched off (remembered on this device), and Alt held to suspend snapping altogether
   const [snapOff, setSnapOff] = useState<Partial<Record<SnapToggle, boolean>>>(() => { try { return JSON.parse(localStorage.getItem(SNAP_KEY) ?? '{}'); } catch { return {}; } });
   const altDown = useRef(false);
+  const flash = useRef<WorldPoint | null>(null);
   const [, setTick] = useState(0);
   // EDIT-02: the layer changed (the same editor, other tools): start the layer's first tool, keep everything else
   const shownMode = useRef(mode);
@@ -271,6 +273,13 @@ export function Editor({ mode }: { mode: EditorMode }) {
       drawLabel(g, `${r.info.label} · ${r.areaM2.toFixed(0)} m²`, c, { colour: COLOURS.inkSoft, size: 11 });
     }
     if (selectedRoom) dashed(g, selectedRoom.polygon, true);
+    // EDIT-22: a ring where each drawing check points (the building layer only)
+    if (mode === 'draw') for (const i of issues) {
+      const s = g.w2s(i.at);
+      g.ctx.strokeStyle = COLOURS.vermillion;
+      g.ctx.lineWidth = i.at === flash.current ? 3 : 1.5;
+      g.ctx.beginPath(); g.ctx.arc(s.x, s.y, i.at === flash.current ? 14 : 9, 0, Math.PI * 2); g.ctx.stroke();
+    }
     tool.paint?.(ctx, g, hover.current, start.current);
     if (snapRef.current && tool.showsSnap?.(ctx)) snapIndicator(g, snapRef.current);
     if (hover.current && tool.id !== 'pan' && tool.id !== 'select') crosshair(g, hover.current);
@@ -345,6 +354,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           <div className="canvas-area">
             <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
+            {mode === 'draw' ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(apply, label) => edit(apply, label)} /> : null}
             <div className="floating-actions">
               <SelectionBar plan={plan} selectedId={selectedId} mode={mode} edit={edit} remove={deleteSelected} />
               {tool.id === 'select' ? <SelectionActions api={selApi} /> : null}
