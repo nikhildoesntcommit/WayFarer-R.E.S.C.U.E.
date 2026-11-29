@@ -58,8 +58,12 @@ export interface EditorCtx {
   gridStep: () => number;
   setSnap: (r: SnapResult | null) => void;
   snapResult: () => SnapResult | null;
+  /** the one selected object, when exactly one is selected */
   selectedId: () => string | null;
   select: (id: string | null) => void;
+  /** EDIT-10: everything selected */
+  selectedIds: () => string[];
+  setSelection: (ids: string[]) => void;
   /** the selected wall's length field */
   setLength: (text: string) => void;
   areaShape: () => AreaShape;
@@ -82,6 +86,8 @@ export interface ToolPointer {
   start: WorldPoint | null;
   /** pointer tolerance for picking things, in metres at the current zoom */
   tol: number;
+  /** Shift held: add to or take from the selection */
+  shift?: boolean;
 }
 
 export interface EditorTool {

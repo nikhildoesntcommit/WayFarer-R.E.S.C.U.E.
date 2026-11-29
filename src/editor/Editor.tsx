@@ -8,7 +8,7 @@ import { DockedForms } from '../components/Modal';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { snapPoint, type SnapResult } from '../draw/model';
 import { onUnderlayLoaded, renderPlan, scaleBar } from '../draw/render';
-import { emptyPlan } from '../draw/tools';
+import { emptyPlan, rebuildPlan } from '../draw/tools';
 import { checkNewArea } from '../marking/areas';
 import { exportPlanJSON, importPlanJSON } from '../persistence/db';
 import { useApp } from '../store';
@@ -22,7 +22,9 @@ import { objectName, withoutObject } from './hit';
 import { useHistory } from './history';
 import { InspectorContent } from './Inspector';
 import { drawCached, invalidateLayer } from './layer';
-import { crosshair, snapIndicator } from './paint';
+import { crosshair, dashed, snapIndicator } from './paint';
+import { SelectionActions, selectionCommands, type SelectionApi } from './SelectionActions';
+import { boxOf, idsInBox, removeSelection } from '../draw/selection';
 import { makeTools } from './registry';
 import { MoreBar, TopBar } from './TopBar';
 import type { AreaShape, Dlg, EditorCtx, EditorMode, EditorTool, ToolId } from './types';
@@ -48,7 +50,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const dlgKey = useRef(0);
   const setDlg = useCallback((d: Dlg) => { dlgKey.current++; setDlgState(d); }, []);
   const [toast, setToast] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelectionState] = useState<string[]>([]);
+  const selectedId = selection.length === 1 ? selection[0]! : null;
   const [gridStep, setGridStep] = useState<number>(GRID_STEPS[0]);
   const [angleSnap, setAngleSnap] = useState(true);
   const [dims, setDims] = useState(mode === 'draw');
@@ -60,7 +63,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     if (shownMode.current === mode) return;
     shownMode.current = mode;
     setToolId(mode === 'draw' ? 'wall' : 'exit');
-    setSelectedId(null);
+    setSelectionState([]);
     setDlg(null);
   }, [mode, setDlg]);
 
@@ -68,8 +71,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const planRef = useRef<Plan | null>(plan);
   planRef.current = plan;
   // the latest values, for tools that read them between renders
-  const live = useRef({ selectedId, areaShape, poly, gridStep, angleSnap, lastValidation });
-  live.current = { selectedId, areaShape, poly, gridStep, angleSnap, lastValidation };
+  const live = useRef({ selection, areaShape, poly, gridStep, angleSnap, lastValidation });
+  live.current = { selection, areaShape, poly, gridStep, angleSnap, lastValidation };
   const scaleRef = useRef(30);
   const hover = useRef<WorldPoint | null>(null);
   const start = useRef<WorldPoint | null>(null);
@@ -122,8 +125,10 @@ export function Editor({ mode }: { mode: EditorMode }) {
     gridStep: () => live.current.gridStep,
     setSnap: (r) => { snapRef.current = r; },
     snapResult: () => snapRef.current,
-    selectedId: () => live.current.selectedId,
-    select: (id) => { live.current.selectedId = id; setSelectedId(id); },
+    selectedId: () => (live.current.selection.length === 1 ? live.current.selection[0]! : null),
+    select: (id) => { live.current.selection = id ? [id] : []; setSelectionState(live.current.selection); },
+    selectedIds: () => live.current.selection,
+    setSelection: (ids) => { live.current.selection = ids; setSelectionState(ids); redraw(); },
     setLength: setLenStr,
     areaShape: () => live.current.areaShape,
     setAreaShape: (s) => { live.current.areaShape = s; setAreaShape(s); },
@@ -140,6 +145,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
     lastValidation: () => live.current.lastValidation,
     removeById: (id) => edit((p) => withoutObject(p, id), `Delete ${objectName(planRef.current, id)}`),
   };
+  const selApi: SelectionApi = { plan: current, ids: () => live.current.selection, edit, setSelection: ctx.setSelection, say };
+  const selCommands = selectionCommands(selApi);
   const snapOf = (t: EditorTool, w: WorldPoint, from: WorldPoint | null): WorldPoint =>
     t.snapAt ? t.snapAt(ctx, w, from) : t.snap === 'wall' ? ctx.wallSnap(w, null) : t.snap === 'grid' ? ctx.gridSnap(w) : w;
   const tol = () => Math.max(0.3, 14 / scaleRef.current);
@@ -154,11 +161,12 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const undo = useCallback(() => { history.back(); cancelDraft(); }, [history, cancelDraft]);
   const redo = useCallback(() => { history.forward(); redraw(); }, [history, redraw]);
   const deleteSelected = useCallback(() => {
-    const id = live.current.selectedId;
-    if (!id || !planRef.current) return;
-    live.current.selectedId = null;
-    setSelectedId(null);
-    edit((p) => withoutObject(p, id), `Delete ${objectName(planRef.current, id)}`);
+    const ids = live.current.selection;
+    if (!ids.length || !planRef.current) return;
+    const label = ids.length === 1 ? `Delete ${objectName(planRef.current, ids[0]!)}` : `Delete ${ids.length} items`;
+    live.current.selection = [];
+    setSelectionState([]);
+    edit((p) => (ids.length === 1 ? withoutObject(p, ids[0]!) : rebuildPlan(removeSelection(p, ids))), label);
   }, [edit]);
 
   useEffect(() => {
@@ -168,11 +176,18 @@ export function Editor({ mode }: { mode: EditorMode }) {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target) && selectedId && !dlg) { e.preventDefault(); deleteSelected(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target) && selection.length > 0 && !dlg) { e.preventDefault(); deleteSelected(); }
+      else if (mod && !typing(e.target) && !dlg && ['c', 'v', 'd', 'a'].includes(e.key.toLowerCase())) {
+        // EDIT-10: copy, paste, duplicate, select all of this layer
+        e.preventDefault();
+        const k = e.key.toLowerCase();
+        if (k === 'c') selCommands.copy(); else if (k === 'v') selCommands.paste(); else if (k === 'd') selCommands.duplicate();
+        else if (planRef.current) ctx.setSelection(idsInBox(planRef.current, { x: -1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, mode));
+      }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [cancelDraft, undo, redo, deleteSelected, selectedId, dlg]);
+  });
 
   // when the plan first appears with walls (resume, a scan handed over), frame it; the view never jumps while drawing
   const framed = useRef(false);
@@ -181,20 +196,20 @@ export function Editor({ mode }: { mode: EditorMode }) {
   }, [plan, fitPlan]);
 
   const handlers = {
-    onDown: (w: WorldPoint) => {
+    onDown: (w: WorldPoint, e?: PointerEvent) => {
       start.current = snapOf(tool, w, null);
       hover.current = start.current;
-      tool.down?.(ctx, { w, start: start.current, tol: tol() });
+      tool.down?.(ctx, { w, start: start.current, tol: tol(), shift: !!e?.shiftKey });
     },
     onMove: (w: WorldPoint) => {
       if (tool.move?.(ctx, { w, start: start.current, tol: tol() })) { hover.current = w; return; }
       hover.current = snapOf(tool, w, start.current);
       redraw();
     },
-    onUp: (w: WorldPoint) => {
+    onUp: (w: WorldPoint, e?: PointerEvent) => {
       const s = start.current;
       start.current = null;
-      tool.up?.(ctx, { w, start: s, tol: tol() });
+      tool.up?.(ctx, { w, start: s, tol: tol(), shift: !!e?.shiftKey });
     },
     onCancel: () => { tool.cancel?.(ctx); start.current = null; },
   };
@@ -204,6 +219,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     // EDIT-04: the static drawing comes from a cached layer; names and lengths are left out when they would be unreadable
     const cur = planRef.current;
     drawCached(g, [cur, selectedId, dims], (lg) => renderPlan(lg, cur, { selectedId, dimensions: dims && g.scale >= 8, labels: g.scale >= 4 }));
+    if (selection.length > 1 && cur) for (const id of selection) { const b = boxOf(cur, [id]); if (b) dashed(g, [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY }, { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }], true); }
     tool.paint?.(ctx, g, hover.current, start.current);
     if (snapRef.current && tool.showsSnap?.(ctx)) snapIndicator(g, snapRef.current);
     if (hover.current && tool.id !== 'pan' && tool.id !== 'select') crosshair(g, hover.current);
@@ -275,12 +291,18 @@ export function Editor({ mode }: { mode: EditorMode }) {
       <div className="editor">
         {vertical ? toolbar : null}
         <div className="editor-col">
-          <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
+          <div className="canvas-area">
+            <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
+            {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
+            <div className="floating-actions">
+              <SelectionBar plan={plan} selectedId={selectedId} mode={mode} lenStr={lenStr} setLenStr={setLenStr} edit={edit} remove={deleteSelected} />
+              {tool.id === 'select' ? <SelectionActions api={selApi} /> : null}
+            </div>
+          </div>
           {toast ? <div className="toast" role="status">{toast}</div> : null}
           <div className="subbar">
             <span className="muted">{tool.hint(ctx)}</span>
             {tool.bar?.(ctx)}
-            <SelectionBar plan={plan} selectedId={selectedId} mode={mode} lenStr={lenStr} setLenStr={setLenStr} edit={edit} remove={deleteSelected} />
           </div>
           {!vertical ? toolbar : null}
           {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}

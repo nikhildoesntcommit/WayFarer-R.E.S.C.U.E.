@@ -209,6 +209,10 @@ table.data td.n { text-align: right; font-family: var(--font-mono); font-variant
 /* EDIT-01: the inspector floats over the right edge of the canvas on a wide screen and rises from the bottom on a phone.
    It never takes space from the canvas, so the plan does not move under the pointer when it opens or closes. */
 .editor { position: relative; }
+.canvas-area { position: relative; flex: 1; min-height: 0; display: flex; }
+.floating-actions { position: absolute; left: 8px; right: 64px; bottom: 8px; z-index: 15; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.floating-actions > * { pointer-events: auto; background: var(--paper); border: var(--hairline); border-radius: var(--radius); padding: 4px 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); align-items: center; flex-wrap: wrap; }
+.floating-actions:empty { display: none; }
 /* EDIT-03: the list of commands that can be undone */
 .history-list { position: relative; }
 .history-list > summary { list-style: none; cursor: pointer; }

@@ -3,14 +3,15 @@
  * zone, an area or one of its corners, a hotspot or a fire. Every move is computed from the plan as it was when the drag
  * began, so a drag never accumulates rounding, and the whole drag is one undo step.
  */
-import { movePoly, moveVertex, moveWall, slideDoor, snapPoint } from '../../draw/model';
+import { movePoly, moveVertex, moveWall, rectPoly, slideDoor, snapPoint } from '../../draw/model';
+import { idsInBox, translate } from '../../draw/selection';
 import { COLOURS } from '../../draw/render';
 import { quickGeometry, rebuildPlan } from '../../draw/tools';
 import { checkNewArea } from '../../marking/areas';
 import type { Plan, WorldPoint } from '../../types';
 import { dist } from '../../utils/geo';
 import { hitTest } from '../hit';
-import { handle } from '../paint';
+import { dashed, handle } from '../paint';
 import type { EditorCtx, EditorTool } from '../types';
 
 type Drag =
@@ -22,16 +23,23 @@ type Drag =
   | { k: 'area'; id: string }
   | { k: 'areaVertex'; id: string; index: number }
   | { k: 'hotspot'; id: string }
-  | { k: 'fire'; id: string };
+  | { k: 'fire'; id: string }
+  /** EDIT-10: a press on one of several selected objects moves them all */
+  | { k: 'group'; ids: string[] };
 
 /** The name of each kind of drag as a command in the history (EDIT-03). */
 const DRAG_NAMES: Record<Drag['k'], string> = {
   vertex: 'Move corner', wall: 'Move wall', door: 'Slide door', obstacle: 'Move furniture', zone: 'Move slow floor',
-  area: 'Move people area', areaVertex: 'Reshape people area', hotspot: 'Move hotspot', fire: 'Move fire',
+  area: 'Move people area', areaVertex: 'Reshape people area', hotspot: 'Move hotspot', fire: 'Move fire', group: 'Move selection',
 };
 
 /** What a press at `w` would grab. */
 function grab(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number): Drag | null {
+  const many = ctx.selectedIds();
+  if (many.length > 1) {
+    const h = hitTest(cur, w, tol, ctx.mode === 'draw', ctx.mode === 'mark');
+    if (h && many.includes(h.id)) return { k: 'group', ids: many };
+  }
   if (ctx.mode === 'draw') {
     for (const s of cur.wallSegments ?? []) for (const e of [s.a, s.b]) if (dist(e, w) <= tol) return { k: 'vertex', from: { ...e } };
   } else {
@@ -72,12 +80,19 @@ function applyDrag(ctx: EditorCtx, what: Drag, o: Plan, start: WorldPoint, w: Wo
     case 'areaVertex': return { ...o, clusters: o.clusters.map((c) => (c.id === what.id ? { ...c, polygonWorld: c.polygonWorld.map((q, i) => (i === what.index ? ctx.gridSnap(w) : q)) } : c)) };
     case 'hotspot': return { ...o, hotspots: (o.hotspots ?? []).map((h) => (h.id === what.id ? { ...h, at: { x: h.at.x + dx, y: h.at.y + dy } } : h)) };
     case 'fire': return { ...o, hazards: o.hazards.map((h) => (h.id === what.id && h.polygonWorld?.[0] ? { ...h, polygonWorld: [{ x: h.polygonWorld[0].x + dx, y: h.polygonWorld[0].y + dy }] } : h)) };
+    case 'group': return translate(o, what.ids, g(dx), g(dy));
   }
 }
 
-/** A tap: select, and open the inspector of things that have one. */
-function tap(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number): void {
+/** A tap: select, and open the inspector of things that have one. With Shift, add the object to the selection or take it out. */
+function tap(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number, shift: boolean): void {
   const h = hitTest(cur, w, tol, ctx.mode === 'draw', ctx.mode === 'mark');
+  if (shift) {
+    if (!h) return;
+    const ids = ctx.selectedIds();
+    ctx.setSelection(ids.includes(h.id) ? ids.filter((x) => x !== h.id) : [...ids, h.id]);
+    return;
+  }
   ctx.select(h?.id ?? null);
   if (!h) return;
   if (h.type === 'wall') {
@@ -95,20 +110,29 @@ function tap(ctx: EditorCtx, cur: Plan, w: WorldPoint, tol: number): void {
 
 export function selectTool(): EditorTool {
   let drag: { what: Drag; origin: Plan; start: WorldPoint; moved: boolean } | null = null;
+  // EDIT-10: a drag that starts on empty floor draws a box; what lies wholly inside it is selected
+  let box: { a: WorldPoint; b: WorldPoint; shift: boolean; moved: boolean } | null = null;
   return {
     id: 'select', text: 'Select', snap: 'none', cursor: 'default',
     hint: (ctx) => (ctx.mode === 'draw'
       ? 'Drag a corner to reshape, a wall to move it, a door to slide it, furniture to shift it. Tap to select; Delete removes.'
       : 'Drag an area, hotspot or fire to move it; drag the corners of a selected area to reshape it. Tap to edit.'),
-    reset: () => { drag = null; },
+    reset: () => { drag = null; box = null; },
     showsSnap: () => drag?.what.k === 'vertex',
     down: (ctx, e) => {
       const cur = ctx.plan();
       if (!cur) return;
       const what = grab(ctx, cur, e.w, Math.max(0.25, 12 / ctx.scale()));
       drag = what ? { what, origin: cur, start: e.w, moved: false } : null;
+      box = what ? null : { a: e.w, b: e.w, shift: !!e.shift, moved: false };
     },
     move: (ctx, e) => {
+      if (box) {
+        box.b = e.w;
+        if (dist(box.a, box.b) * ctx.scale() >= 6) box.moved = true;
+        ctx.redraw();
+        return true;
+      }
       const d = drag;
       if (d) {
         if (!d.moved && dist(e.w, d.start) * ctx.scale() < 4) return true;
@@ -122,14 +146,22 @@ export function selectTool(): EditorTool {
     cancel: (ctx) => {
       if (drag?.moved) ctx.setPlan(drag.origin);
       drag = null;
+      box = null;
     },
     up: (ctx, e) => {
       const cur = ctx.plan();
       const d = drag;
+      const b = box;
       drag = null;
+      box = null;
       ctx.setSnap(null);
       if (!cur) return;
-      if (!d?.moved) { tap(ctx, cur, e.w, e.tol); return; }
+      if (b?.moved) {
+        const inside = idsInBox(cur, b.a, e.w, ctx.mode);
+        ctx.setSelection(b.shift ? [...new Set([...ctx.selectedIds(), ...inside])] : inside);
+        return;
+      }
+      if (!d?.moved) { tap(ctx, cur, e.w, e.tol, !!e.shift); return; }
       const next = applyDrag(ctx, d.what, d.origin, d.start, e.w);
       // an area dragged onto another one, or off the floor, goes back where it was
       if (d.what.k === 'area' || d.what.k === 'areaVertex') {
@@ -147,6 +179,7 @@ export function selectTool(): EditorTool {
       if (ctx.mode === 'draw' && g.scale > 6) for (const s of cur.wallSegments ?? []) { handle(g, s.a, COLOURS.inkSoft, 3); handle(g, s.b, COLOURS.inkSoft, 3); }
       const c = cur.clusters.find((x) => x.id === ctx.selectedId());
       if (c && ctx.mode === 'mark') for (const q of c.polygonWorld) handle(g, q, COLOURS.brass);
+      if (box?.moved) dashed(g, rectPoly(box.a, box.b), true);
     },
   };
 }

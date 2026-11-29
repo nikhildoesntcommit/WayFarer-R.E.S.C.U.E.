@@ -129,3 +129,43 @@ test('named history: "Undo Move wall", a list to undo back to, and the history i
   await page.getByTestId('history').locator('li').nth(2).getByRole('button').click();
   await expect(page.getByTestId('history').locator('li')).toHaveCount(1);
 });
+
+test('selection: box-select furniture, shift-tap, space it evenly, duplicate, turn, mirror, select similar, delete and undo (EDIT-10)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await page.getByTestId('tool-room').click();
+  await dragWall(page, canvas, [2, 2], [16, 10]);
+  // three single desks
+  await page.getByTestId('tool-furniture').click();
+  for (const x of [4, 7, 12]) {
+    await dragWall(page, canvas, [x, 5], [x + 1, 6]);
+    await page.getByRole('button', { name: 'OK' }).click();
+  }
+  // a box drawn over them from empty floor selects all three
+  await page.getByTestId('tool-select').click();
+  await dragWall(page, canvas, [3, 4], [14, 7]);
+  await expect(page.getByTestId('sel-count')).toHaveText('3 items selected');
+  // shift-tap takes one out of the selection and puts it back
+  await page.keyboard.down('Shift');
+  await tapWorld(page, canvas, 12.5, 5.5);
+  await expect(page.getByTestId('sel-count')).toHaveText('2 items selected');
+  await tapWorld(page, canvas, 12.5, 5.5);
+  await page.keyboard.up('Shift');
+  await expect(page.getByTestId('sel-count')).toHaveText('3 items selected');
+  await page.getByTestId('sel-distribute-x').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Distribute across');
+  await page.getByTestId('sel-duplicate').click();
+  await expect(page.getByTestId('sel-count')).toHaveText('3 items selected'); // the copies are selected
+  await page.getByTestId('sel-rotate').click();
+  await page.getByTestId('sel-mirror-x').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Mirror left to right');
+  await page.getByTestId('sel-similar').click();
+  await expect(page.getByTestId('sel-count')).toHaveText('6 items selected');
+  await page.getByTestId('sel-delete').click();
+  await expect(page.getByTestId('selection-actions')).toHaveCount(0);
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Delete 6 items');
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Mirror left to right');
+});

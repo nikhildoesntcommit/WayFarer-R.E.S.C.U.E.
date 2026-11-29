@@ -18,7 +18,7 @@ function fakeCtx(mode: 'draw' | 'mark' = 'draw') {
     edit: (fn) => { undo++; plan = fn(plan); }, setPlan: (p) => { plan = p; }, patchPlan: (fn) => { plan = fn(plan); },
     pushUndo: () => { undo++; }, popUndo: () => { undo--; }, say: (m) => said.push(m), open: (d) => opened.push(d), redraw: () => undefined,
     wallSnap: g, gridSnap: g, gridStep: () => 0.25, setSnap: () => undefined, snapResult: () => null,
-    selectedId: () => null, select: () => undefined, setLength: () => undefined,
+    selectedId: () => null, select: () => undefined, selectedIds: () => [], setSelection: () => undefined, setLength: () => undefined,
     areaShape: () => 'rect', setAreaShape: () => undefined, preview: (p) => { plan = p; }, poly: () => [], setPoly: () => undefined,
     submitArea: () => undefined, lastValidation: () => null, removeById: () => undefined,
   };
