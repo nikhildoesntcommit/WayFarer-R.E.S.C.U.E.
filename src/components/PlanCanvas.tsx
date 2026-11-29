@@ -25,6 +25,8 @@ export interface CanvasHandlers {
 export interface PlanCanvasHandle {
   fit: (points: WorldPoint[]) => void;
   redraw: () => void;
+  /** Move the view so that this point is in the middle, keeping the zoom. */
+  centre: (p: WorldPoint) => void;
 }
 
 interface View {
@@ -119,7 +121,8 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
     [maxScale, minScale, schedule],
   );
 
-  useImperativeHandle(ref, () => ({ fit, redraw: schedule }), [fit, schedule]);
+  const centre = useCallback((p: WorldPoint) => { view.current = { ...view.current, cx: p.x, cy: p.y }; schedule(); }, [schedule]);
+  useImperativeHandle(ref, () => ({ fit, redraw: schedule, centre }), [fit, schedule, centre]);
 
   // every React render of the parent repaints (cheap: one canvas)
   useEffect(() => {

@@ -6,14 +6,24 @@ import type { Plan, SimulationResult } from '../types';
 import { column, trialTable } from '../uq/table';
 import { COLOURS } from '../theme';
 import { KIND_NAMES } from './tables';
+import { exitNames } from '../analysis/analyse';
+import { SERIES_COLORS } from './charts';
 
-type Colour = 'status' | 'kind' | 'delay';
+type Colour = 'status' | 'kind' | 'exit' | 'delay';
+const STATUS_WORDS = ['waiting to move', 'walking', 'queueing', 'out', 'overcome', 'stuck'];
+const KIND_WORDS = ['adult', 'child', 'older adult', 'wheelchair user'];
+/** canvas colours cannot read CSS variables, so the exit palette is resolved once from the page */
+function exitPalette(): string[] {
+  const css = typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement) : null;
+  return SERIES_COLORS.map((v, k) => css?.getPropertyValue(v.slice(4, -1)).trim() || ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'][k]!);
+}
 const KIND_COLOURS = ['#2a78d6', '#eb6834', '#6250d6', '#008300'];
 const SPEEDS = [1, 4, 8, 16];
 
 /**
  * RES-04. Any trial of the stored result, replayed from its seed: play, pause, scrub, speed; the typical, quickest or
- * slowest trial, or any by number; people coloured by what they are doing, by kind, or by how long they have been held up.
+ * slowest trial, or any by number; people coloured by what they are doing, by kind, by the exit they leave by, or by how
+ * long they have been held up; one person can be followed (tap them, or type their number), with their path so far.
  */
 export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationResult }) {
   const seed = result.manifest?.seed ?? plan.masterSeed;
@@ -27,6 +37,10 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(8);
   const [colour, setColour] = useState<Colour>('status');
+  const [follow, setFollow] = useState<number | null>(null);
+  const [keepInView, setKeepInView] = useState(true);
+  const palette = useMemo(exitPalette, []);
+  const names = useMemo(() => exitNames(plan), [plan]);
   const canvas = useRef<PlanCanvasHandle>(null);
   const clock = useRef<{ t0: number; f0: number } | null>(null);
 
@@ -35,6 +49,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     setError(null);
     setFrame(0);
     setPlaying(false);
+    setFollow(null);
     const job = replayInWorker(plan, seed, trialIdx[row] ?? row);
     job.promise.then(setReplay, (e: Error) => setError(e.message));
     return job.cancel;
@@ -63,7 +78,24 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, speed, replay]);
 
-  useEffect(() => { canvas.current?.redraw(); }, [frame, colour, replay]);
+  useEffect(() => {
+    const p = follow !== null ? replay?.trace[frame] : undefined;
+    if (p && keepInView && p.status[follow!] !== 3) canvas.current?.centre({ x: p.pos[2 * follow!]!, y: p.pos[2 * follow! + 1]! });
+    else canvas.current?.redraw();
+  }, [frame, colour, replay, follow, keepInView]);
+
+  const pickAt = (w: { x: number; y: number }): void => {
+    const fr = replay?.trace[frame];
+    if (!fr) return;
+    let best = -1;
+    let bestD = 1.0; // within a metre of the tap
+    for (let i = 0; i < fr.status.length; i++) {
+      if (fr.status[i] === 3) continue;
+      const d = Math.hypot(fr.pos[2 * i]! - w.x, fr.pos[2 * i + 1]! - w.y);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    setFollow(best >= 0 ? best : null);
+  };
 
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: false, labels: false });
@@ -77,11 +109,31 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
         const s = g.w2s({ x: f.pos[2 * i]!, y: f.pos[2 * i + 1]! });
         let fill: string = st === 4 ? COLOURS.vermillion : st === 2 ? COLOURS.brass : st === 0 ? COLOURS.inkFaint : COLOURS.ink;
         if (st !== 4 && colour === 'kind') fill = KIND_COLOURS[replay!.kinds[i] ?? 0]!;
+        if (st !== 4 && colour === 'exit') { const e = replay!.exits[i] ?? -1; fill = e >= 0 ? palette[e % palette.length]! : COLOURS.inkFaint; }
         if (st !== 4 && colour === 'delay' && d) { const v = Math.min(1, d[i]! / 60); fill = `rgb(${Math.round(40 + 200 * v)}, ${Math.round(110 - 70 * v)}, ${Math.round(200 - 170 * v)})`; }
         g.ctx.fillStyle = fill;
         g.ctx.beginPath();
         g.ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
         g.ctx.fill();
+      }
+      if (follow !== null && replay) {
+        // the path so far, then a ring round the person
+        g.ctx.strokeStyle = COLOURS.vermillion;
+        g.ctx.lineWidth = 2;
+        g.ctx.beginPath();
+        for (let k = 0; k <= frame; k++) {
+          const q = replay.trace[k]!;
+          if (q.status[follow] === 3 && k > 0 && replay.trace[k - 1]!.status[follow] === 3) break;
+          const s = g.w2s({ x: q.pos[2 * follow]!, y: q.pos[2 * follow + 1]! });
+          if (k === 0) g.ctx.moveTo(s.x, s.y); else g.ctx.lineTo(s.x, s.y);
+        }
+        g.ctx.stroke();
+        if (f.status[follow] !== 3) {
+          const s = g.w2s({ x: f.pos[2 * follow]!, y: f.pos[2 * follow + 1]! });
+          g.ctx.beginPath();
+          g.ctx.arc(s.x, s.y, r + 5, 0, Math.PI * 2);
+          g.ctx.stroke();
+        }
       }
     }
     scaleBar(g);
@@ -91,6 +143,15 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   let out = 0;
   if (f) for (const s of f.status) if (s === 3) out++;
   const kindsPresent = replay ? [...new Set(Array.from(replay.kinds))].sort() : [];
+  const exitsPresent = replay ? [...new Set(Array.from(replay.exits))].filter((e) => e >= 0).sort((a, b) => a - b) : [];
+  const exitName = (e: number): string => (replay && e >= 0 ? names[replay.exitIds[e]!] ?? 'an exit' : 'no exit');
+  let followText = '';
+  if (follow !== null && replay && f) {
+    const outAt = replay.trace.find((q) => q.status[follow] === 3)?.t;
+    const held = delaySoFar(replay.trace.slice(0, frame + 1))[frame]?.[follow] ?? 0;
+    followText = `Person ${follow + 1}, ${KIND_WORDS[replay.kinds[follow] ?? 0]}: ${STATUS_WORDS[f.status[follow]!] ?? 'inside'}; held up ${Math.round(held)} s so far; `
+      + (outAt !== undefined ? `leaves by ${exitName(replay.exits[follow]!)} at T+${Math.round(outAt)} s.` : 'does not get out in this trial.');
+  }
 
   return (
     <section className="replay" aria-label="Replay a trial" data-testid="replay">
@@ -101,7 +162,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
         <label className="inline">Trial <input type="number" min={1} max={result.runs} value={row + 1} onChange={(e) => setRow(Math.max(0, Math.min(result.runs - 1, Number(e.target.value) - 1 || 0)))} style={{ width: '4.5em' }} /> of {result.runs}</label>
       </div>
       <div className="replay-canvas">
-        <PlanCanvas ref={canvas} paint={paint} initialFit={plan.buildingPerimeterWorld} cursor="default" ariaLabel={`Replay of trial ${row + 1}`} />
+        <PlanCanvas ref={canvas} paint={paint} handlers={{ onDown: pickAt }} initialFit={plan.buildingPerimeterWorld} cursor="pointer" ariaLabel={`Replay of trial ${row + 1}. Tap a person to follow them.`} />
       </div>
       {error ? <p className="danger" role="alert">{error}</p> : !replay ? <p className="muted" role="status">Re-running trial {row + 1} from its seed…</p> : (
         <div className="replay-controls">
@@ -115,13 +176,25 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
           <label className="inline">Colour <select value={colour} onChange={(e) => setColour(e.target.value as Colour)} data-testid="replay-colour">
             <option value="status">What they are doing</option>
             <option value="kind">Kind of person</option>
+            <option value="exit">Exit they leave by</option>
             <option value="delay">Held up so far</option>
           </select></label>
+          <label className="inline">Follow person <input
+            type="number" min={1} max={f?.status.length ?? 1} value={follow === null ? '' : follow + 1} placeholder="tap one" data-testid="replay-follow"
+            onChange={(e) => { const v = Number(e.target.value); setFollow(Number.isFinite(v) && v >= 1 && v <= (f?.status.length ?? 0) ? v - 1 : null); }} style={{ width: '5em' }}
+          /></label>
+          {follow !== null ? <>
+            <label className="inline"><input type="checkbox" checked={keepInView} onChange={(e) => setKeepInView(e.target.checked)} /> keep in view</label>
+            <button className="btn small" onClick={() => setFollow(null)}>Stop following</button>
+          </> : null}
         </div>
       )}
+      {followText ? <p className="replay-follow" role="status" data-testid="replay-follow-text">{followText}</p> : null}
       <p className="muted chart-note">
         {colour === 'status' ? 'Grey: not yet moving. Black: walking. Amber: queueing. Red cross: overcome.' : null}
         {colour === 'kind' ? kindsPresent.map((k) => <span key={k} className="legend-item"><span className="swatch" style={{ background: KIND_COLOURS[k] }} aria-hidden="true" />{KIND_NAMES[['adult', 'child', 'elderly', 'wheelchair'][k]!]}</span>) : null}
+        {colour === 'exit' ? exitsPresent.map((e) => <span key={e} className="legend-item"><span className="swatch" style={{ background: palette[e % palette.length] }} aria-hidden="true" />{exitName(e)}</span>) : null}
+        {colour === 'exit' && replay && replay.exits.some((e) => e < 0) ? <span className="legend-item"><span className="swatch" style={{ background: COLOURS.inkFaint }} aria-hidden="true" />does not get out</span> : null}
         {colour === 'delay' ? 'Blue: not held up. Red: held up a minute or more so far.' : null}
       </p>
     </section>

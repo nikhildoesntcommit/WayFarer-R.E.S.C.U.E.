@@ -85,3 +85,16 @@ describe('results by room (RES-06)', () => {
   });
 });
 
+describe('replay: the exit each person leaves by (RES-04)', () => {
+  it('everyone who got out has an exit, and the counts per exit are the run\'s own exit loads', () => {
+    const r = replayTrial(plan, plan.masterSeed, 2);
+    const counts = new Map<string, number>();
+    r.exits.forEach((e, i) => {
+      const out = r.trace[r.trace.length - 1]!.status[i] === 3;
+      expect(e >= 0).toBe(out);
+      if (e >= 0) counts.set(r.exitIds[e]!, (counts.get(r.exitIds[e]!) ?? 0) + 1);
+    });
+    for (const [id, n] of r.run.exitLoads) expect(counts.get(id) ?? 0).toBe(n);
+  });
+});
+

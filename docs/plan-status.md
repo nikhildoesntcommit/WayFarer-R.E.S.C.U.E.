@@ -62,7 +62,7 @@ need phones (ENG-13, SCAN-01).
 | RES-01 clearance curve | Done | Per trial arrivals on 200 time bins for everyone, each exit, kind and area; median and 5–95 band; crosshair, table view (`src/engine/__tests__/curves.test.ts`, `e2e/results.spec.ts`). Per level waits for VERT-01 |
 | RES-02 distributions | Done | Histograms of last-out per trial and of every person's time, percentiles marked |
 | RES-03 flow at every opening | Done | Mean passages per second at every door against its SFPE capacity |
-| RES-04 replay | Done | Typical, quickest, slowest or any trial re-run from its seed in a worker; play, scrub, speed; colour by activity, kind or delay so far. Colour by exit and "follow one person" are not built yet |
+| RES-04 replay | Done | Typical, quickest, slowest or any trial re-run from its seed in a worker; play, scrub, speed; colour by activity, kind, the exit each person leaves by, or delay so far; follow one person (tap them or type their number) with their path so far, what they are doing and when and where they leave (`e2e/results.spec.ts`, `src/results/__tests__/tables.test.ts`) |
 | RES-05 maps | Done in part | Maps tab: density while in use, highest density, level of service, time congested, time lost, usage, walking speed, walk to the nearest exit, time above crush density, crowd turbulence, counter-flow; each with units, legend and a line saying what it shows (`e2e/results.spec.ts`). Smoke visibility and layer height wait for the zone fire model (FIRE-02, FIRE-08) |
 | RES-06 tables | Done | By area, room, exit, kind and opening; sortable; CSV (`src/results/__tests__/tables.test.ts`). The room table counts each person in the room they start in, tallied by the engine. Per stair waits for VERT-01 |
 | RES-09 target and fire margins | Done in part | Target time with its source in the scenario; the time indicator is graded against it with the margin's interval, and exceeding it is a finding (`src/analysis/__tests__/findings.test.ts`, `e2e/assembly.spec.ts`). The RSET-against-ASET panel waits for the fire model (FIRE-10) |
@@ -81,4 +81,4 @@ need phones (ENG-13, SCAN-01).
 | UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |
 
 **Audit of the Phase 1 tasks marked Done (29 November 2026).** Each was checked against its "done when" in the plan.
-Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen; the N−1 table of ANL-06 was computed but not shown; RES-06 had no table by room.
+Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen; the N−1 table of ANL-06 was computed but not shown; RES-06 had no table by room; RES-04 lacked colour by exit and following one person.

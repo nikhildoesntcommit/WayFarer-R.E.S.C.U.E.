@@ -55,6 +55,10 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
   await page.getByTestId('replay-scrub').fill('40');
   await expect(page.getByTestId('replay-clock')).not.toHaveText(/T\+0 s/);
   await page.getByTestId('replay-colour').selectOption('kind');
+  await page.getByTestId('replay-colour').selectOption('exit');
+  await expect(page.getByTestId('replay')).toContainText('Exit A');
+  await page.getByTestId('replay-follow').fill('1');
+  await expect(page.getByTestId('replay-follow-text')).toContainText(/Person 1, .*(leaves by Exit|does not get out)/);
 
   // RES-06, RES-11
   await page.getByTestId('tab-tables').click();

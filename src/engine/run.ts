@@ -64,6 +64,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const status = new Uint8Array(N);
   const slow = new Uint8Array(N); // 1 while queueing (shown in the preview, counted as waiting at the exit)
   const exitIdx = new Int32Array(N);
+  /** RES-04: the exit each person actually left by (-1 while inside or if never out) */
+  const exitUsed = new Int16Array(N).fill(-1);
   const startT = new Float64Array(N);
   const free = new Float64Array(N);
   const radius = new Float64Array(N);
@@ -450,6 +452,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
 
   const leave = (i: number, e: number, when: number): void => {
     status[i] = OUT;
+    exitUsed[i] = e;
     active--;
     evacuationTimes.push(when);
     if (when > lastCompletion) lastCompletion = when;
@@ -1031,6 +1034,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     kindLast,
     kindSplit,
     clusterLast,
+    exitUsed,
     rooms: { people: roomPeople, out: roomOut, timeSum: roomTimeSum, first: roomFirst, last: roomLast },
     curves: { out: outHist, door: doorHist },
     chairBlocked,

@@ -121,6 +121,8 @@ export interface RunResult {
   kindSplit: Float64Array;
   /** When the last person of each people area got out (NaN if nobody did). */
   clusterLast: Float64Array;
+  /** RES-04: per person, the index (into the context's exitIds) of the exit they left by; -1 if they did not get out */
+  exitUsed: Int16Array;
   /** RES-06: per space (room) a person starts in: people, people out, sum of their times, first and last out (NaN if none) */
   rooms: { people: Float64Array; out: Float64Array; timeSum: Float64Array; first: Float64Array; last: Float64Array };
   /**

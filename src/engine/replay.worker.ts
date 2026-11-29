@@ -7,8 +7,8 @@ export interface ReplayRequest { plan: Plan; masterSeed: number; index: number }
 
 self.onmessage = (e: MessageEvent<ReplayRequest>) => {
   try {
-    const { trace, kinds } = replayTrial(e.data.plan, e.data.masterSeed, e.data.index);
-    self.postMessage({ type: 'done', trace, kinds }, [kinds.buffer, ...trace.flatMap((f) => [f.pos.buffer, f.status.buffer])]);
+    const { trace, kinds, exits, exitIds } = replayTrial(e.data.plan, e.data.masterSeed, e.data.index);
+    self.postMessage({ type: 'done', trace, kinds, exits, exitIds }, [kinds.buffer, exits.buffer, ...trace.flatMap((f) => [f.pos.buffer, f.status.buffer])]);
   } catch (err) {
     self.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) });
   }

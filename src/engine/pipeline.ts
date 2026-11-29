@@ -523,12 +523,12 @@ function withTrialParams(opts: SimOptions, masterSeed: number, index: number): S
  * Any trial again, with its animation: because trial k is fully determined by (plan, seed, k), a stored result can be
  * replayed without ever having stored the trajectories.
  */
-export function replayTrial(planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext, masterSeed: number, index: number, opts: SimOptions = {}): { run: RunResult; trace: TraceFrame[]; kinds: Uint8Array } {
+export function replayTrial(planOrCtx: Parameters<typeof buildSimContext>[0] | SimContext, masterSeed: number, index: number, opts: SimOptions = {}): { run: RunResult; trace: TraceFrame[]; kinds: Uint8Array; exits: Int16Array; exitIds: string[] } {
   const ctx = 'grid' in planOrCtx && 'hazards' in planOrCtx ? (planOrCtx as SimContext) : buildSimContext(planOrCtx);
   const rng = new SeededRandom(deriveSeed(masterSeed, index));
   const agents = sampleAgents(ctx, rng, withTrialParams(opts, masterSeed, index));
   const run = simulateRun(ctx, agents, { ...opts, trace: true });
-  return { run, trace: run.trace ?? [], kinds: Uint8Array.from(agents, (a) => a.kind ?? 0) };
+  return { run, trace: run.trace ?? [], kinds: Uint8Array.from(agents, (a) => a.kind ?? 0), exits: run.exitUsed, exitIds: [...ctx.exitIds] };
 }
 
 /** The whole Monte Carlo pipeline, synchronously. The worker fallback, the tests and the what-if comparison use this. */
