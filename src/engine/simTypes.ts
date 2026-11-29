@@ -121,6 +121,8 @@ export interface RunResult {
   kindSplit: Float64Array;
   /** When the last person of each people area got out (NaN if nobody did). */
   clusterLast: Float64Array;
+  /** RES-06: per space (room) a person starts in: people, people out, sum of their times, first and last out (NaN if none) */
+  rooms: { people: Float64Array; out: Float64Array; timeSum: Float64Array; first: Float64Array; last: Float64Array };
   /**
    * RES-01, RES-03: arrivals outside per time bin (bin width timeLimitS / CURVES.bins), for the series
    * [everyone, each exit, each kind, each people area], and passages through each door (either way) per bin.

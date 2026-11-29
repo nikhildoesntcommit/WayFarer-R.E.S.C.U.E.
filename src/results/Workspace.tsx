@@ -172,6 +172,7 @@ function SortableTable({ t }: { t: Table }) {
           </tbody>
         </table>
       </div>
+      {t.note ? <p className="muted chart-note">{t.note}</p> : null}
     </div>
   );
 }

@@ -277,6 +277,8 @@ export interface SimulationResult {
    */
   trials?: { columns: string[]; data: Float32Array };
   /** ANL-07: by kind of person (only kinds that are present). Times in seconds; `last` is when the last of that kind got out. */
+  /** RES-06: by the room (space index, see engine/spaces.ts) people start in; people and out are per trial, times in s */
+  byRoom?: { space: number; people: number; out: number; meanTime: number; firstMean: number; lastP95: number }[];
   byKind?: { kind: string; people: number; out: number; meanTime: number; react: number; free: number; delayed: number; lastP50: number; lastP95: number }[];
   /** 95th percentile over trials of the time each people area was clear. */
   clusterLastP95?: Record<string, number>;

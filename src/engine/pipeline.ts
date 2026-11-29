@@ -6,6 +6,7 @@ import { deriveSeed, SeededRandom } from '../utils/seeds';
 import { totalPeople } from '../utils/sources';
 import { trialParams } from '../uq/lhs';
 import { KINDS } from './sampling';
+import { spacesOf } from './spaces';
 import { buildSimContext, sampleAgents, simulateRun, type RunResult, type SimContext, type SimOptions, type TraceFrame } from './agents';
 
 export interface ProgressInfo {
@@ -71,6 +72,8 @@ export interface AggMeta {
   doorCapacities: number[];
   assembly: { id: string; label: string; capacity: number; capacityAssumed: boolean }[];
   clusterPeople: number[];
+  /** RES-06: number of spaces (rooms) the floor divides into (see engine/spaces.ts) */
+  roomCount: number;
   unreachable: string[];
   totalPeople: number;
 }
@@ -87,6 +90,7 @@ export function metaOf(ctx: SimContext): AggMeta {
     doorCapacities: Array.from(ctx.doorCapacity),
     assembly: ctx.assembly.map((a) => ({ id: a.id, label: a.label, capacity: a.capacity, capacityAssumed: a.capacityAssumed })),
     clusterPeople: ctx.clusters.map((c) => c.people),
+    roomCount: spacesOf(ctx.grid).count,
     unreachable: [...ctx.unreachableClusters],
     totalPeople: ctx.totalPeople,
   };
@@ -144,6 +148,12 @@ export interface Tally {
   speedN: Float64Array;
   asmLast: number[];
   asmCount: Float64Array;
+  /** RES-06: per room, summed over trials (first: sum over the trials in which somebody from it got out, counted in roomFirstN) */
+  roomPeople: Float64Array;
+  roomOut: Float64Array;
+  roomTimeSum: Float64Array;
+  roomFirstSum: Float64Array;
+  roomFirstN: Float64Array;
 }
 
 /** Names of the columns of the per-trial table. */
@@ -152,6 +162,7 @@ export function trialColumns(meta: AggMeta): string[] {
     'trial', 'lastOut', 't95', 'preMovement', 'speed', 'doorFlow', 'timeGap', 'casualties', 'remaining',
     ...meta.exitIds.map((id) => `load:${id}`), ...meta.exitIds.map((id) => `queueMax:${id}`),
     ...KINDS.map((k) => `last:${k}`), ...meta.clusterIds.map((id) => `areaLast:${id}`),
+    ...Array.from({ length: meta.roomCount ?? 0 }, (_, s) => `roomLast:${s}`),
   ];
 }
 
@@ -171,6 +182,8 @@ export function newTally(meta: AggMeta): Tally {
     rows: [], kindPeople: new Float64Array(4), kindOut: new Float64Array(4), kindTimeSum: new Float64Array(4), kindSplit: new Float64Array(12),
     curveIdx: [], curveOut: [], doorPass: new Float64Array(meta.doorIds.length * CURVES.bins), chairBlocked: 0, usageS: new Float64Array(cells), speedSum: new Float64Array(cells), speedN: new Float64Array(cells),
     asmLast: [], asmCount: new Float64Array(meta.assembly.length),
+    roomPeople: new Float64Array(meta.roomCount ?? 0), roomOut: new Float64Array(meta.roomCount ?? 0), roomTimeSum: new Float64Array(meta.roomCount ?? 0),
+    roomFirstSum: new Float64Array(meta.roomCount ?? 0), roomFirstN: new Float64Array(meta.roomCount ?? 0),
   };
 }
 
@@ -232,6 +245,14 @@ export function addRun(tally: Tally, meta: AggMeta, index: number, r: RunResult)
   for (let e = 0; e < E; e++) tally.rows.push(r.queueMax[e]!);
   for (let k = 0; k < 4; k++) tally.rows.push(r.kindLast[k]!);
   for (let c = 0; c < meta.clusterIds.length; c++) tally.rows.push(r.clusterLast[c]!);
+  const R = meta.roomCount ?? 0;
+  for (let s = 0; s < R; s++) tally.rows.push(r.rooms.last[s]!);
+  addInto(tally.roomPeople, r.rooms.people);
+  addInto(tally.roomOut, r.rooms.out);
+  addInto(tally.roomTimeSum, r.rooms.timeSum);
+  for (let s = 0; s < R; s++) {
+    if (Number.isFinite(r.rooms.first[s]!)) { tally.roomFirstSum[s] = tally.roomFirstSum[s]! + r.rooms.first[s]!; tally.roomFirstN[s] = tally.roomFirstN[s]! + 1; }
+  }
   for (const c of r.casualtyCells) tally.casualtyXY.push(c.x, c.y);
   for (let c = 0; c < meta.clusterIds.length; c++) {
     tally.clusterTimeSum[c] = tally.clusterTimeSum[c]! + r.clusterTimeSum[c]!;
@@ -288,6 +309,11 @@ export function absorb(into: Tally, other: Tally): void {
   addTo(into.speedN, other.speedN);
   into.asmLast.push(...other.asmLast);
   addTo(into.asmCount, other.asmCount);
+  addTo(into.roomPeople, other.roomPeople);
+  addTo(into.roomOut, other.roomOut);
+  addTo(into.roomTimeSum, other.roomTimeSum);
+  addTo(into.roomFirstSum, other.roomFirstSum);
+  addTo(into.roomFirstN, other.roomFirstN);
   for (const v of other.rows) into.rows.push(v);
 }
 
@@ -392,6 +418,14 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, m
     lastP50: pct(`last:${kind}`, 50),
     lastP95: pct(`last:${kind}`, 95),
   })).filter((k) => k.people > 0);
+  const byRoom = Array.from({ length: meta.roomCount ?? 0 }, (_, s) => ({
+    space: s,
+    people: runs > 0 ? tally.roomPeople[s]! / runs : 0,
+    out: runs > 0 ? tally.roomOut[s]! / runs : 0,
+    meanTime: tally.roomOut[s]! > 0 ? tally.roomTimeSum[s]! / tally.roomOut[s]! : NaN,
+    firstMean: tally.roomFirstN[s]! > 0 ? tally.roomFirstSum[s]! / tally.roomFirstN[s]! : NaN,
+    lastP95: pct(`roomLast:${s}`, 95),
+  })).filter((r) => r.people > 0);
   const clusterLastP95: Record<string, number> = {};
   for (const id of meta.clusterIds) clusterLastP95[id] = pct(`areaLast:${id}`, 95);
   const curveOrder = tally.curveIdx.map((_, k) => k).sort((a, b) => tally.curveIdx[a]! - tally.curveIdx[b]!);
@@ -408,6 +442,7 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, m
     })() : undefined,
     trials: { columns, data: table },
     byKind,
+    byRoom,
     clusterLastP95,
     convergence: convergenceOf(column('lastOut'), masterSeed, maxTrials ?? runs),
     maps: {

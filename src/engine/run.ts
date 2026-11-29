@@ -5,6 +5,7 @@ import { createDensitySampler, newDensityRecord, type DensitySampler } from './d
 import { fieldAt } from './fields';
 import { moveBlocked, nearestSolid, segmentsCross } from './geometry';
 import { cellOfPoint } from './grid';
+import { spacesOf } from './spaces';
 import { epochIndexAt, exitField, inHazard, smokeDoseRate, zoneDoseRate } from './hazards';
 import { weidmannSpeed } from './speed';
 import type { AgentSample, RunResult, SimContext, SimOptions, TraceFrame, TrialParams } from './simTypes';
@@ -123,6 +124,21 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const clusterTimeCount = new Float64Array(nCl);
   const clusterExitCounts = Array.from({ length: nCl }, () => new Array<number>(E).fill(0));
   const clusterLast = new Float64Array(nCl).fill(NaN);
+  // RES-06: results by the room a person starts in
+  const rooms = spacesOf(ctx.grid);
+  const nRoom = rooms.count;
+  const roomOf = new Int32Array(N);
+  const roomPeople = new Float64Array(nRoom);
+  const roomOut = new Float64Array(nRoom);
+  const roomTimeSum = new Float64Array(nRoom);
+  const roomFirst = new Float64Array(nRoom).fill(NaN);
+  const roomLast = new Float64Array(nRoom).fill(NaN);
+  for (let i = 0; i < N; i++) {
+    const sc = agents[i]!.startCell;
+    const s = rooms.spaceOf[sc.row * ctx.grid.cols + sc.col] ?? -1;
+    roomOf[i] = s;
+    if (s >= 0) roomPeople[s] = roomPeople[s]! + 1;
+  }
   const kindPeople = new Float64Array(4);
   const kindOut = new Float64Array(4);
   const kindTimeSum = new Float64Array(4);
@@ -479,6 +495,13 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     if (!(kindLast[kd]! >= when)) kindLast[kd] = when;
     const cl = agents[i]!.clusterIdx;
     if (!(clusterLast[cl]! >= when)) clusterLast[cl] = when;
+    const rm = roomOf[i]!;
+    if (rm >= 0) {
+      roomOut[rm] = roomOut[rm]! + 1;
+      roomTimeSum[rm] = roomTimeSum[rm]! + when;
+      if (!(roomFirst[rm]! <= when)) roomFirst[rm] = when;
+      if (!(roomLast[rm]! >= when)) roomLast[rm] = when;
+    }
     const k3 = 3 * cl;
     clusterSplit[k3] = clusterSplit[k3]! + react;
     clusterSplit[k3 + 1] = clusterSplit[k3 + 1]! + free1;
@@ -1008,6 +1031,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     kindLast,
     kindSplit,
     clusterLast,
+    rooms: { people: roomPeople, out: roomOut, timeSum: roomTimeSum, first: roomFirst, last: roomLast },
     curves: { out: outHist, door: doorHist },
     chairBlocked,
     usage: { usageS, speedSum, speedN },

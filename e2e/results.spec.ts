@@ -59,6 +59,8 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
   // RES-06, RES-11
   await page.getByTestId('tab-tables').click();
   await expect(page.getByTestId('table-exits')).toContainText('Exit A');
+  await expect(page.getByTestId('table-rooms')).toBeVisible();
+  await expect(page.getByTestId('table-single-failures')).toContainText('Exit A');
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('csv-exits').click()]);
   expect(csv.suggestedFilename()).toMatch(/exits\.csv$/);
   await page.getByTestId('tab-export').click();

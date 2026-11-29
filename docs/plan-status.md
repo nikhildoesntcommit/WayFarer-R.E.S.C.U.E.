@@ -55,7 +55,7 @@ need phones (ENG-13, SCAN-01).
 | ANL-02 where the time goes | Done | Planted bottleneck ranked first in six test buildings (`src/analysis/__tests__/analysis.test.ts`) |
 | ANL-03 capacity network | Done | Minimum cut matches hand analysis on the test buildings |
 | ANL-04 findings rebuilt | Done | `src/analysis/analyse.ts`; `src/analysis/__tests__/findings.test.ts`: no single-exit or ordinary-queue "critical", every finding states people and time, no identifiers in sentences |
-| ANL-06 single failures (N−1) | Done (screen only) | Door-capacity estimate per exit and limiting opening; confirming the worst by simulation waits for the mesoscopic model (ENG-23) |
+| ANL-06 single failures (N−1) | Done (screen only) | Door-capacity estimate per exit and limiting opening, shown as the table "If one opening is lost" under Results → Tables with a rough clearance time for each (`src/results/__tests__/tables.test.ts`, `e2e/results.spec.ts`); confirming the worst by simulation waits for the mesoscopic model (ENG-23) |
 | ANL-07 equity | Done | By kind of person and by people area, with the gap and its main reason |
 | ANL-08 graded status | Done | Six indicators replace PASS / CRITICAL for buildings (`e2e/report.spec.ts`); the regional path keeps its stamp until REG-60 |
 | UQ-01 to UQ-04, UQ-06 to UQ-08 | Done | `src/uq/__tests__`. On screen under Results → Uncertainty: the tornado chart with its table (UQ-03), the two bands (UQ-04, explained in Help in three sentences) and why the worst trials are bad (UQ-08) (`e2e/results.spec.ts`). These three were computed but not shown until the audit of 29 November 2026 |
@@ -64,7 +64,7 @@ need phones (ENG-13, SCAN-01).
 | RES-03 flow at every opening | Done | Mean passages per second at every door against its SFPE capacity |
 | RES-04 replay | Done | Typical, quickest, slowest or any trial re-run from its seed in a worker; play, scrub, speed; colour by activity, kind or delay so far. Colour by exit and "follow one person" are not built yet |
 | RES-05 maps | Done in part | Maps tab: density while in use, highest density, level of service, time congested, time lost, usage, walking speed, walk to the nearest exit, time above crush density, crowd turbulence, counter-flow; each with units, legend and a line saying what it shows (`e2e/results.spec.ts`). Smoke visibility and layer height wait for the zone fire model (FIRE-02, FIRE-08) |
-| RES-06 tables | Done | By area, exit, kind and opening; sortable; CSV (`src/results/__tests__/tables.test.ts`) |
+| RES-06 tables | Done | By area, room, exit, kind and opening; sortable; CSV (`src/results/__tests__/tables.test.ts`). The room table counts each person in the room they start in, tallied by the engine. Per stair waits for VERT-01 |
 | RES-09 target and fire margins | Done in part | Target time with its source in the scenario; the time indicator is graded against it with the margin's interval, and exceeding it is a finding (`src/analysis/__tests__/findings.test.ts`, `e2e/assembly.spec.ts`). The RSET-against-ASET panel waits for the fire model (FIRE-10) |
 | RES-11 export | Done in part | Result JSON, per-trial CSV, curves CSV, tables CSV, trajectories in PedPy's text form. Reading the export with PedPy itself is not yet in CI; maps as grids not yet exported |
 | RES-16 provenance | Done | Every figure in the key numbers opens what it is, how it was worked out, and the manifest |
@@ -81,4 +81,4 @@ need phones (ENG-13, SCAN-01).
 | UQ-05 model-form band | Waiting on ENG-03 | Needs the second and third movement models |
 
 **Audit of the Phase 1 tasks marked Done (29 November 2026).** Each was checked against its "done when" in the plan.
-Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen.
+Fixed where it fell short: UQ-03, UQ-04 and UQ-08 were computed but not on screen; the N−1 table of ANL-06 was computed but not shown; RES-06 had no table by room.

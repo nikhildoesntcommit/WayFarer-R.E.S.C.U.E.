@@ -16,13 +16,21 @@ const analysis = analyseBuilding(plan, result, { ctx });
 
 describe('result tables and exports (RES-06, RES-11)', () => {
   it('tables per area, exit, kind and opening, with names and not identifiers', () => {
-    const t = resultTables(plan, result, analysis);
-    expect(t.map((x) => x.id)).toEqual(['areas', 'exits', 'kinds', 'openings']);
-    expect(t[1]!.rows.map((r) => r.exit)).toEqual(['Exit A', 'Exit B']);
-    const shares = t[1]!.rows.reduce((s, r) => s + (r.share as number), 0);
+    const all = resultTables(plan, result, analysis);
+    const t = (id: string) => all.find((x) => x.id === id)!;
+    expect(all.map((x) => x.id)).toEqual(['areas', 'rooms', 'exits', 'kinds', 'openings', 'single-failures']);
+    expect(t('exits').rows.map((r) => r.exit)).toEqual(['Exit A', 'Exit B']);
+    const shares = t('exits').rows.reduce((s, r) => s + (r.share as number), 0);
     expect(shares).toBeGreaterThanOrEqual(99);
-    expect(t[2]!.rows.map((r) => r.kind)).toEqual(['Adults', 'Older adults']);
-    expect(JSON.stringify(t)).not.toMatch(/"(a|b|room)"/);
+    expect(t('kinds').rows.map((r) => r.kind)).toEqual(['Adults', 'Older adults']);
+    // ANL-06: each exit lost in turn; losing either leaves the other, so nobody is cut off
+    expect(t('single-failures').rows.map((r) => r.opening).sort()).toEqual(['Exit A', 'Exit B']);
+    expect(t('single-failures').rows.every((r) => r.cutOff === 0 && (r.ratio as number) > 1)).toBe(true);
+    // one room holding the one area: the room's figures are the area's
+    expect(t('rooms').rows.length).toBe(1);
+    expect(t('rooms').rows[0]!.people).toBe(40);
+    expect(t('rooms').rows[0]!.last).toBe(t('areas').rows[0]!.last);
+    expect(JSON.stringify(all)).not.toMatch(/"(a|b|room)"/);
   });
 
   it('CSV quotes what needs quoting and has one line per row', () => {
@@ -58,3 +66,22 @@ describe('result tables and exports (RES-06, RES-11)', () => {
     expect(run.lastCompletion).toBeCloseTo(last[p.worst]!, 3);
   });
 });
+
+describe('results by room (RES-06)', () => {
+  it('two rooms in series: each room is counted with its own people, and the far room clears later', () => {
+    const two = vvPlan({
+      walls: { ...rectWalls(0, 0, 20, 8), part: [10, 0, 10, 8] },
+      doors: [{ id: 'mid', wall: 'part', at: [10, 4], width: 0.9 }, { id: 'out', wall: 'w-right', at: [20, 4], width: 2.4 }],
+      areas: [{ rect: [1, 1, 8, 7], people: 60 }, { rect: [12, 1, 18, 7], people: 20 }],
+    });
+    const { result: r, ctx: c } = runMonteCarloSync(two, 6, 9);
+    const rooms = resultTables(two, r, analyseBuilding(two, r, { ctx: c })).find((x) => x.id === 'rooms')!;
+    expect(rooms.rows.map((x) => x.people).sort((a, b) => (a as number) - (b as number))).toEqual([20, 60]);
+    const far = rooms.rows.find((x) => x.people === 60)!;
+    const near = rooms.rows.find((x) => x.people === 20)!;
+    expect(far.last as number).toBeGreaterThan(near.last as number);
+    expect((far.out as number) + (near.out as number)).toBe(80);
+    expect(JSON.stringify(rooms)).not.toMatch(/Space \d|Room \d/);
+  });
+});
+

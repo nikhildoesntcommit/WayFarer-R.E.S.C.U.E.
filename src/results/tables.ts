@@ -11,7 +11,7 @@ import { peopleSources } from '../utils/sources';
 export const KIND_NAMES: Record<string, string> = { adult: 'Adults', child: 'Children', elderly: 'Older adults', wheelchair: 'Wheelchair users' };
 
 export interface Column { key: string; title: string; unit?: string; digits?: number }
-export interface Table { id: string; title: string; columns: Column[]; rows: Record<string, string | number>[] }
+export interface Table { id: string; title: string; columns: Column[]; rows: Record<string, string | number>[]; note?: string }
 
 const r1 = (v: number): number => (Number.isFinite(v) ? Math.round(v * 10) / 10 : NaN);
 
@@ -59,6 +59,23 @@ export function resultTables(plan: Plan | null, result: SimulationResult, analys
     }),
   });
 
+  // RES-06: by the room people start in (rooms are the spaces between walls and doors, named as in the analysis)
+  if (result.byRoom && result.byRoom.length > 0) {
+    const roomName = new Map((analysis?.spaces ?? []).map((sp) => [sp.index, sp.label]));
+    tables.push({
+      id: 'rooms', title: 'By room',
+      columns: [
+        { key: 'roomName', title: 'Room' }, { key: 'people', title: 'People per trial' }, { key: 'out', title: 'Out per trial' },
+        { key: 'first', title: 'First out', unit: 's' }, { key: 'mean', title: 'Mean time out', unit: 's' },
+        { key: 'last', title: 'Clear by (95 % of trials)', unit: 's' },
+      ],
+      rows: result.byRoom.map((rm) => ({
+        roomName: roomName.get(rm.space) ?? `Room ${rm.space + 1}`, people: r1(rm.people), out: r1(rm.out),
+        first: r1(rm.firstMean), mean: r1(rm.meanTime), last: r1(rm.lastP95),
+      })),
+    });
+  }
+
   const exitIds = Object.keys(result.exitLoads);
   tables.push({
     id: 'exits', title: 'By exit',
@@ -105,6 +122,21 @@ export function resultTables(plan: Plan | null, result: SimulationResult, analys
           lost: Math.round(lost),
         };
       }),
+    });
+  }
+  // ANL-06: each exit and each limiting opening lost in turn (estimated from door capacities, not simulated)
+  if (analysis && analysis.singleFailures.length > 0) {
+    tables.push({
+      id: 'single-failures', title: 'If one opening is lost (estimate)',
+      columns: [
+        { key: 'opening', title: 'Opening lost' }, { key: 'cutOff', title: 'People with no way out' },
+        { key: 'ratio', title: 'Doors-only time, times longer' }, { key: 'estimate', title: 'Rough clearance time', unit: 's' },
+      ],
+      rows: analysis.singleFailures.map((f) => ({
+        opening: f.label, cutOff: Math.round(f.cutOff), ratio: Number.isFinite(f.ratio) ? Math.round(f.ratio * 100) / 100 : NaN,
+        estimate: f.cutOff >= 0.5 ? NaN : r1(f.estimatedP95S),
+      })),
+      note: 'Worked out from the handbook capacity of each door, not simulated: confirm the worst case by blocking that exit and running again.',
     });
   }
   return tables;
