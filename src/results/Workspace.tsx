@@ -9,6 +9,7 @@ import { MapsPanel } from './MapsPanel';
 import { UncertaintyPanel } from './UncertaintyPanel';
 import { curvesCSV, resultJSON, resultTables, roomNames, seriesNames, tableCSV, trialsCSV, pedpyTrajectory, type Table } from './tables';
 import { replayInWorker } from '../engine/replay';
+import { mapGridsZip } from './mapGrids';
 import { column, trialTable } from '../uq/table';
 
 type Tab = 'time' | 'spread' | 'unknowns' | 'doors' | 'maps' | 'replay' | 'tables' | 'export';
@@ -196,6 +197,7 @@ function Export({ plan, result, analysis }: { plan: Plan; result: SimulationResu
         <li><button className="btn small" onClick={() => downloadText(`${base}-trials.csv`, trialsCSV(result, plan, roomNames(analysis)), 'text/csv')} data-testid="export-trials">Per-trial table (CSV)</button> one row per trial: its uncertain inputs and what came out.</li>
         <li><button className="btn small" onClick={() => downloadText(`${base}-curves.csv`, curvesCSV(result, plan, roomNames(analysis)), 'text/csv')} data-testid="export-curves">People out over time (CSV)</button> every series, with the 5th, 50th and 95th percentile across trials.</li>
         <li>{resultTables(plan, result, analysis).map((t) => <button key={t.id} className="btn small" onClick={() => downloadText(`${base}-${t.id}.csv`, tableCSV(t), 'text/csv')}>{t.title} (CSV)</button>)}</li>
+        {result.maps ? <li><button className="btn small" onClick={() => downloadText(`${base}-maps.zip`, mapGridsZip(plan, result), 'application/zip')} data-testid="export-maps">Every map as a grid (zip)</button> ESRI ASCII grids in plan metres, one per map, with a note of each map's unit and meaning; GIS and analysis tools read them.</li> : null}
         <li><button className="btn small" disabled={busy} onClick={trajectories} data-testid="export-trajectories">{busy ? 'Re-running trial 1…' : 'Trajectories of trial 1 (PedPy text)'}</button> positions of every person over time, in the format PedPy's <code>load_trajectory_from_txt</code> reads.</li>
       </ul>
     </div>

@@ -30,6 +30,12 @@ jobs:
       - run: npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md
       # GOV-01: nothing ships with a licence that is not on the allow-list, and the inventory is current
       - run: npm run licences && git diff --exit-code docs/licences/third-party.md
+      # RES-11: PedPy itself reads the app's trajectory export, unchanged
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pedpy==1.5.1
+      - run: npx vite-node scripts/sample-trajectory.ts "$RUNNER_TEMP/trajectories.txt" && python scripts/pedpy/read_export.py "$RUNNER_TEMP/trajectories.txt" 30
 
   browsers:
     name: Browser tests (${{ matrix.project }})

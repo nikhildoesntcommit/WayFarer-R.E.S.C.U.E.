@@ -204,8 +204,9 @@ export function pedpyTrajectory(trace: TraceFrame[], meta: { trial: number; seed
     `# description: WayFarer R.E.S.C.U.E. trial ${meta.trial} of plan "${meta.plan.replace(/[\r\n]/g, ' ')}", seed ${meta.seed}`,
     `# framerate: ${Math.round(fps * 1000) / 1000}`,
     '# geometry: exported separately',
-    '# unit: m',
-    '# ID\tFR\tX\tY\tZ',
+    // PedPy finds the unit by looking for "x/m" (or "in m") in the header
+    '# all lengths in m',
+    '# ID\tFR\tX/m\tY/m\tZ/m',
   ];
   trace.forEach((f, frame) => {
     const n = f.status.length;

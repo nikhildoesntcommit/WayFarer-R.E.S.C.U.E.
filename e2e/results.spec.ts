@@ -49,6 +49,11 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
     await expect(page.getByTestId('map-what')).not.toBeEmpty();
     await expect(page.getByTestId('maps').locator('.map-legend')).toContainText(/people\/m²|s\b|person-s|m\/s|band/);
   }
+  // RES-11: the map on screen as a grid and as a picture
+  const [grid] = await Promise.all([page.waitForEvent('download'), page.getByTestId('map-save-grid').click()]);
+  expect(grid.suggestedFilename()).toMatch(/\.asc$/);
+  const [png] = await Promise.all([page.waitForEvent('download'), page.getByTestId('map-save-png').click()]);
+  expect(png.suggestedFilename()).toMatch(/\.png$/);
 
   // RES-04: the slowest trial replays from its seed and can be scrubbed
   await page.getByTestId('tab-replay').click();
@@ -70,6 +75,8 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('csv-exits').click()]);
   expect(csv.suggestedFilename()).toMatch(/exits\.csv$/);
   await page.getByTestId('tab-export').click();
+  const [maps] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-maps').click()]);
+  expect(maps.suggestedFilename()).toMatch(/-maps\.zip$/);
   const [traj] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('export-trajectories').click()]);
   expect(traj.suggestedFilename()).toMatch(/trajectories\.txt$/);
 });

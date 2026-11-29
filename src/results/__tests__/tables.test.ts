@@ -49,7 +49,8 @@ describe('result tables and exports (RES-06, RES-11)', () => {
     const txt = pedpyTrajectory(trace, { trial: 1, seed: plan.masterSeed, plan: plan.name });
     const lines = txt.trim().split('\n');
     expect(lines.some((l) => /^# framerate: [\d.]+$/.test(l))).toBe(true);
-    expect(lines).toContain('# unit: m');
+    // PedPy's reader finds the unit from "x/m" in the header (checked with PedPy itself in CI: scripts/pedpy/read_export.py)
+    expect(lines).toContain('# ID\tFR\tX/m\tY/m\tZ/m');
     const data = lines.filter((l) => !l.startsWith('#')).map((l) => l.split('\t').map(Number));
     expect(data.every((r) => r.length === 5 && Number.isInteger(r[0]) && Number.isInteger(r[1]) && r.every(Number.isFinite))).toBe(true);
     expect(new Set(data.map((r) => r[0])).size).toBe(40);

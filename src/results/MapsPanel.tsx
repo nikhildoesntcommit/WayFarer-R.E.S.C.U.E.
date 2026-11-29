@@ -6,28 +6,13 @@ import { buildSimContext } from '../engine/context';
 import { levelOfService } from '../engine/density';
 import type { Plan, SimulationResult } from '../types';
 import { boundingBox } from '../utils/geo';
+import { downloadText } from '../utils/download';
+import { asciiGrid, gridFrame, MAPS, mapField, type MapId } from './mapGrids';
 
 /**
  * RES-05. Every map the simulation records, each with its units, a legend and a line saying what it shows.
  * Sequential maps use one hue from light to dark; level of service uses its six named bands.
  */
-type MapId = 'peak' | 'mean' | 'los' | 'congested' | 'crush' | 'pressure' | 'shear' | 'delay' | 'travel' | 'usage' | 'speed';
-
-interface MapDef { id: MapId; label: string; unit: string; what: string; digits: number }
-
-const MAPS: MapDef[] = [
-  { id: 'mean', label: 'Density while in use', unit: 'people/m²', digits: 1, what: 'Average crowd density at each place over the seconds it was in use, mean of all trials (Voronoi density, clipped at walls).' },
-  { id: 'peak', label: 'Highest density', unit: 'people/m²', digits: 1, what: 'The highest density each place reached, averaged over trials.' },
-  { id: 'los', label: 'Level of service', unit: 'band A–F', digits: 0, what: 'The walkway level of service (Fruin) of the density while in use: A is free walking, F is a jam.' },
-  { id: 'congested', label: 'Time congested', unit: 's', digits: 0, what: 'Seconds each place spent at level of service E or worse, mean per trial.' },
-  { id: 'delay', label: 'Time lost here', unit: 'person-s', digits: 0, what: 'Person-seconds lost to waiting and to other people at each place, mean per trial: where the time goes.' },
-  { id: 'usage', label: 'Usage', unit: 'person-s', digits: 0, what: 'How much each place was used: person-seconds people spent on it, mean per trial.' },
-  { id: 'speed', label: 'Walking speed', unit: 'm/s', digits: 2, what: 'Mean speed of the people moving through each place, over all trials.' },
-  { id: 'travel', label: 'Walk to the nearest exit', unit: 's', digits: 0, what: 'Free walking time to the nearest open exit at 1.34 m/s, from the routing field: the walk alone, with nobody in the way.' },
-  { id: 'crush', label: 'Time above crush density', unit: 's', digits: 0, what: `Seconds each place spent above ${CROWD.crushDensity} people per m², mean per trial.` },
-  { id: 'pressure', label: 'Crowd turbulence', unit: 's', digits: 0, what: 'Seconds in which density times the variance of walking velocity exceeded the warning level (Helbing et al.), mean per trial.' },
-  { id: 'shear', label: 'Counter-flow', unit: 's', digits: 0, what: 'Seconds in which people here were walking against each other, mean per trial.' },
-];
 const LOS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const LOS_FILL = ['#e9f1fb', '#c5dbf5', '#8fb9ec', '#e8a33a', '#d9622b', '#a3201f'];
 
@@ -37,6 +22,7 @@ const seq = (v: number): string => `rgba(42, 120, 214, ${(0.12 + 0.78 * Math.min
 export function MapsPanel({ plan, result }: { plan: Plan; result: SimulationResult }) {
   const [id, setId] = useState<MapId>('mean');
   const canvas = useRef<PlanCanvasHandle>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const travel = useMemo(() => {
     if (id !== 'travel') return null;
     try {
@@ -47,22 +33,7 @@ export function MapsPanel({ plan, result }: { plan: Plan; result: SimulationResu
       return out;
     } catch { return null; }
   }, [id, plan]);
-  const field: Float32Array | null = useMemo(() => {
-    const m = result.maps;
-    switch (id) {
-      case 'mean': return m?.meanDensity ?? null;
-      case 'peak': return result.densityHeatmap;
-      case 'los': return m?.meanDensity ?? null;
-      case 'congested': return m?.congestedS ?? null;
-      case 'crush': return m?.crushS ?? null;
-      case 'pressure': return m?.pressureS ?? null;
-      case 'shear': return m?.shearS ?? null;
-      case 'delay': return m?.delayS ?? null;
-      case 'usage': return m?.usageS ?? null;
-      case 'speed': return m?.speed ?? null;
-      case 'travel': return travel;
-    }
-  }, [id, result, travel]);
+  const field: Float32Array | null = useMemo(() => mapField(result, id, travel), [id, result, travel]);
   const max = useMemo(() => { let v = 0; if (field) for (const x of field) if (Number.isFinite(x) && x > v) v = x; return v; }, [field]);
   useEffect(() => { canvas.current?.redraw(); }, [field, id]);
   const def = MAPS.find((d) => d.id === id)!;
@@ -93,7 +64,16 @@ export function MapsPanel({ plan, result }: { plan: Plan; result: SimulationResu
         {available.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
       </select></label>
       <p className="chart-note" data-testid="map-what">{def.what}</p>
-      <div className="replay-canvas"><PlanCanvas ref={canvas} paint={paint} initialFit={plan.buildingPerimeterWorld} cursor="default" ariaLabel={`${def.label} map`} /></div>
+      <div className="seg" role="group" aria-label="Save this map">
+        <button className="btn small" disabled={!field} data-testid="map-save-grid"
+          onClick={() => field && downloadText(`${def.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.asc`, asciiGrid(field, gridFrame(plan, result), def.digits + 2), 'text/plain')}>Save as grid (.asc)</button>
+        <button className="btn small" data-testid="map-save-png" onClick={() => {
+          const c = wrap.current?.querySelector('canvas');
+          if (!c) return;
+          c.toBlob((b) => { if (!b) return; void b.arrayBuffer().then((buf) => downloadText(`${def.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`, new Uint8Array(buf), 'image/png')); }, 'image/png');
+        }}>Save as picture (PNG)</button>
+      </div>
+      <div className="replay-canvas" ref={wrap}><PlanCanvas ref={canvas} paint={paint} initialFit={plan.buildingPerimeterWorld} cursor="default" ariaLabel={`${def.label} map`} /></div>
       <div className="map-legend" aria-label="Legend">
         {id === 'los'
           ? LOS.map((b, k) => <span key={b} className="legend-item"><span className="swatch-inline" style={{ background: LOS_FILL[k] }} />{b}{k < 5 ? ` < ${CROWD.losUpper[k]}` : ` ≥ ${CROWD.losUpper[4]}`}</span>)
