@@ -1,5 +1,9 @@
 /** The box tools: Room, Furniture, Stairs (slow floor), Hazard zone and Assembly area. */
-import { addWalls, rectangleWalls } from '../../draw/model';
+import { addObstacles, addWalls, rectangleWalls } from '../../draw/model';
+import { polygonArea } from '../../utils/geo';
+import type { WorldPoint } from '../../types';
+import { dashed } from '../paint';
+import type { EditorCtx, EditorTool } from '../types';
 import { splitAtJunctions } from '../../draw/junctions';
 import { rebuildPlan, uid } from '../../draw/tools';
 import { pointInPolygon } from '../../utils/geo';
@@ -12,12 +16,54 @@ export const room = boxTool({
   made: (ctx, _box, a, b) => ctx.edit((pl) => rebuildPlan(splitAtJunctions(addWalls(pl, rectangleWalls(a, b, () => uid('wall'))), () => uid('wall'))), 'Add room'),
 });
 
-export const furniture = boxTool({
+const furnitureBox = boxTool({
   id: 'furniture', text: 'Furniture', snap: 'grid', minSide: 0.3,
-  hint: () => 'Drag a box where furniture or a fixed object stands: one block, or rows of desks with aisles.',
+  hint: () => 'Drag a box where furniture or a fixed object stands: one block, or rows of desks, seats or benches from the library.',
   tap: (ctx) => ctx.say('Drag a box where the furniture stands.'),
   made: (ctx, box) => ctx.open({ k: 'furniture', poly: box }),
 });
+
+/** EDIT-16: furniture as a dragged box (filled from the library), or as a polygon of any shape tapped corner by corner. */
+export function furnitureTool(): EditorTool {
+  let mode: 'box' | 'poly' = 'box';
+  let pts: WorldPoint[] = [];
+  const finish = (ctx: EditorCtx) => {
+    if (pts.length >= 3 && Math.abs(polygonArea(pts)) > 0.01) {
+      const poly = pts;
+      ctx.edit((p) => addObstacles(p, [poly], 'Fixture', () => uid('obstacle')), 'Add furniture');
+    }
+    pts = [];
+    ctx.refresh();
+    ctx.redraw();
+  };
+  return {
+    ...furnitureBox,
+    hint: (ctx) => (mode === 'box' ? furnitureBox.hint(ctx) : 'Tap the corners of the object, then tap the first corner again (or Finish).'),
+    reset: () => { pts = []; },
+    up: (ctx, e) => {
+      if (mode === 'box') { furnitureBox.up!(ctx, e); return; }
+      const p = ctx.gridSnap(e.w);
+      if (pts.length >= 3 && Math.hypot(pts[0]!.x - p.x, pts[0]!.y - p.y) < Math.max(0.3, 12 / ctx.scale())) { finish(ctx); return; }
+      pts = [...pts, p];
+      ctx.refresh();
+      ctx.redraw();
+    },
+    paint: (ctx, g, hover, start) => {
+      if (mode === 'box') { furnitureBox.paint?.(ctx, g, hover, start); return; }
+      if (pts.length) dashed(g, hover ? [...pts, hover] : pts, false);
+    },
+    bar: (ctx) => (
+      <>
+        <span className="seg" role="group" aria-label="Shape of the furniture">
+          {(['box', 'poly'] as const).map((k) => (
+            <button key={k} className={`btn small${mode === k ? ' active' : ''}`} data-testid={`furn-mode-${k}`} onClick={() => { mode = k; pts = []; ctx.refresh(); ctx.redraw(); }}>{k === 'box' ? 'Box or rows' : 'Polygon'}</button>
+          ))}
+        </span>
+        {mode === 'poly' && pts.length > 0 ? <button className="btn small primary" disabled={pts.length < 3} onClick={() => finish(ctx)} data-testid="furn-finish">Finish</button> : null}
+      </>
+    ),
+  };
+}
 
 export const stairs = boxTool({
   id: 'stairs', text: 'Stairs', snap: 'grid', minSide: 0.3,

@@ -4,7 +4,7 @@
  * share one.
  */
 import { area } from './tools/area';
-import { assembly, furniture, nogo, room, stairs } from './tools/boxes';
+import { assembly, furnitureTool, nogo, room, stairs } from './tools/boxes';
 import { doorTool } from './tools/doors';
 import { erase, eraseMark, pan } from './tools/erase';
 import { calibrateTool, measureTool } from './tools/measuring';
@@ -21,7 +21,7 @@ const KEYS: Record<EditorMode, Partial<Record<EditorTool['id'], string>>> = {
 
 export function makeTools(mode: EditorMode): EditorTool[] {
   const tools = mode === 'draw'
-    ? [selectTool(), wallTool(), room, doorTool(false), furniture, stairs, measureTool(), erase, calibrateTool(), pan]
+    ? [selectTool(), wallTool(), room, doorTool(false), furnitureTool(), stairs, measureTool(), erase, calibrateTool(), pan]
     : [doorTool(true), area, hotspot, fire, block, nogo, assembly, eraseMark, selectTool(), pan];
   return tools.map((t) => ({ ...t, key: KEYS[mode][t.id] }));
 }

@@ -1,7 +1,8 @@
 /** The inspector's content for each kind of object (EDIT-01): the forms of `components/Dialogs.tsx`, wired to the plan. */
-import { AssemblyDialog, DEFAULT_MIX, DistanceDialog, DoorDialog, FurnitureDialog, PeopleDialog, ScenarioDialog, TimeDialog, ZoneDialog, ZoneHazardDialog } from '../components/Dialogs';
+import { AssemblyDialog, DEFAULT_MIX, DistanceDialog, DoorDialog, PeopleDialog, ScenarioDialog, TimeDialog, ZoneDialog, ZoneHazardDialog } from '../components/Dialogs';
 import { SPEED_ZONES } from '../constants';
-import { addObstacles, furnitureGrid } from '../draw/model';
+import { addObstacles } from '../draw/model';
+import { FurnitureForm } from './FurnitureForm';
 import { newCluster, newHotspot, placeDoor, rebuildPlan as rebuild, scalePlan, uid } from '../draw/tools';
 import type { Hazard, Plan } from '../types';
 import { isFinalExitDoor } from '../utils/exits';
@@ -183,19 +184,15 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
       );
     }
     if (dlg.k === 'furniture') {
-      const xs = dlg.poly.map((q) => q.x);
-      const ys = dlg.poly.map((q) => q.y);
       return (
-        <FurnitureDialog
-          widthM={Math.max(...xs) - Math.min(...xs)}
-          depthM={Math.max(...ys) - Math.min(...ys)}
+        <FurnitureForm
+          box={dlg.poly}
           onCancel={close}
-          onOk={({ label, rows, cols, itemW, itemD }) => {
-            const pieces = rows === 1 && cols === 1 ? [dlg.poly] : furnitureGrid(dlg.poly, rows, cols, itemW, itemD);
-            if (pieces.length === 0) say('Those pieces do not fit in the box with room to walk between them.');
-            else {
-              edit((p) => addObstacles(p, pieces, label, () => uid('obstacle')), 'Add furniture');
-            }
+          onOk={({ label, pieces, stepOver }) => {
+            if (stepOver) {
+              // EDIT-16: what people step over is slow floor (the shuffling-along-rows factor), not an obstacle
+              edit((p) => ({ ...p, zones: [...(p.zones ?? []), ...pieces.map((poly) => ({ id: uid('slow'), kind: 'seating' as const, label: label || SPEED_ZONES.seating.label, polygonWorld: poly, speedFactor: SPEED_ZONES.seating.factor }))] }), 'Add furniture');
+            } else edit((p) => addObstacles(p, pieces, label, () => uid('obstacle')), 'Add furniture');
             close();
           }}
         />

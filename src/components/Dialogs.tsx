@@ -316,47 +316,6 @@ export function ZoneDialog({ initialKind = 'stairs', initialFactor, onOk, onCanc
   );
 }
 
-/** A block of furniture: one piece, or rows of equal pieces with aisles between them. */
-export function FurnitureDialog({ widthM, depthM, onOk, onCancel }: {
-  widthM: number; depthM: number; onOk: (v: { label: string; rows: number; cols: number; itemW: number; itemD: number }) => void; onCancel: () => void;
-}) {
-  const [label, setLabel] = useState('');
-  const [rows, setRows] = useState('1');
-  const [cols, setCols] = useState('1');
-  const [iw, setIw] = useState('1.2');
-  const [id, setId] = useState('0.6');
-  const r = evalExpr(rows, 'none');
-  const c = evalExpr(cols, 'none');
-  const w = evalExpr(iw);
-  const d = evalExpr(id);
-  const single = r === 1 && c === 1;
-  const valid = Number.isInteger(r) && Number.isInteger(c) && r >= 1 && c >= 1 && r * c <= 400 && (single || (w > 0.1 && d > 0.1 && c * w <= widthM + 1e-6 && r * d <= depthM + 1e-6));
-  return (
-    <Modal title="Furniture or fixed object" onClose={onCancel}>
-      <p className="muted">People walk round it. The box you dragged is {widthM.toFixed(1)} × {depthM.toFixed(1)} m. Leave rows and columns at 1 for a single block (a stage, a pillar, a counter), or fill the box with rows of desks or benches.</p>
-      <div className="field">
-        <label className="label" htmlFor="furn-label">Name</label>
-        <input id="furn-label" value={label} placeholder="e.g. Desks" onChange={(e) => setLabel(e.target.value)} />
-      </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-rows">Rows</label><input id="furn-rows" inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value)} /></div>
-        <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-cols">Columns</label><input id="furn-cols" inputMode="numeric" value={cols} onChange={(e) => setCols(e.target.value)} /></div>
-        {!single ? (
-          <>
-            <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-w">Piece width (m)</label><input id="furn-w" inputMode="decimal" value={iw} onChange={(e) => setIw(e.target.value)} /></div>
-            <div className="field" style={{ flex: 1, minWidth: 90 }}><label className="label" htmlFor="furn-d">Piece depth (m)</label><input id="furn-d" inputMode="decimal" value={id} onChange={(e) => setId(e.target.value)} /></div>
-          </>
-        ) : null}
-      </div>
-      {!valid ? <span className="danger">The pieces do not fit in the box (or there are more than 400).</span> : null}
-      <div className="actions">
-        <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={!valid} onClick={() => onOk({ label: label.trim(), rows: r, cols: c, itemW: single ? widthM : w, itemD: single ? depthM : d })}>OK</button>
-      </div>
-    </Modal>
-  );
-}
-
 /** When the alarm sounds and how quickly people respond to it. */
 export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSource, onOk, onCancel }: {
   alarmS: number; response: ResponsePreset; maxTimeS?: number; targetS?: number; targetSource?: string;

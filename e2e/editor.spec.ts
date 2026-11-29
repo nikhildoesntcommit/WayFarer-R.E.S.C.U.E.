@@ -399,3 +399,36 @@ test('rooms: tap the floor to name a room and give it a use; filling it with peo
   await expect(page.locator('#zone-label')).toHaveValue('Science lab');
   await expect(page.getByLabel(/People in this area/i)).toHaveValue(/^(39|40)$/); // about 79 m² at 2 m² per pupil
 });
+
+test('furniture library: an auditorium of 400 seats in aisled blocks in well under a minute; a polygon fixture (EDIT-16)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await page.keyboard.press('r');
+  await dragWall(page, canvas, [0, 0], [28, 16]);
+  const t0 = Date.now();
+  await page.keyboard.press('f');
+  await dragWall(page, canvas, [2, 2], [26, 12]);
+  await page.getByTestId('furn-item').selectOption('auditorium');
+  await page.getByTestId('furn-blocks').fill('4');
+  await page.getByTestId('furn-rows').fill('10');
+  await page.getByTestId('furn-cols').fill('10');
+  await expect(page.getByTestId('furn-total')).toHaveText('10 rows × 10 per row × 4 blocks = 400 seats');
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Add furniture');
+  expect(Date.now() - t0).toBeLessThan(60_000);
+  // the seat strips are real obstacles: select similar finds all 40 (10 rows in each of 4 blocks)
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 4, 2.95); // the first row of the first block: x 2.2 to 7.2, y 2.7 to 3.2
+  await page.getByTestId('sel-similar').click();
+  await expect(page.getByTestId('sel-count')).toHaveText('40 items selected');
+  // a polygon fixture
+  await page.keyboard.press('f');
+  await page.getByTestId('furn-mode-poly').click();
+  for (const [x, y] of [[3, 13], [6, 13], [5, 15]] as const) await tapWorld(page, canvas, x, y);
+  await page.getByTestId('furn-finish').click();
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 4.6, 13.5);
+  await expect(page.getByTestId('shape-inspector')).toBeVisible();
+});
