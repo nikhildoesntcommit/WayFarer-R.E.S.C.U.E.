@@ -1,12 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { buildRoom } from './helpers';
+import { buildRoom, toResults } from './helpers';
 
 test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName }) => {
   await buildRoom(page);
   await page.getByTestId('next').click();
   await page.waitForURL('**/simulate');
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   // ANL-08: indicators, each with its basis, instead of one word for the building
   await expect(page.getByTestId('indicators')).toBeVisible();

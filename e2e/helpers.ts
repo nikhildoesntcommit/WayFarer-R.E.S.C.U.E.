@@ -81,3 +81,18 @@ export async function hasWebGL(page: Page): Promise<boolean> {
   return page.evaluate(() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } });
 }
 
+/**
+ * From the simulation screen to the results. The app goes there by itself once the run and its preview have both
+ * finished, and the "View results" button is only a short cut, so a test must not depend on clicking it: it clicks when
+ * it can and accepts either way of arriving.
+ */
+export async function toResults(page: Page, timeout = 120_000): Promise<void> {
+  const button = page.getByTestId('view-results');
+  const until = Date.now() + timeout;
+  while (!page.url().endsWith('/results')) {
+    if (Date.now() > until) throw new Error(`the results did not appear within ${timeout} ms`);
+    if (await button.isEnabled({ timeout: 250 }).catch(() => false)) await button.click({ timeout: 2_000 }).catch(() => undefined);
+    else await page.waitForTimeout(250);
+  }
+}
+

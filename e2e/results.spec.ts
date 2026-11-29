@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { buildRoom } from './helpers';
+import { buildRoom, toResults } from './helpers';
 
 test('results workspace: curves, spread, doors, replay, tables, export and the why behind every number', async ({ page }) => {
   await buildRoom(page);
   await page.getByTestId('next').click();
   await page.waitForURL('**/simulate');
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
 
   // RES-16: every figure in the key numbers has its why

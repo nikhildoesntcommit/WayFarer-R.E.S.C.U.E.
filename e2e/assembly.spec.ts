@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { buildRoom, dragWall } from './helpers';
+import { buildRoom, dragWall, toResults } from './helpers';
 
 test('assembly area: drawn outside, and results give the time everyone is there (ENG-10)', async ({ page }) => {
   const mark = await buildRoom(page);
@@ -15,7 +15,7 @@ test('assembly area: drawn outside, and results give the time everyone is there 
   await page.getByTestId('target-source').fill('Test target');
   await page.getByRole('button', { name: 'OK' }).click();
   await page.getByTestId('next').click();
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   await expect(page.getByTestId('assembly-p95')).toBeVisible();
   const out = Number((await page.getByTestId('p95').innerText()).replace(/[^0-9.]/g, ''));

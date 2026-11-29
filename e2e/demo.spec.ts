@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { toResults } from './helpers';
 
 /**
  * The demo flow. Main must always be ready to show, so these are the paths a demonstration takes, end to end, in every
@@ -19,7 +20,7 @@ async function templateToReport(page: Page): Promise<void> {
   await page.waitForURL('**/mark');
   await page.getByTestId('next').click();
   await page.waitForURL('**/simulate');
-  await page.getByTestId('view-results').click({ timeout: 120_000 });
+  await toResults(page, 120_000);
   await page.waitForURL('**/results');
   await expect(page.getByTestId('p95')).toHaveText(/\d/);
   await expect(page.getByTestId('indicators')).toBeVisible();
@@ -62,7 +63,7 @@ test.describe('demo flow', () => {
     await page.getByRole('button', { name: 'OK' }).click();
     await page.getByTestId('next').click();
     await page.waitForURL('**/simulate');
-    await page.getByTestId('view-results').click({ timeout: 120_000 });
+    await toResults(page, 120_000);
     await page.waitForURL('**/results');
     await expect(page.getByTestId('p95')).toHaveText(/\d/);
     expect(errors).toEqual([]);

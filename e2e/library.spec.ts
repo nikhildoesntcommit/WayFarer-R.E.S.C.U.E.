@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { buildRoom } from './helpers';
+import { buildRoom, toResults } from './helpers';
 
 test('library: a run is stored and reopens at once; scenarios run unattended and compare; delete has undo', async ({ page }) => {
   page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Narrow exit' : undefined));
   await buildRoom(page);
   await page.getByTestId('next').click();
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   const p95 = await page.getByTestId('p95').innerText();
 
@@ -84,7 +84,7 @@ test('templates: a gallery of example buildings; one opens as a new project and 
   await page.getByTestId('use-classroom-block').click();
   await page.waitForURL('**/mark');
   await page.getByTestId('next').click();
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   await page.goto('/');
   await expect(page.getByTestId('project-name')).toContainText('Classroom block');
@@ -93,7 +93,7 @@ test('templates: a gallery of example buildings; one opens as a new project and 
 test('project file: export a project with its result, import it again as a copy that is current (MODEL-08)', async ({ page }) => {
   await buildRoom(page);
   await page.getByTestId('next').click();
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   const p95 = await page.getByTestId('p95').innerText();
   await page.waitForTimeout(800);
@@ -114,7 +114,7 @@ test('scenario manager: ten scenarios run unattended, one after another, and tab
   page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? `Variant ${++n}` : undefined));
   await buildRoom(page);
   await page.getByTestId('next').click();
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   await page.waitForTimeout(800); // autosave debounce
   await page.goto('/');

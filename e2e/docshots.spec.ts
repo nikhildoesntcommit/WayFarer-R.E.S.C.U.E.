@@ -1,4 +1,5 @@
 import { test } from '@playwright/test';
+import { toResults } from './helpers';
 
 // Not a test of behaviour: it refreshes the pictures the README shows (docs/images), from the built app.
 test('README screenshots', async ({ page, browserName }) => {
@@ -33,7 +34,7 @@ test('README screenshots', async ({ page, browserName }) => {
   await page.goto('/simulate');
   await page.waitForTimeout(9000);
   await shot('simulate');
-  await page.getByTestId('view-results').click({ timeout: 280_000 });
+  await toResults(page, 280_000);
   await page.waitForURL('**/results');
   await page.waitForTimeout(1200);
   await shot('results');

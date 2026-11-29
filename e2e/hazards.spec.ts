@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { buildRoom, dragWall, tapWorld } from './helpers';
+import { buildRoom, dragWall, tapWorld, toResults } from './helpers';
 
 test('hazard tools: block an exit and close a zone; the results separate trapped people from an unfinished run', async ({ page }) => {
   const mark = await buildRoom(page); // 12 x 7 m room, exits in the south wall (8, 2) and the east wall (14, 5.5), 40 people at (4..10, 4..8)
@@ -17,8 +17,7 @@ test('hazard tools: block an exit and close a zone; the results separate trapped
   await page.getByTestId('next').click();
   await page.waitForURL('**/simulate');
   // with nobody able to move the preview is over at once and the app goes to the results by itself
-  await page.getByTestId('view-results').click({ timeout: 5_000 }).catch(() => undefined);
-  await page.waitForURL('**/results', { timeout: 120_000 });
+  await toResults(page, 120_000);
   // everyone is trapped (no way out), nobody is merely "not finished", and nobody is counted dead: a closed zone is not a deadly one
   await expect(page.getByTestId('trapped')).toHaveText(/40\.0/);
   await expect(page.getByTestId('not-finished')).toHaveText(/0\.0/);

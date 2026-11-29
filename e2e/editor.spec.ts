@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { buildRoom, dragWall, tapWorld } from './helpers';
+import { buildRoom, dragWall, tapWorld, toResults } from './helpers';
 
 test('editor: room tool, typed wall length, furniture rows, undo and redo, whole-room people area, warnings', async ({ page }) => {
   await page.goto('/');
@@ -72,9 +72,7 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
 
   await page.getByTestId('next').click();
   await page.waitForURL('**/simulate');
-  const view = page.getByTestId('view-results');
-  await expect(view).toBeEnabled({ timeout: 90_000 });
-  await view.click();
+  await toResults(page, 90_000);
   await expect(page.getByTestId('range')).toBeVisible();
   await page.screenshot({ path: 'test-results/screens/editor-results.png', fullPage: true });
 });

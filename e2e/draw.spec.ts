@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { buildRoom } from './helpers';
+import { buildRoom, toResults } from './helpers';
 
 test('draw a room, simulate 200 trials, read results', async ({ page }) => {
   await buildRoom(page);
@@ -8,9 +8,7 @@ test('draw a room, simulate 200 trials, read results', async ({ page }) => {
   await expect(next).toBeEnabled();
   await next.click();
   await page.waitForURL('**/simulate');
-  const view = page.getByTestId('view-results');
-  await expect(view).toBeEnabled({ timeout: 90_000 });
-  await view.click();
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   const p95 = Number(await page.getByTestId('p95').innerText().then((t) => t.replace(/[^0-9.]/g, '')));
   expect(p95).toBeGreaterThan(5);

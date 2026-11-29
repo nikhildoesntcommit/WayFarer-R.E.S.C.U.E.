@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buildRoom } from './helpers';
+import { buildRoom, toResults } from './helpers';
 
 /** Switch a named fault on for this tab (see src/diagnostics/faults.ts). */
 const fault = (page: Page, name: string | null) => page.evaluate((n) => (n ? sessionStorage.setItem('wayfarer.fault', n) : sessionStorage.removeItem('wayfarer.fault')), name);
@@ -28,8 +28,7 @@ test('a simulation worker that dies part-way is replaced and the run still compl
   await fault(page, 'worker-once');
   await page.getByTestId('next').click();
   await page.waitForURL('**/simulate');
-  await page.getByTestId('view-results').click({ timeout: 120_000 }).catch(() => undefined);
-  await page.waitForURL('**/results', { timeout: 120_000 });
+  await toResults(page, 120_000);
   // 200 trials, none lost and none counted twice; 40 people out in each
   await expect(page.getByRole('row', { name: /Trials/ })).toContainText('200');
   await expect(page.getByRole('row', { name: /^Evacuated/ })).toContainText('40.0');

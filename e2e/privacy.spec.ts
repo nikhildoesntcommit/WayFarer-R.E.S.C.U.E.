@@ -1,5 +1,5 @@
 import { expect, test, type Request } from '@playwright/test';
-import { buildRoom } from './helpers';
+import { buildRoom, toResults } from './helpers';
 
 /**
  * PLAT-07: no request leaves the device unless the user asked for a download. Every request made while drawing,
@@ -18,7 +18,7 @@ test('network silence: the whole building and map workflow talks only to its own
 
   await buildRoom(page);
   await page.getByTestId('next').click();
-  await page.getByTestId('view-results').click({ timeout: 90_000 });
+  await toResults(page, 90_000);
   await page.waitForURL('**/results');
   for (const tab of ['time', 'spread', 'doors', 'replay', 'tables']) await page.getByTestId(`tab-${tab}`).click();
   await page.getByTestId('open-report').click();
