@@ -57,7 +57,6 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const [angleSnap, setAngleSnap] = useState(true);
   const [dims, setDims] = useState(mode === 'draw');
   const [more, setMore] = useState(false);
-  const [lenStr, setLenStr] = useState('');
   const [keysOpen, setKeysOpen] = useState(false);
   const [, setTick] = useState(0);
   // EDIT-02: the layer changed (the same editor, other tools): start the layer's first tool, keep everything else
@@ -132,7 +131,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     select: (id) => { live.current.selection = id ? [id] : []; setSelectionState(live.current.selection); },
     selectedIds: () => live.current.selection,
     setSelection: (ids) => { live.current.selection = ids; setSelectionState(ids); redraw(); },
-    setLength: setLenStr,
+    setLength: () => undefined,
     areaShape: () => live.current.areaShape,
     setAreaShape: (s) => { live.current.areaShape = s; setAreaShape(s); },
     preview: (p) => useApp.setState({ plan: { ...p, updatedAt: Date.now() }, result: null, findings: [] }),
@@ -313,7 +312,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
             <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             <div className="floating-actions">
-              <SelectionBar plan={plan} selectedId={selectedId} mode={mode} lenStr={lenStr} setLenStr={setLenStr} edit={edit} remove={deleteSelected} />
+              <SelectionBar plan={plan} selectedId={selectedId} mode={mode} edit={edit} remove={deleteSelected} />
               {tool.id === 'select' ? <SelectionActions api={selApi} /> : null}
               {tool.bar ? <span className="seg tool-bar">{tool.bar(ctx)}</span> : null}
             </div>

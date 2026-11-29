@@ -26,8 +26,8 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
   await tapWorld(page, canvas, 15, 2);
   await expect(page.getByTestId('wall-inspector')).toBeVisible();
   await expect(page.getByTestId('wall-length')).toHaveValue('6.00');
-  await page.getByTestId('wall-length').fill('8');
-  await page.getByTestId('wall-length-set').click();
+  await page.getByTestId('wall-length').fill('6+2'); // an expression is a length too (EDIT-12)
+  await page.getByTestId('wall-length').press('Enter');
   await expect(page.getByTestId('next')).toBeEnabled();
 
   // undo takes it back, redo brings it again
@@ -223,4 +223,55 @@ test('measure: straight distance, walking route, area and the walk to the neares
   await page.getByTestId('measure-exit').click();
   await tapWorld(page, canvas, 8, 4);
   await expect(page.getByTestId('measure-readout')).toContainText(/m to Exit [AB] \(\d+\.\d s at 1\.34 m\/s/);
+});
+
+test('typed numbers: the angle and start of a wall, the position, size and turn of furniture, typed as expressions (EDIT-12)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await page.keyboard.press('r');
+  await dragWall(page, canvas, [2, 2], [12, 9]);
+  await page.keyboard.press('f');
+  await dragWall(page, canvas, [4, 4], [5, 5]);
+  await page.getByRole('button', { name: 'OK' }).click();
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 4.5, 4.5);
+  await expect(page.getByTestId('shape-inspector')).toBeVisible();
+  await page.getByTestId('shape-x').fill('3+3');
+  await page.getByTestId('shape-x').press('Enter');
+  await expect(page.getByTestId('shape-x')).toHaveValue('6.00');
+  await page.getByTestId('shape-w').fill('120 cm');
+  await page.getByTestId('shape-w').press('Enter');
+  await expect(page.getByTestId('shape-w')).toHaveValue('1.20');
+  await page.getByTestId('shape-turn').fill('90');
+  await page.getByTestId('shape-turn').press('Enter');
+  await expect(page.getByTestId('shape-w')).toHaveValue('1.00'); // a quarter turn swaps width and depth
+  await expect(page.getByTestId('shape-d')).toHaveValue('1.20');
+  // nonsense goes back to the value it had
+  await page.getByTestId('shape-x').fill('six');
+  await page.getByTestId('shape-x').press('Enter');
+  await expect(page.getByTestId('shape-x')).not.toHaveValue('six');
+  // the bottom wall: its angle and where it starts
+  await tapWorld(page, canvas, 7, 2);
+  await expect(page.getByTestId('wall-angle')).toHaveValue(/^(0\.0|180\.0)$/);
+  await page.getByTestId('wall-x').fill('1.5');
+  await page.getByTestId('wall-x').press('Enter');
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Move corner');
+});
+
+
+test('a chain of walls can be typed: length and angle of each next wall (EDIT-12)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await tapWorld(page, canvas, 2, 2); // the chain starts here
+  for (const [len, ang] of [['8', '0'], ['5', '90'], ['4+4', '180'], ['500 cm', '270']] as const) {
+    await page.getByTestId('typed-length').fill(len);
+    await page.getByTestId('typed-angle').fill(ang);
+    await page.getByTestId('typed-add').click();
+  }
+  await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Add wall');
 });

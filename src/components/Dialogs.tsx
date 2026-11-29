@@ -6,6 +6,7 @@ import { RESPONSE_PRESETS, SPEED_ZONES, type ResponsePreset, type SpeedZoneKind 
 import type { CapacityBasis, Door, DoorType, GroupMix } from '../types';
 import { CAPACITY_BASES, DOOR_TYPES, doorCapacityOf } from '../engine/doors';
 import { Modal } from './Modal';
+import { evalExpr } from '../utils/expr';
 
 export type DoorProps = Pick<Door, 'doorType' | 'leaves' | 'swing' | 'lockedFromS' | 'selfClosing' | 'capacityBasis' | 'capacityPps' | 'capacitySource'>;
 
@@ -35,9 +36,9 @@ export function DoorDialog({
   const [basis, setBasis] = useState<CapacityBasis>(initial.capacityBasis ?? 'sfpe');
   const [pps, setPps] = useState(initial.capacityPps !== undefined ? String(initial.capacityPps) : '');
   const [source, setSource] = useState(initial.capacitySource ?? '');
-  const w = Number(width);
-  const lockN = locked.trim() === '' ? undefined : Number(locked);
-  const ppsN = pps.trim() === '' ? undefined : Number(pps);
+  const w = evalExpr(width);
+  const lockN = locked.trim() === '' ? undefined : evalExpr(locked, 'none');
+  const ppsN = pps.trim() === '' ? undefined : evalExpr(pps, 'none');
   const needsValue = basis === 'measured' || basis === 'code';
   const valid = Number.isFinite(w) && w >= DOOR.minUsableWidthM && w <= 10
     && (lockN === undefined || (Number.isFinite(lockN) && lockN >= 0 && lockN <= 86_400))
@@ -150,8 +151,8 @@ export function PeopleDialog({
   const [child, setChild] = useState(pct(initialMix.child));
   const [elderly, setElderly] = useState(pct(initialMix.elderly));
   const [wheelchair, setWheelchair] = useState(pct(initialMix.wheelchair));
-  const n = Number(people);
-  const r = Number(radius);
+  const n = evalExpr(people, 'none');
+  const r = evalExpr(radius);
   const mix = [adult, child, elderly, wheelchair].map((v) => Math.max(0, Number(v) || 0));
   const sum = mix.reduce((a, b) => a + b, 0);
   const validPeople = Number.isInteger(n) && n >= 0 && n <= 5000;
@@ -244,7 +245,7 @@ export function TimeDialog({
   onDelete?: () => void;
 }) {
   const [t, setT] = useState(String(initial));
-  const v = Number(t);
+  const v = evalExpr(t, 'none');
   const valid = Number.isFinite(v) && v >= 0 && v <= 1200;
   return (
     <Modal title={title} onClose={onCancel}>
@@ -265,7 +266,7 @@ export function TimeDialog({
 
 export function DistanceDialog({ measured, onOk, onCancel }: { measured: number; onOk: (realM: number) => void; onCancel: () => void }) {
   const [d, setD] = useState('');
-  const v = Number(d);
+  const v = evalExpr(d);
   const valid = Number.isFinite(v) && v > 0.1 && v < 1000;
   return (
     <Modal title="Calibrate" onClose={onCancel}>
@@ -291,7 +292,7 @@ export function ZoneDialog({ initialKind = 'stairs', initialFactor, onOk, onCanc
 }) {
   const [kind, setKind] = useState<SpeedZoneKind>(initialKind);
   const [factor, setFactor] = useState(String(initialFactor ?? SPEED_ZONES[initialKind].factor));
-  const f = Number(factor);
+  const f = evalExpr(factor, 'none');
   const valid = Number.isFinite(f) && f >= 0.2 && f <= 1;
   return (
     <Modal title="Slow floor" onClose={onCancel}>
@@ -324,10 +325,10 @@ export function FurnitureDialog({ widthM, depthM, onOk, onCancel }: {
   const [cols, setCols] = useState('1');
   const [iw, setIw] = useState('1.2');
   const [id, setId] = useState('0.6');
-  const r = Number(rows);
-  const c = Number(cols);
-  const w = Number(iw);
-  const d = Number(id);
+  const r = evalExpr(rows, 'none');
+  const c = evalExpr(cols, 'none');
+  const w = evalExpr(iw);
+  const d = evalExpr(id);
   const single = r === 1 && c === 1;
   const valid = Number.isInteger(r) && Number.isInteger(c) && r >= 1 && c >= 1 && r * c <= 400 && (single || (w > 0.1 && d > 0.1 && c * w <= widthM + 1e-6 && r * d <= depthM + 1e-6));
   return (
@@ -363,13 +364,13 @@ export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSour
 }) {
   const [tgt, setTgt] = useState(targetS ? String(Math.round(targetS / 6) / 10) : '');
   const [tgtSrc, setTgtSrc] = useState(targetSource ?? '');
-  const tgtS = tgt.trim() === '' ? undefined : Number(tgt) * 60;
+  const tgtS = tgt.trim() === '' ? undefined : evalExpr(tgt, 'none') * 60;
   const tgtOk = tgtS === undefined || (Number.isFinite(tgtS) && tgtS > 0 && tgtS <= 8 * 3600);
   const [a, setA] = useState(String(alarmS));
   const [r, setR] = useState<ResponsePreset>(response);
   const [limit, setLimit] = useState(maxTimeS ? String(Math.round(maxTimeS / 60)) : '');
-  const v = Number(a);
-  const lim = limit.trim() === '' ? undefined : Number(limit) * 60;
+  const v = evalExpr(a, 'none');
+  const lim = limit.trim() === '' ? undefined : evalExpr(limit, 'none') * 60;
   const valid = tgtOk && Number.isFinite(v) && v >= 0 && v <= 600 && (lim === undefined || (Number.isFinite(lim) && lim >= 60 && lim <= 8 * 3600));
   return (
     <Modal title="Alarm and response" onClose={onCancel}>
@@ -424,9 +425,9 @@ export function ZoneHazardDialog({ initial, onOk, onCancel, onDelete }: {
   const [effect, setEffect] = useState<ZoneEffect>(initial?.effect ?? 'closed');
   const [factor, setFactor] = useState(String(initial?.speedFactor ?? 0.5));
   const [after, setAfter] = useState(String(initial?.lethalAfterS ?? 30));
-  const tv = Number(t);
-  const fv = Number(factor);
-  const av = Number(after);
+  const tv = evalExpr(t, 'none');
+  const fv = evalExpr(factor, 'none');
+  const av = evalExpr(after, 'none');
   const valid = Number.isFinite(tv) && tv >= 0 && tv <= 14400 && (effect !== 'slow' || (fv >= 0.1 && fv <= 1)) && (effect !== 'lethal' || (av >= 0 && av <= 3600));
   return (
     <Modal title="Hazard zone" onClose={onCancel}>
@@ -472,7 +473,7 @@ export function AssemblyDialog({ initial, onOk, onCancel, onDelete }: {
 }) {
   const [label, setLabel] = useState(initial?.label ?? 'Assembly point');
   const [cap, setCap] = useState(initial?.capacity !== undefined ? String(initial.capacity) : '');
-  const capN = cap.trim() === '' ? undefined : Number(cap);
+  const capN = cap.trim() === '' ? undefined : evalExpr(cap, 'none');
   const valid = label.trim().length > 0 && (capN === undefined || (Number.isInteger(capN) && capN >= 0 && capN <= 1_000_000));
   return (
     <Modal title="Assembly area" onClose={onCancel}>

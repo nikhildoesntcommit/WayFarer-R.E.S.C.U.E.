@@ -1,9 +1,12 @@
-/** What surrounds the canvas: the validation bar, and the controls for the selected wall or piece of furniture. */
+/** What surrounds the canvas: the validation bar, and the numbers of the one selected object (EDIT-12). */
+import { useEffect, useState } from 'react';
 import type { Estimate } from '../ai/surrogate';
-import { addObstacles, movePoly, setWallLength, splitWall } from '../draw/model';
+import { addObstacles, movePoly, moveVertex, setWallLength, splitWall } from '../draw/model';
+import { boxOf, kindOf, rotate, transformSelection, translate } from '../draw/selection';
 import { rebuildPlan, uid } from '../draw/tools';
 import type { Validation } from '../marking/validation';
 import type { Plan } from '../types';
+import { evalExpr } from '../utils/expr';
 import type { EditorMode } from './types';
 
 const fmtEst = (s: number) => (s >= 120 ? `${(s / 60).toFixed(1)} min` : `${Math.round(s)} s`);
@@ -32,35 +35,82 @@ export function ValidationBar({ shown, nextOk, quick, mode }: { shown: Validatio
   );
 }
 
-/** Typed length, split and delete for a selected wall; duplicate and delete for selected furniture. */
-export function SelectionBar({ plan, selectedId, mode, lenStr, setLenStr, edit, remove }: {
-  plan: Plan; selectedId: string | null; mode: EditorMode; lenStr: string; setLenStr: (s: string) => void;
-  edit: (fn: (p: Plan) => Plan, label: string, key?: string) => void; remove: () => void;
+/**
+ * A number the user can type, as a plain value or an expression (`3.6+0.9`, `450 cm`). It is applied on Enter or when
+ * the field is left, and goes back to the object's value if what was typed is not a number in range.
+ */
+export function NumberField({ label, value, unit, digits = 2, min = -1e6, max = 1e6, onSet, testId }: {
+  label: string; value: number; unit?: string; digits?: number; min?: number; max?: number; onSet: (v: number) => void; testId?: string;
 }) {
-  if (mode !== 'draw' || !selectedId) return null;
-  const wall = (plan.wallSegments ?? []).find((s) => s.id === selectedId);
-  if (wall) {
-    const ok = Number(lenStr) >= 0.1 && Number(lenStr) <= 1000;
-    return (
-      <span className="seg" data-testid="wall-inspector">
-        <label className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          Length (m)
-          <input value={lenStr} inputMode="decimal" style={{ width: '5.5em' }} aria-label="Wall length in metres" data-testid="wall-length"
-            onChange={(e) => setLenStr(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget.nextElementSibling as HTMLButtonElement | null)?.click(); }} />
-          <button className="btn small" data-testid="wall-length-set" disabled={!ok} onClick={() => edit((p) => rebuildPlan(setWallLength(p, wall.id, Number(lenStr))), 'Set wall length', `length:${wall.id}`)}>Set</button>
-        </label>
-        <button className="btn small" onClick={() => edit((p) => rebuildPlan(splitWall(p, wall.id, { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 }, uid('wall'))), 'Split wall')}>Split in two</button>
-        <button className="btn small danger" onClick={remove}>Delete wall</button>
-      </span>
-    );
-  }
-  const k = selectedId.startsWith('obstacle-') ? Number(selectedId.slice(9)) : -1;
-  if (k < 0 || !plan.obstaclesWorld[k]) return null;
+  const shown = value.toFixed(digits);
+  const [text, setText] = useState(shown);
+  useEffect(() => { setText(shown); }, [shown]);
+  const commit = () => {
+    const v = evalExpr(text, unit === 'm' ? 'm' : 'none');
+    if (Number.isFinite(v) && v >= min && v <= max && v.toFixed(digits) !== shown) onSet(v);
+    else setText(shown);
+  };
   return (
-    <span className="seg">
-      <button className="btn small" onClick={() => edit((p) => addObstacles(p, [movePoly(p.obstaclesWorld[k]!, 0.5, -0.5)], p.obstacleLabels?.[k] ?? '', () => uid('obstacle')), 'Duplicate furniture')}>Duplicate</button>
+    <label className="muted num-field">
+      {label}
+      <input value={text} inputMode="decimal" style={{ width: '5.5em' }} aria-label={`${label}${unit ? ` (${unit})` : ''}`} data-testid={testId}
+        onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setText(shown); }} />
+      {unit ? <span className="unit">{unit}</span> : null}
+    </label>
+  );
+}
+
+type Edit = (fn: (p: Plan) => Plan, label: string, key?: string) => void;
+
+/** The numbers of a selected wall: length, angle and where it starts; split and delete. */
+function WallNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; edit: Edit; remove: () => void }) {
+  const wall = (plan.wallSegments ?? []).find((s) => s.id === id)!;
+  const len = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
+  const ang = (((Math.atan2(wall.b.y - wall.a.y, wall.b.x - wall.a.x) * 180) / Math.PI) + 360) % 360;
+  const setAngle = (deg: number) => {
+    const r = (deg * Math.PI) / 180;
+    edit((p) => rebuildPlan(moveVertex(p, wall.b, { x: wall.a.x + len * Math.cos(r), y: wall.a.y + len * Math.sin(r) })), 'Turn wall', `angle:${id}`);
+  };
+  return (
+    <span className="seg" data-testid="wall-inspector">
+      <NumberField label="Length" unit="m" value={len} min={0.1} max={1000} testId="wall-length" onSet={(v) => edit((p) => rebuildPlan(setWallLength(p, id, v)), 'Set wall length', `length:${id}`)} />
+      <NumberField label="Angle" unit="°" value={ang} digits={1} min={-360} max={720} testId="wall-angle" onSet={setAngle} />
+      <NumberField label="Start x" unit="m" value={wall.a.x} testId="wall-x" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: v, y: wall.a.y })), 'Move corner')} />
+      <NumberField label="y" unit="m" value={wall.a.y} testId="wall-y" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: wall.a.x, y: v })), 'Move corner')} />
+      <button className="btn small" onClick={() => edit((p) => rebuildPlan(splitWall(p, id, { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 }, uid('wall'))), 'Split wall')}>Split in two</button>
+      <button className="btn small danger" onClick={remove}>Delete wall</button>
+    </span>
+  );
+}
+
+/** Position, size and turn of a selected piece of furniture, slow floor, area, hazard zone or assembly area. */
+function ShapeNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; edit: Edit; remove: () => void }) {
+  const b = boxOf(plan, [id]);
+  const kind = kindOf(plan, id);
+  if (!b || !kind || kind === 'door') return null;
+  const w = b.maxX - b.minX;
+  const d = b.maxY - b.minY;
+  const resize = (sx: number, sy: number) =>
+    edit((p) => rebuildPlan(transformSelection(p, [id], (q) => ({ x: b.minX + (q.x - b.minX) * sx, y: b.minY + (q.y - b.minY) * sy }))), 'Resize', `resize:${id}`);
+  const k = id.startsWith('obstacle-') ? Number(id.slice(9)) : -1;
+  return (
+    <span className="seg" data-testid="shape-inspector">
+      <NumberField label="x" unit="m" value={b.minX} testId="shape-x" onSet={(v) => edit((p) => rebuildPlan(translate(p, [id], v - b.minX, 0)), 'Move', `move:${id}`)} />
+      <NumberField label="y" unit="m" value={b.minY} testId="shape-y" onSet={(v) => edit((p) => rebuildPlan(translate(p, [id], 0, v - b.minY)), 'Move', `move:${id}`)} />
+      {kind !== 'hotspot' ? <>
+        <NumberField label="Width" unit="m" value={w} min={0.05} max={1000} testId="shape-w" onSet={(v) => resize(v / Math.max(1e-9, w), 1)} />
+        <NumberField label="Depth" unit="m" value={d} min={0.05} max={1000} testId="shape-d" onSet={(v) => resize(1, v / Math.max(1e-9, d))} />
+        <NumberField label="Turn by" unit="°" value={0} digits={0} min={-360} max={360} testId="shape-turn" onSet={(v) => edit((p) => rebuildPlan(rotate(p, [id], v)), `Turn ${Math.round(v)}°`)} />
+      </> : null}
+      {k >= 0 ? <button className="btn small" onClick={() => edit((p) => addObstacles(p, [movePoly(p.obstaclesWorld[k]!, 0.5, -0.5)], p.obstacleLabels?.[k] ?? '', () => uid('obstacle')), 'Duplicate furniture')}>Duplicate</button> : null}
       <button className="btn small danger" onClick={remove}>Delete</button>
     </span>
   );
+}
+
+/** EDIT-12: every geometric property of the one selected object, as a number that can be typed. */
+export function SelectionBar({ plan, selectedId, edit, remove }: { plan: Plan; selectedId: string | null; mode: EditorMode; edit: Edit; remove: () => void }) {
+  if (!selectedId) return null;
+  if ((plan.wallSegments ?? []).some((s) => s.id === selectedId)) return <WallNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
+  return <ShapeNumbers plan={plan} id={selectedId} edit={edit} remove={remove} />;
 }
