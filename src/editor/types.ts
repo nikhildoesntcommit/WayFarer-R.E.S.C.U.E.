@@ -94,6 +94,8 @@ export interface EditorTool {
   id: ToolId;
   /** label on the tool button */
   text: string;
+  /** EDIT-20: the single key that picks this tool (shown on its button and in the shortcut sheet) */
+  key?: string;
   hint: (ctx: EditorCtx) => string;
   snap?: SnapKind;
   cursor?: string;

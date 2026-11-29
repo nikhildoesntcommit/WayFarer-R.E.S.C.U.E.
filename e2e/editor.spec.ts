@@ -167,3 +167,40 @@ test('selection: box-select furniture, shift-tap, space it evenly, duplicate, tu
   await page.getByTestId('undo').click();
   await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Mirror left to right');
 });
+
+test('keyboard: one key per tool, arrow keys nudge the selection, ? lists every shortcut (EDIT-20)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await page.keyboard.press('r');
+  await expect(page.getByTestId('tool-room')).toHaveAttribute('aria-pressed', 'true');
+  await dragWall(page, canvas, [2, 2], [12, 9]);
+  await page.keyboard.press('f');
+  await expect(page.getByTestId('tool-furniture')).toHaveAttribute('aria-pressed', 'true');
+  await dragWall(page, canvas, [4, 4], [5, 5]);
+  await page.getByRole('button', { name: 'OK' }).click();
+  await page.keyboard.press('v');
+  await tapWorld(page, canvas, 4.5, 4.5);
+  await expect(page.getByTestId('sel-count')).toHaveText('1 item selected');
+  // three presses of the right arrow move it 0.75 m (one grid step each) and are one command
+  for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', 'Undo Nudge');
+  await page.getByTestId('history').locator('summary').click();
+  await expect(page.getByTestId('history').locator('li').first()).toHaveText('Nudge');
+  await expect(page.getByTestId('history').locator('li')).toHaveCount(3); // Add room, Add furniture, Nudge
+  await page.getByTestId('history').locator('summary').click();
+  // the furniture is now under 5.25, 4.5 and no longer under 4.1, 4.5
+  await page.keyboard.press('Escape');
+  await tapWorld(page, canvas, 4.1, 4.5);
+  await expect(page.getByTestId('selection-actions')).toHaveCount(0);
+  await tapWorld(page, canvas, 5.4, 4.5);
+  await expect(page.getByTestId('sel-count')).toHaveText('1 item selected');
+  // typing in a field never switches tools
+  await page.getByLabel('Plan name').fill('wall room');
+  await expect(page.getByTestId('tool-select')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('plan-canvas').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('?');
+  await expect(page.getByTestId('keys-sheet')).toContainText('Wall');
+  await expect(page.getByTestId('keys-sheet')).toContainText('Arrow keys');
+});

@@ -24,7 +24,8 @@ import { InspectorContent } from './Inspector';
 import { drawCached, invalidateLayer } from './layer';
 import { crosshair, dashed, snapIndicator } from './paint';
 import { SelectionActions, selectionCommands, type SelectionApi } from './SelectionActions';
-import { boxOf, idsInBox, removeSelection } from '../draw/selection';
+import { boxOf, idsInBox, removeSelection, translate } from '../draw/selection';
+import { KeysSheet } from './KeysSheet';
 import { makeTools } from './registry';
 import { MoreBar, TopBar } from './TopBar';
 import type { AreaShape, Dlg, EditorCtx, EditorMode, EditorTool, ToolId } from './types';
@@ -57,6 +58,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const [dims, setDims] = useState(mode === 'draw');
   const [more, setMore] = useState(false);
   const [lenStr, setLenStr] = useState('');
+  const [keysOpen, setKeysOpen] = useState(false);
   // EDIT-02: the layer changed (the same editor, other tools): start the layer's first tool, keep everything else
   const shownMode = useRef(mode);
   useEffect(() => {
@@ -169,6 +171,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     edit((p) => (ids.length === 1 ? withoutObject(p, ids[0]!) : rebuildPlan(removeSelection(p, ids))), label);
   }, [edit]);
 
+  const changeTool = (t: ToolId) => { cancelDraft(); ctx.select(null); setToolId(t); };
   useEffect(() => {
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable]');
     const k = (e: KeyboardEvent) => {
@@ -177,6 +180,20 @@ export function Editor({ mode }: { mode: EditorMode }) {
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target) && selection.length > 0 && !dlg) { e.preventDefault(); deleteSelected(); }
+      else if (!mod && !e.altKey && !typing(e.target) && !dlg && e.key === '?') { e.preventDefault(); setKeysOpen(true); }
+      else if (!mod && !e.altKey && !typing(e.target) && !dlg && e.key.startsWith('Arrow') && live.current.selection.length > 0) {
+        // EDIT-20: nudge the selection by a grid step (ten with Shift); held-down repeats are one command
+        e.preventDefault();
+        const step = (live.current.gridStep > 0 ? live.current.gridStep : 0.05) * (e.shiftKey ? 10 : 1);
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowDown' ? -step : e.key === 'ArrowUp' ? step : 0;
+        const ids = live.current.selection;
+        edit((p) => rebuildPlan(translate(p, ids, dx, dy)), 'Nudge', `nudge:${ids.join(',')}`);
+      }
+      else if (!mod && !e.altKey && !typing(e.target) && !dlg && e.key.length === 1) {
+        const t = tools.find((x) => x.key === e.key.toLowerCase());
+        if (t) { e.preventDefault(); changeTool(t.id); }
+      }
       else if (mod && !typing(e.target) && !dlg && ['c', 'v', 'd', 'a'].includes(e.key.toLowerCase())) {
         // EDIT-10: copy, paste, duplicate, select all of this layer
         e.preventDefault();
@@ -232,7 +249,6 @@ export function Editor({ mode }: { mode: EditorMode }) {
     );
   }
 
-  const changeTool = (t: ToolId) => { cancelDraft(); ctx.select(null); setToolId(t); };
   const pickImage = async (file: File | undefined) => {
     if (!file) return;
     try {
@@ -262,7 +278,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const toolbar = (
     <div className={`toolbar${vertical ? ' vertical' : ''}`} role="toolbar" aria-label="Tools">
       {tools.map((t) => (
-        <button key={t.id} className={`btn${toolId === t.id ? ' active' : ''}`} aria-pressed={toolId === t.id} data-testid={`tool-${t.id}`} onClick={() => changeTool(t.id)}>{t.text}</button>
+        <button key={t.id} className={`btn${toolId === t.id ? ' active' : ''}`} aria-pressed={toolId === t.id} data-testid={`tool-${t.id}`} onClick={() => changeTool(t.id)}
+          aria-keyshortcuts={t.key?.toUpperCase()} title={t.key ? `${t.text} (${t.key.toUpperCase()})` : t.text}>{t.text}</button>
       ))}
     </div>
   );
@@ -307,7 +324,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
           {!vertical ? toolbar : null}
           {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
         </div>
-        {dlg ? (
+        {keysOpen ? <KeysSheet tools={tools} onClose={() => setKeysOpen(false)} /> : null}
+      {dlg ? (
           <DockedForms.Provider value>
             <InspectorContent key={dlgKey.current} dlg={dlg} plan={plan} edit={edit} say={say} fitPlan={fitPlan}
               close={() => setDlg(null)} clearPoly={() => { setPoly(() => []); redraw(); }} />
