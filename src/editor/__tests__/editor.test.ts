@@ -68,3 +68,19 @@ describe('the editor is a shell and a set of tools (EDIT-01)', () => {
     expect(f.opened[0]?.k).toBe('furniture');
   });
 });
+
+describe('two-finger turn in steps (EDIT-19)', () => {
+  it('applies whole 15-degree steps and keeps the remainder; nothing selected leaves the view to zoom', async () => {
+    const { stepTurner } = await import('../ContextMenu');
+    const t = stepTurner(15);
+    const steps: number[] = [];
+    const on = (_: string[], s: number) => steps.push(s);
+    expect(t(10, ['a'], on)).toBe(true);
+    expect(steps).toEqual([]);
+    t(25, ['a'], on);
+    expect(steps).toEqual([15, 15]);
+    t(-40, ['a'], on);
+    expect(steps).toEqual([15, 15, -15, -15]);
+    expect(t(30, [], on)).toBe(false);
+  });
+});

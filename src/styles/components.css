@@ -210,6 +210,19 @@ table.data td.n { text-align: right; font-family: var(--font-mono); font-variant
    It never takes space from the canvas, so the plan does not move under the pointer when it opens or closes. */
 .editor { position: relative; }
 .canvas-area { position: relative; flex: 1; min-height: 0; display: flex; }
+/* EDIT-19: the long-press menu; the primary action within thumb reach on a phone; a top bar that wraps instead of cutting off */
+.context-menu { position: absolute; z-index: 30; transform: translate(-10%, 8px); background: var(--paper); border: var(--hairline); border-radius: var(--radius); box-shadow: 0 3px 14px rgba(0, 0, 0, 0.2); padding: 6px; min-width: 150px; }
+.context-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.context-menu .btn { width: 100%; justify-content: flex-start; }
+.fab-next { display: none; }
+@media (max-width: 720px) {
+  .topbar { flex-wrap: wrap; row-gap: 6px; }
+  .topbar .plan-name { flex-basis: 100%; order: -1; }
+  .fab-next { display: inline-flex; position: absolute; right: 12px; bottom: 12px; z-index: 18; min-height: 48px; padding: 0 18px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); }
+  .floating-actions { right: 120px; flex-direction: column; align-items: stretch; }
+  /* one row per bar that scrolls sideways, so the numbers of a selection never cover the plan */
+  .floating-actions > * { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; max-width: 100%; }
+}
 .floating-actions { position: absolute; left: 8px; right: 64px; bottom: 8px; z-index: 15; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
 .floating-actions > * { pointer-events: auto; background: var(--paper); border: var(--hairline); border-radius: var(--radius); padding: 4px 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); align-items: center; flex-wrap: wrap; }
 .floating-actions:empty { display: none; }

@@ -20,6 +20,10 @@ export interface CanvasHandlers {
   onUp?: (w: WorldPoint, e: PointerEvent) => void;
   /** A second finger arrived: abandon the gesture in progress. */
   onCancel?: () => void;
+  /** EDIT-19: a finger held still for half a second (screen position for a menu) */
+  onLongPress?: (w: WorldPoint, screen: { x: number; y: number }) => void;
+  /** EDIT-19: two fingers turning; return true when the turn was used (then the view is not zoomed or panned) */
+  onTwist?: (deltaDeg: number) => boolean;
 }
 
 export interface PlanCanvasHandle {
@@ -67,6 +71,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
   const raf = useRef(0);
   const fitted = useRef(false);
   const zoomRef = useRef<(factor: number) => void>(() => undefined);
+  const loupe = useRef<{ x: number; y: number } | null>(null);
   paintRef.current = paint;
   handlersRef.current = handlers;
   panModeRef.current = panMode;
@@ -98,6 +103,23 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
     // exposed for the end-to-end tests, which need to turn plan metres into pointer positions
     canvas.dataset.view = `${v.cx},${v.cy},${v.scale},${w},${h}`;
     paintRef.current(g);
+    // EDIT-19: under a finger the point being placed is hidden, so a loupe shows it twice as large, above the finger
+    const lp = loupe.current;
+    if (lp) {
+      const R = 46;
+      const cx = Math.min(w - R - 4, Math.max(R + 4, lp.x));
+      const cy = lp.y - 90 < R + 4 ? lp.y + 90 : lp.y - 90;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.closePath();
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.clip();
+      ctx.drawImage(canvas, (lp.x - R / 2) * dpr, (lp.y - R / 2) * dpr, R * dpr, R * dpr, cx - R, cy - R, 2 * R, 2 * R);
+      ctx.restore();
+      ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 6, cy); ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6); ctx.stroke();
+      canvas.dataset.loupe = '1';
+    } else delete canvas.dataset.loupe;
   }, [s2w]);
 
   const schedule = useCallback(() => {
@@ -155,6 +177,12 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
     let mode: 'none' | 'tool' | 'pan' | 'pinch' = 'none';
     let last = { x: 0, y: 0 };
     let pinch = { dist: 0, mid: { x: 0, y: 0 } };
+    // EDIT-19: a held finger, and a two-finger turn
+    let hold = 0;
+    let holdAt = { x: 0, y: 0 };
+    let twist: { angle: number; startDist: number; turning: boolean } | null = null;
+    const stopHold = () => { if (hold) { window.clearTimeout(hold); hold = 0; } };
+    const angleOf = (a: { x: number; y: number }, b: { x: number; y: number }) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
 
     const local = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
@@ -223,10 +251,13 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
       const p = local(e);
       pts.set(e.pointerId, p);
       if (pts.size === 2) {
+        stopHold();
+        loupe.current = null;
         if (mode === 'tool') handlersRef.current?.onCancel?.();
         mode = 'pinch';
         const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
         pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+        twist = { angle: angleOf(a, b), startDist: pinch.dist, turning: false };
         return;
       }
       if (pts.size > 2) return;
@@ -237,6 +268,22 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
       } else {
         mode = 'tool';
         handlersRef.current?.onDown?.(s2w(p.x, p.y), e);
+        if (e.pointerType !== 'mouse') {
+          loupe.current = p;
+          schedule();
+          if (handlersRef.current?.onLongPress) {
+            holdAt = p;
+            hold = window.setTimeout(() => {
+              hold = 0;
+              if (mode !== 'tool') return;
+              handlersRef.current?.onCancel?.();
+              mode = 'none';
+              loupe.current = null;
+              schedule();
+              handlersRef.current?.onLongPress?.(s2w(holdAt.x, holdAt.y), holdAt);
+            }, 550);
+          }
+        }
       }
     };
     const move = (e: PointerEvent) => {
@@ -245,6 +292,19 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
       if (mode === 'pinch' && pts.size >= 2) {
         const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
         const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        // EDIT-19: two fingers turning (more than 12 degrees, hardly spreading) turn the selection instead of the view
+        if (twist && handlersRef.current?.onTwist) {
+          const ang = angleOf(a, b);
+          let delta = ang - twist.angle;
+          while (delta > 180) delta -= 360;
+          while (delta < -180) delta += 360;
+          if (!twist.turning && Math.abs(delta) > 12 && Math.abs(d / twist.startDist - 1) < 0.15) twist.turning = true;
+          if (twist.turning) {
+            // the screen's y points down, so a turn that looks anticlockwise has a negative angle here
+            if (handlersRef.current.onTwist(-delta)) { twist.angle = ang; return; }
+            twist.turning = false;
+          }
+        }
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         const v = view.current;
         v.cx -= (mid.x - pinch.mid.x) / v.scale;
@@ -261,6 +321,8 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
         schedule();
         return;
       }
+      if (hold && Math.hypot(p.x - holdAt.x, p.y - holdAt.y) > 10) stopHold();
+      if (loupe.current && mode === 'tool') { loupe.current = p; schedule(); }
       handlersRef.current?.onMove?.(s2w(p.x, p.y), e);
       if (mode === 'tool' && e.buttons !== 0) {
         lastPtr = { x: p.x, y: p.y, ev: e };
@@ -269,6 +331,9 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
     };
     const up = (e: PointerEvent) => {
       lastPtr = null;
+      stopHold();
+      if (loupe.current) { loupe.current = null; schedule(); }
+      if (pts.size <= 2) twist = null;
       const p = local(e);
       const wasMode = mode;
       pts.delete(e.pointerId);
@@ -281,6 +346,9 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
     };
     const cancel = (e: PointerEvent) => {
       lastPtr = null;
+      stopHold();
+      loupe.current = null;
+      twist = null;
       pts.delete(e.pointerId);
       if (mode === 'tool') handlersRef.current?.onCancel?.();
       if (pts.size === 0) mode = 'none';

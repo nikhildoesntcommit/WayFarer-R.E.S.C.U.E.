@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { buildRoom, dragWall, tapWorld, toResults } from './helpers';
+import { buildRoom, dragWall, tapWorld, toResults, worldToPage } from './helpers';
 
 test('editor: room tool, typed wall length, furniture rows, undo and redo, whole-room people area, warnings', async ({ page }) => {
   await page.goto('/');
@@ -538,4 +538,27 @@ test('drawing checks: a gap in the outline is pointed out and closed with one ta
   await expect(page.getByTestId('check-gap')).toHaveCount(0);
   // closed now, the room has no door yet: that is the next thing the checks point out
   await expect(page.getByTestId('check-no-door')).toContainText('A room');
+});
+
+test('a right-click on the plan opens the same menu a long press does (EDIT-19)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /Draw a layout/i }).click();
+  const canvas = page.getByTestId('plan-canvas');
+  await canvas.waitFor();
+  await page.getByTestId('tool-room').click();
+  await dragWall(page, canvas, [2, 2], [10, 8]);
+  await page.getByTestId('tool-furniture').click();
+  await dragWall(page, canvas, [4, 4], [5, 6]);
+  await page.getByRole('button', { name: 'OK' }).click();
+  const f = await worldToPage(page, canvas, 4.5, 5);
+  await page.mouse.click(f.x, f.y, { button: 'right' });
+  await expect(page.getByTestId('context-menu')).toBeVisible();
+  await page.getByTestId('menu-delete').click();
+  await expect(page.getByTestId('undo')).toHaveAttribute('aria-label', /^Undo Delete/);
+  await expect(page.getByTestId('context-menu')).toHaveCount(0);
+  // on empty floor: paste (when something is copied) and fit
+  const e = await worldToPage(page, canvas, 8, 7);
+  await page.mouse.click(e.x, e.y, { button: 'right' });
+  await expect(page.getByTestId('menu-fit')).toBeVisible();
+  await page.getByTestId('menu-close').click();
 });

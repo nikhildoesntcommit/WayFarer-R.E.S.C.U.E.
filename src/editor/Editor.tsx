@@ -27,10 +27,12 @@ import { objectName, withoutObject } from './hit';
 import { useHistory } from './history';
 import { InspectorContent } from './Inspector';
 import { IssuesList } from './IssuesList';
+import { ContextMenu, formFor, menuAt, stepTurner, type MenuState } from './ContextMenu';
+import { hasClipboard } from './SelectionActions';
 import { drawCached, invalidateLayer } from './layer';
 import { crosshair, dashed, snapIndicator } from './paint';
 import { SelectionActions, selectionCommands, type SelectionApi } from './SelectionActions';
-import { boxOf, idsInBox, removeSelection, translate } from '../draw/selection';
+import { boxOf, idsInBox, removeSelection, rotate, translate } from '../draw/selection';
 import { KeysSheet } from './KeysSheet';
 import { makeTools } from './registry';
 import { MoreBar, TopBar } from './TopBar';
@@ -70,6 +72,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const [snapOff, setSnapOff] = useState<Partial<Record<SnapToggle, boolean>>>(() => { try { return JSON.parse(localStorage.getItem(SNAP_KEY) ?? '{}'); } catch { return {}; } });
   const altDown = useRef(false);
   const flash = useRef<WorldPoint | null>(null);
+  // EDIT-19: the long-press menu, and the two-finger turn
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const twist = useMemo(() => stepTurner(15), []);
   const [, setTick] = useState(0);
   // EDIT-02: the layer changed (the same editor, other tools): start the layer's first tool, keep everything else
   const shownMode = useRef(mode);
@@ -258,6 +263,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
       tool.up?.(ctx, { w, start: s, tol: tol(), shift: !!e?.shiftKey });
     },
     onCancel: () => { tool.cancel?.(ctx); start.current = null; },
+    onLongPress: (w: WorldPoint, screen: { x: number; y: number }) => setMenu({ at: w, screen }),
+    // two fingers turning a selection turn it in steps of 15 degrees
+    onTwist: (deg: number) => twist(deg, live.current.selection.filter((id) => !isRoomId(id)), (ids, step) => edit((p) => rebuildPlan(rotate(p, ids, step)), 'Turn selection', `twist:${ids.join(',')}`)),
   };
 
   const selectedRoom = useMemo(() => (plan && isRoomId(selectedId) ? roomInfoAt(plan, roomPoint(selectedId)) : null), [plan, selectedId]);
@@ -351,7 +359,9 @@ export function Editor({ mode }: { mode: EditorMode }) {
       <div className="editor">
         {vertical ? toolbar : null}
         <div className="editor-col">
-          <div className="canvas-area">
+          <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
+            {/* EDIT-19: on a phone the primary action sits within reach of the thumb */}
+            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Mark →' : 'Run →'}</button>
             <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {mode === 'draw' ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(apply, label) => edit(apply, label)} /> : null}
@@ -367,7 +377,13 @@ export function Editor({ mode }: { mode: EditorMode }) {
           {!vertical ? toolbar : null}
           {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
         </div>
-        {keysOpen ? <KeysSheet tools={tools} onClose={() => setKeysOpen(false)} /> : null}
+        {menu && plan ? (
+        <ContextMenu menu={menu} plan={plan} mode={mode} tol={tol()} close={() => setMenu(null)}
+          select={(id) => ctx.select(id)} edit={(id) => { changeTool('select'); ctx.select(id); const f = formFor(plan, id); if (f) setDlg(f); }}
+          remove={(id) => edit((p) => withoutObject(p, id), `Delete ${objectName(plan, id)}`)}
+          duplicate={(id) => { ctx.setSelection([id]); selCommands.duplicate(); }} paste={() => selCommands.paste()} canPaste={hasClipboard()} fit={fitPlan} />
+      ) : null}
+      {keysOpen ? <KeysSheet tools={tools} onClose={() => setKeysOpen(false)} /> : null}
       {dlg ? (
           <DockedForms.Provider value>
             <InspectorContent key={dlgKey.current} dlg={dlg} plan={plan} edit={edit} say={say} fitPlan={fitPlan}
