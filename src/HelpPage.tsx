@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { APP, MONTE_CARLO } from './constants';
 import { INTENDED_USE } from './intendedUse';
 import { CAMERA_PRIVACY } from './scan/CameraPrivacy';
+import { HELP_SECTIONS, HELP_TOPICS, sectionAnchor, type HelpSection, type HelpTab } from './help/topics';
 
-type Tab = 'project' | 'guide' | 'build';
+type Tab = HelpTab;
 const TABS: { id: Tab; label: string }[] = [
   { id: 'project', label: 'About' },
   { id: 'guide', label: 'How to use it' },
@@ -20,7 +21,7 @@ function Project() {
         a hall or event venue you draw, or a district of India threatened by a flood, cyclone or earthquake) and it answers a question that is usually
         guessed: <em>if everyone has to leave at once, how long does it take, who gets stuck, and what is the cheapest change that helps?</em>
       </p>
-      <h2>The mathematics inside</h2>
+      <h2 id={sectionAnchor('maths')}>The mathematics inside</h2>
       <ul>
         <li><strong>Nobody walks into the person in front.</strong> People move in continuous space with the collision-free speed model (Tordeux, Chraibi and Seyfried 2016): each heads along the quickest route, steers away from neighbours and walls, and walks no faster than the gap to the person ahead allows. A packed corridor is slow and an empty one is fast because of that rule, not because a curve says so; the result is checked against the Weidmann (1993) curve.</li>
         <li><strong>Walls are exact.</strong> Walls, door openings and furniture are kept as exact lines that nobody can cross, so a 0.9 m door is 0.9 m wide.</li>
@@ -64,7 +65,7 @@ function Project() {
 function Guide() {
   return (
     <div data-testid="help-guide">
-      <h2>The five steps</h2>
+      <h2 id={sectionAnchor('steps')}>The five steps</h2>
       <ol>
         <li><strong>Describe the space</strong> (three ways, below).</li>
         <li><strong>Mark it</strong>: where the exits are, where people are, where fire starts.</li>
@@ -74,7 +75,7 @@ function Guide() {
       </ol>
 
       <h2>1 · Describe the space</h2>
-      <h3>Scan a room (phone)</h3>
+      <h3 id={sectionAnchor('scan')}>Scan a room (phone)</h3>
       <p>Several ways, from most complete to simplest. All of them end in the same plan, which you can correct afterwards.</p>
       <ol>
         <li><strong>Scan the whole room (Android, Chrome):</strong> press Start and walk slowly round the room with the camera on the walls, tilting up and down so it sees the walls above the furniture and the floor. The small plan fills in as you go: green walls are measured, red dashed walls are guesses, so go back to anything red. Look through each doorway for a moment. On the check screen you can square up the corners and keep or drop each doorway and the furniture. This has been tested on simulated rooms, not yet on a real phone: check one wall with a tape.</li>
@@ -86,7 +87,7 @@ function Guide() {
         <li><strong>Aim from one spot:</strong> enter your phone height, aim at each floor corner and tap. Every corner must be visible from where you stand.</li>
       </ol>
       <p>After scanning you may set the true scale by tapping two points whose real distance you know (a door is about 0.9 m), or skip it if the size already looks right.</p>
-      <h3>Draw a layout</h3>
+      <h3 id={sectionAnchor('draw')}>Draw a layout</h3>
       <ol>
         <li><em>Wall</em>: drag to draw one, or tap points to chain walls; tap the last point again to stop. Draw the <strong>outer shell first</strong> and close it.</li>
         <li><em>Door</em>: tap a wall to place a door and give its width. A door in an <strong>interior</strong> wall is only a passage.</li>
@@ -96,7 +97,7 @@ function Guide() {
         <li><em>Calibrate</em>: if you traced a picture, tap two points whose real distance you know.</li>
         <li>Continue to marking when the outline is closed.</li>
       </ol>
-      <h3>Use the map (disasters)</h3>
+      <h3 id={sectionAnchor('map')}>Use the map (disasters)</h3>
       <ol>
         <li>Choose the disaster: flood, cyclone or earthquake.</li>
         <li>Tap the map where it begins (or type latitude and longitude) and set its strength. Flood: rainfall in mm. Cyclone: category, heading, forward speed and warning time. Earthquake: magnitude and fault direction.</li>
@@ -104,7 +105,7 @@ function Guide() {
         <li>Press <em>Begin evacuation simulation</em>. A ten-second replay shows the hazard spreading across the map with a clock. The result then shows how many people were <em>ordered to leave</em> and how many shelter in place, which shelters overload, and which road everybody depends on. A longer warning time usually saves far more people than any shelter.</li>
       </ol>
 
-      <h2>2 · Mark it</h2>
+      <h2 id={sectionAnchor('mark')}>2 · Mark it</h2>
       <dl>
         <dt>Exit</dt>
         <dd>Tap a <strong>door on the outermost wall</strong>. Only doors in the outer shell lead outside. A door between two rooms is not an exit, so people must keep walking to the real way out.</dd>
@@ -123,7 +124,7 @@ function Guide() {
         <dd>Select to inspect or change something; Erase to delete it.</dd>
       </dl>
 
-      <h2>3 · Move around a large plan</h2>
+      <h2 id={sectionAnchor('navigate')}>3 · Move around a large plan</h2>
       <ul>
         <li><strong>Pan:</strong> drag on empty canvas (with no drawing tool active), hold <span className="key">Space</span> and drag, choose the <em>Pan</em> tool, or use two fingers / the trackpad.</li>
         <li><strong>Zoom:</strong> pinch, <span className="key">Ctrl</span> + scroll, or the <span className="key">+</span> / <span className="key">−</span> buttons.</li>
@@ -131,7 +132,7 @@ function Guide() {
         <li>On very large sites the simulation uses a coarser grid; the app tells you when it does.</li>
       </ul>
 
-      <h2>4 · Read the results</h2>
+      <h2 id={sectionAnchor('results')}>4 · Read the results</h2>
       <ul>
         <li><strong>P50</strong> is the time by which half the people are out; <strong>P95</strong> is the time by which 95 out of 100 are out. P95 is the one that matters for safety.</li>
         <li>The <strong>density map</strong> shows where crowds get thick; anything over 3.5 people per m² is dangerous.</li>
@@ -141,7 +142,15 @@ function Guide() {
         <li data-testid="help-two-kinds"><strong>Uncertainty</strong> shows two bands. The first comes from not knowing this crowd exactly (how quickly it reacts, how fast it walks, how many people a door passes) and would shrink if those were measured. The second comes from one evacuation differing from the next with the same crowd, because who stands where and who reaches a door first changes every time; better data cannot remove it. The tornado chart says which unknown moves the answer most, so you know what is worth measuring.</li>
       </ul>
 
-      <h2>If something goes wrong</h2>
+      <h2 id={sectionAnchor('settings')}>Settings</h2>
+      <p>Under <em>Settings</em> on the home screen. They apply everywhere and are kept on this device.</p>
+      <dl data-testid="help-settings">
+        {Object.entries(HELP_TOPICS).filter(([id]) => id.startsWith('setting.')).map(([id, tp]) => (
+          <div key={id}><dt>{tp.title}</dt><dd>{tp.what}</dd></div>
+        ))}
+      </dl>
+
+      <h2 id={sectionAnchor('trouble')}>If something goes wrong</h2>
       <ul>
         <li>The camera will not start: allow camera access in the browser, or use <em>Draw a layout</em>.</li>
         <li>Nothing is marked as an exit: an exit must be on the outermost, closed wall.</li>
@@ -161,13 +170,13 @@ function Build() {
         <dt>Model</dt><dd>{APP.modelVersion}</dd>
         <dt>Works offline</dt><dd>Yes, after the first load. Plans are stored on this device only.</dd>
       </dl>
-      <h2>Data and assumptions</h2>
+      <h2 id={sectionAnchor('data')}>Data and assumptions</h2>
       <ul>
         <li><strong>Map data tier: fallback.</strong> Census 2011 district population (spread evenly over each district), elevation at about 18 km, a skeleton of major roads, and towns of 50,000+ as shelters. Flood and surge extents, shelter loads and road bottlenecks are indicative.</li>
         <li><strong>Assumed, not measured:</strong> shelter capacity (10 % of a town’s population), the share of people ordered to leave, the smoke dose times, group sizes and how long companions wait for each other. Behaviour is not yet calibrated against recorded drills.</li>
         <li><strong>“Caught on the way”</strong> on the map path means exposed to the hazard on a road when it arrived. It is not a death count.</li>
       </ul>
-      <h2>Privacy</h2>
+      <h2 id={sectionAnchor('privacy')}>Privacy</h2>
       <div data-testid="help-privacy">
         <p>There are no accounts, no analytics and no advertising. Plans, results, reports and settings are stored in this browser on this device and nowhere else.</p>
         <p>The app makes no network request of its own after it has loaded, except one you ask for (for example downloading a language model for the optional re-wording). A test in the app's build fails if any other request leaves the device.</p>
@@ -181,8 +190,32 @@ function Build() {
   );
 }
 
+/** The Help page's tabs and text; `focus` opens the tab holding that section and scrolls to it (DOC-02). */
+export function HelpBody({ focus }: { focus?: HelpSection }) {
+  const [tab, setTab] = useState<Tab>(focus ? HELP_SECTIONS[focus].tab : 'project');
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    box.current?.querySelector(`#${sectionAnchor(focus)}`)?.scrollIntoView({ block: 'start' });
+  }, [focus]);
+  return (
+    <div ref={box}>
+      <div className="help-tabs" role="tablist" aria-label="Help sections">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} data-testid={`help-tab-${t.id}`} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'project' ? <Project /> : tab === 'guide' ? <Guide /> : <Build />}
+    </div>
+  );
+}
+
 export function HelpPage() {
-  const [tab, setTab] = useState<Tab>('project');
+  // /help#help-draw opens the tab that holds that section
+  const hash = useLocation().hash.replace(/^#help-/, '');
+  const focus = hash in HELP_SECTIONS ? (hash as HelpSection) : undefined;
   return (
     <div className="screen">
       <header className="topbar">
@@ -190,14 +223,7 @@ export function HelpPage() {
         <h2>Help</h2>
       </header>
       <main className="page help" aria-label="Help">
-        <div className="help-tabs" role="tablist" aria-label="Help sections">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} data-testid={`help-tab-${t.id}`} onClick={() => setTab(t.id)}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        {tab === 'project' ? <Project /> : tab === 'guide' ? <Guide /> : <Build />}
+        <HelpBody focus={focus} />
       </main>
     </div>
   );

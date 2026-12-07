@@ -518,3 +518,11 @@ table.scenarios td .btn { margin-bottom: 2px; }
 .door-capacity { font-size: 0.9rem; }
 .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.85rem; }
 .legend-ramp { display: inline-block; width: 120px; height: 10px; border-radius: 2px; border: 1px solid var(--rule); }
+
+/* ---- DOC-02 in-context help ---- */
+details.why.info .why-body .btn { margin-top: 2px; }
+.help-sheet { width: min(760px, 100%); }
+.help-sheet [id^='help-'] { scroll-margin-top: 56px; }
+.help-sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: sticky; top: -16px; background: var(--paper); padding: 4px 0; z-index: 1; }
+.help-sheet-head h3 { margin: 0; }
+.tabs-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

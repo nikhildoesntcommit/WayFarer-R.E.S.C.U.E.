@@ -14,6 +14,7 @@ import { logEvent } from '../diagnostics/log';
 import { countOut, drawFire, drawTraceFrame } from './visualiser';
 import { buildFires } from '../engine/hazards';
 import { rasterize } from '../engine/grid';
+import { Info } from '../help/Info';
 
 const PLAYBACK_X = 8; // preview plays at 8x real time
 
@@ -167,13 +168,13 @@ export function SimulationStage() {
               <span style={{ width: `${pct}%` }} />
             </span>
             <span className="row">
-              <span className="label">Trials</span> <span className="num">{progress?.completed ?? 0}/{runs}</span>
+              <span className="label">Trials</span> <Info topic="sim.trials" /> <span className="num">{progress?.completed ?? 0}/{runs}</span>
             </span>
             <span className="row">
-              <span className="label">P50</span> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}
+              <span className="label">P50</span> <Info topic="sim.p50" /> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}
             </span>
             <span className="row">
-              <span className="label">P95</span> {progress && Number.isFinite(progress.p95) ? <Num v={progress.p95} unit="s" digits={0} className="roll" key={`b${progress.completed}`} /> : '—'}
+              <span className="label">P95</span> <Info topic="sim.p95" /> {progress && Number.isFinite(progress.p95) ? <Num v={progress.p95} unit="s" digits={0} className="roll" key={`b${progress.completed}`} /> : '—'}
             </span>
           </div>
         </div>

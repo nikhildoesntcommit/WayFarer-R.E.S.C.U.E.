@@ -37,6 +37,7 @@ import { KeysSheet } from './KeysSheet';
 import { makeTools } from './registry';
 import { MoreBar, ToolStrip, TopBar } from './TopBar';
 import type { AreaShape, Dlg, EditorCtx, EditorMode, EditorTool, ToolId } from './types';
+import { Info } from '../help/Info';
 
 const GRID_STEPS = [0.25, 0.05, 0] as const;
 const SNAP_KEY = 'wayfarer.editor.snapOff';
@@ -376,7 +377,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           </div>
           {toast ? <div className="toast" role="status">{toast}</div> : null}
           {/* a fixed height (two lines), so changing tool never resizes the canvas under the pointer */}
-          <div className="subbar hintbar"><span className="muted" title={tool.hint(ctx)}>{tool.hint(ctx)}</span></div>
+          <div className="subbar hintbar"><span className="muted" title={tool.hint(ctx)}>{tool.hint(ctx)}</span> <Info topic={`tool.${tool.id}`} /></div>
           {!vertical ? toolbar : null}
           {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
         </div>

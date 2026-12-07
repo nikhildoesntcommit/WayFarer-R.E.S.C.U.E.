@@ -11,9 +11,10 @@ import { curvesCSV, resultJSON, resultTables, roomNames, seriesNames, tableCSV, 
 import { replayInWorker } from '../engine/replay';
 import { mapGridsZip } from './mapGrids';
 import { column, trialTable } from '../uq/table';
+import { Info } from '../help/Info';
 
-type Tab = 'time' | 'spread' | 'unknowns' | 'doors' | 'maps' | 'replay' | 'tables' | 'export';
-const TABS: { id: Tab; label: string }[] = [
+export type Tab = 'time' | 'spread' | 'unknowns' | 'doors' | 'maps' | 'replay' | 'tables' | 'export';
+export const TABS: { id: Tab; label: string }[] = [
   { id: 'time', label: 'Over time' }, { id: 'spread', label: 'Spread' }, { id: 'unknowns', label: 'Uncertainty' }, { id: 'doors', label: 'Doors' },
   { id: 'maps', label: 'Maps' }, { id: 'replay', label: 'Replay' }, { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
 ];
@@ -29,10 +30,13 @@ export function Workspace({ plan, result, analysis }: { plan: Plan; result: Simu
   const [tab, setTab] = useState<Tab>('time');
   return (
     <section className="panel workspace" aria-label="Results in detail" data-testid="workspace">
-      <div className="seg tabs" role="tablist" aria-label="Views">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)} data-testid={`tab-${t.id}`}>{t.label}</button>
-        ))}
+      <div className="tabs-row">
+        <div className="seg tabs" role="tablist" aria-label="Views">
+          {TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)} data-testid={`tab-${t.id}`}>{t.label}</button>
+          ))}
+        </div>
+        <Info topic={`results.tab.${tab}`} />
       </div>
       <div role="tabpanel">
         {tab === 'time' ? <OverTime plan={plan} result={result} analysis={analysis} /> : null}

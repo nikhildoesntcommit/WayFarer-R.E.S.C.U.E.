@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { describeEvidence } from '../ai/evidence';
 import { describeAction } from '../ai/findings';
 import type { Finding, FindingAction, Plan } from '../types';
+import { Info } from '../help/Info';
 
 type Filter = 'all' | Finding['severity'];
 
@@ -14,8 +15,9 @@ export function FindingsPanel({ findings, plan, runs, onTry }: { findings: Findi
 
   return (
     <section aria-label="Findings">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
         <h2>Findings</h2>
+        <Info topic="results.findings" />
       </div>
       <div className="filters" role="group" aria-label="Filter findings">
         {(['all', 'critical', 'warning', 'note'] as const).map((f) => (

@@ -23,6 +23,10 @@ with its state and the test that proves it.
   and moving or selecting many objects no longer costs time in proportion to the square of their number: on a plan of
   2,000 walls the longest pause fell from 149 ms to under 50 ms.
 
+- **In-context help (DOC-02).** Every tool, result view, simulation figure and setting has a short “what is this” behind
+  a **?**, with *More* opening the right part of the Help page over the screen instead of leaving it. A test fails if
+  anything in the interface is left without one.
+
 ### Fixed
 - Tapping two points on the Calibrate screen did nothing, so a scan could not be rescaled with a tape measurement
   (present since version 3).

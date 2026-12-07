@@ -7,6 +7,7 @@ import type { Finding, Plan, SimulationResult } from '../types';
 import { fmtRange } from '../utils/stats';
 import { IndicatorTiles, useAnalysis } from './Indicators';
 import { Why, type FigureKey } from './provenance';
+import { Info } from '../help/Info';
 
 export function statusKind(s: ReturnType<typeof overallStatus>): 'pass' | 'warn' | 'critical' {
   return s === 'PASS' ? 'pass' : s === 'CRITICAL' ? 'critical' : 'warn';
@@ -46,7 +47,12 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
         </div>
         {isMap ? <Stamp kind={statusKind(status)}>{status}</Stamp> : null}
       </div>
-      {analysis ? <IndicatorTiles indicators={analysis.indicators} /> : null}
+      {analysis ? (
+        <>
+          <div className="label" style={{ marginTop: 10 }}>Indicators <Info topic="results.indicators" /></div>
+          <IndicatorTiles indicators={analysis.indicators} />
+        </>
+      ) : null}
 
       <table className="data" style={{ marginTop: 10 }}>
         <tbody>

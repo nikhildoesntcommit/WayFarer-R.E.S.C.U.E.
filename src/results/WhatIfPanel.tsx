@@ -4,6 +4,7 @@ import { Modal, Num } from '../components/Modal';
 import { MONTE_CARLO } from '../constants';
 import { useApp } from '../store';
 import type { Finding, FindingAction, Plan, SimulationResult } from '../types';
+import { Info } from '../help/Info';
 
 function Delta({ before, after, unit = 's', lowerIsBetter = true, digits = 0 }: { before: number; after: number; unit?: string; lowerIsBetter?: boolean; digits?: number }) {
   const d = after - before;
@@ -66,7 +67,7 @@ export function WhatIfPanel({
       {actionable.length === 0 ? <p className="muted">None of the findings carries an automatic change to test.</p> : null}
       {!initial ? (
         <div className="field">
-          <label className="label" htmlFor="whatif-pick">Change to test</label>
+          <label className="label" htmlFor="whatif-pick">Change to test</label> <Info topic="results.whatif" />
           <select
             id="whatif-pick"
             value={picked ? actionable.findIndex((f) => f.id === picked.finding.id) : -1}
