@@ -60,13 +60,11 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
         a.preMovementDelay = noPre ? a.preMovementDelay : latest + GROUPS.gatherS;
         if (k > 0) {
           a.startCell = lead.startCell;
-          const gx = lead.x + (rng.next() - 0.5) * GROUPS.spreadM;
-          const gy = lead.y + (rng.next() - 0.5) * GROUPS.spreadM;
-          // companions stand together, but never on the other side of a wall from each other
-          const gc = cellOfPoint(ctx.grid, gx, gy);
-          const okSpot = gc !== null && areaCells.has(gc.row * ctx.grid.cols + gc.col) && !moveBlocked(ctx.grid.solid, lead.x, lead.y, gx, gy);
-          a.x = okSpot ? gx : lead.x;
-          a.y = okSpot ? gy : lead.y;
+          const dx = (rng.next() - 0.5) * GROUPS.spreadM;
+          const dy = (rng.next() - 0.5) * GROUPS.spreadM;
+          const spot = companionSpot(ctx, areaCells, lead.x, lead.y, dx, dy, k);
+          a.x = spot.x;
+          a.y = spot.y;
           // a wheelchair user with no way out keeps that (-1) rather than following companions through a door it cannot pass
           if (!(a.kind === 3 && ctx.narrowForChair && a.exitIdx < 0)) { a.exitChoice = lead.exitChoice; a.exitIdx = lead.exitIdx; }
           a.perceive = lead.perceive; a.replans = lead.replans;
@@ -75,6 +73,28 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
     }
     i += size;
   }
+}
+
+/**
+ * Where a companion stands: the drawn offset from the group's first member if that spot is in the same people area and
+ * not behind a wall; otherwise the same offset mirrored, then halved, then a ring of spots round the first member. Only
+ * when none is usable does the companion stand at the first member's own spot. The random draws are the same whatever
+ * is chosen, so paired runs stay paired. (Before 7 December 2026 a companion whose drawn spot fell on furniture stood
+ * exactly on the first member, and in seated halls such pairs could lock each other in place for the rest of the run.)
+ */
+function companionSpot(ctx: SimContext, areaCells: Set<number>, lx: number, ly: number, dx: number, dy: number, k: number): { x: number; y: number } {
+  const ok = (x: number, y: number) => {
+    const c = cellOfPoint(ctx.grid, x, y);
+    return c !== null && areaCells.has(c.row * ctx.grid.cols + c.col) && !moveBlocked(ctx.grid.solid, lx, ly, x, y);
+  };
+  const tries: [number, number][] = [[dx, dy], [-dx, dy], [dx, -dy], [-dx, -dy], [dx / 2, dy / 2], [-dx / 2, -dy / 2]];
+  const r = Math.max(GROUPS.spreadM / 2, 0.35);
+  for (let q = 0; q < 8; q++) {
+    const ang = ((q + 2 * k) * Math.PI) / 4; // each companion of a group starts round the ring at a different place
+    tries.push([r * Math.cos(ang), r * Math.sin(ang)]);
+  }
+  for (const [ox, oy] of tries) if ((ox !== 0 || oy !== 0) && ok(lx + ox, ly + oy)) return { x: lx + ox, y: ly + oy };
+  return { x: lx, y: ly };
 }
 
 const clampU = (v: number): number => Math.min(UNCERTAINTY.clampHi, Math.max(UNCERTAINTY.clampLo, v));

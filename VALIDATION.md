@@ -19,7 +19,7 @@ Same corridor marked as stairs (speed factor 0.5): **62.07 s** (hand calculation
 | Door width (m) | SFPE capacity (p/s) | Flow with the SFPE limit (p/s) | Flow the movement model gives on its own (p/s) | ...per metre of width (p/m/s) |
 |---|---|---|---|---|
 | 0.8 | 0.65 | 0.65 | 1.51 | 1.88 |
-| 1.0 | 0.91 | 0.91 | 2.11 | 2.11 |
+| 1.0 | 0.91 | 0.91 | 2.17 | 2.17 |
 | 1.2 | 1.17 | 1.17 | 2.63 | 2.19 |
 | 1.8 | 1.95 | 1.95 | 4.07 | 2.26 |
 | 2.4 | 2.73 | 2.73 | 4.93 | 2.05 |
@@ -50,7 +50,7 @@ a difference between settings is the discretisation error, with its 95 % interva
 
 | time step (s) | Mean time out (s) | Last person out (s) |
 |---|---|---|
-| 0.2 | 59.4 | 344.1 |
+| 0.2 | 59.1 | 338.5 |
 | 0.1 | 51.9 | 106.8 |
 | 0.05 | 52.0 | 106.7 |
 
@@ -64,20 +64,20 @@ Default against the finest: mean time -0.2 % ± 0.3 %, last person out 0.2 % ± 
 
 Default against the finest: mean time -0.2 % ± 0.3 %, last person out -1.1 % ± 1.6 %. Observed order of convergence: mean within noise, last out within noise.
 
-Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At 0.2 s the model breaks down (the last person is out after 344 s instead of about 107 s): the collision-free model needs a step no longer than 0.1 s, and the app offers no other.
+Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At 0.2 s the model breaks down (the last person is out after 338 s instead of about 107 s): the collision-free model needs a step no longer than 0.1 s, and the app offers no other.
 
 Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.
 
 | Trials | 95th percentile (s) | Half-width of its interval (s) |
 |---|---|---|
-| 40 | 307.1 | 7.31 |
-| 80 | 309.0 | 4.17 |
-| 160 | 308.4 | 2.78 |
-| 320 | 307.4 | 2.24 |
+| 40 | 307.1 | 8.20 |
+| 80 | 309.2 | 4.66 |
+| 160 | 308.3 | 2.78 |
+| 320 | 307.4 | 2.25 |
 
-The half-width falls as trials^-0.57 (theory: trials^-0.5).
+The half-width falls as trials^-0.64 (theory: trials^-0.5).
 
-Seeds: 200 trials each from five master seeds give 304.7, 306.9, 306.0, 306.8, 305.7 s; every interval overlaps every other.
+Seeds: 200 trials each from five master seeds give 304.7, 306.9, 306.0, 306.7, 305.7 s; every interval overlaps every other.
 Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).
 
 ## 5. Walls, interior doors and corners
@@ -198,7 +198,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `bottleneck-width`, emergent.* 150 people leave a 10 m square room through a passage 4 m long into a second room. Passage 0.8, 1.0 and 1.2 m clear. No door limit applies to a passage between walls, so this is the movement model alone.
 
 - Expected: flow rises with width.
-- Measured: 0.8 m: 0.79 persons/s (0.99 per metre); 1.0 m: 1.07 persons/s (1.07 per metre); 1.2 m: 1.57 persons/s (1.31 per metre).
+- Measured: 0.8 m: 0.79 persons/s (0.99 per metre); 1.0 m: 1.07 persons/s (1.07 per metre); 1.2 m: 1.54 persons/s (1.28 per metre).
 - **Met.**
 
 ### A longer passage takes longer to clear the room behind it

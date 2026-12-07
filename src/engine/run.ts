@@ -180,6 +180,11 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const nbDy = new Float64Array(256);
   const nbD = new Float64Array(256);
   const nbL = new Float64Array(256);
+  const nbJ = new Int32Array(256);
+  // where each person was when they last got somewhere (moved `heldMoveM` net), and when
+  const heldX = new Float64Array(N).fill(NaN);
+  const heldY = new Float64Array(N);
+  const heldSince = new Float64Array(N);
 
   let epochI = 0;
   let epoch = hazards.epochs[0]!;
@@ -741,7 +746,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
               }
               if (gap < 0) { pushX -= ux * -gap * 0.5; pushY -= uy * -gap * 0.5; }
             }
-            if (cnt < 256) { nbDx[cnt] = ddx; nbDy[cnt] = ddy; nbD[cnt] = d; nbL[cnt] = lij; cnt++; }
+            if (cnt < 256) { nbDx[cnt] = ddx; nbDy[cnt] = ddy; nbD[cnt] = d; nbL[cnt] = lij; nbJ[cnt] = j; cnt++; }
           }
         }
 
@@ -906,6 +911,54 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         if (nci < 0 || (!epoch.walk[nci] && epoch.walk[ci] && !grid.wallBlocked[nci])) moved = false;
         else if (!epoch.walk[nci] && !grid.walk[nci] && !grid.wallBlocked[nci] && grid.walk[ci]) moved = false;
         else { x[i] = nx; y[i] = ny; cell[i] = nci; }
+      }
+      // Stand-offs. Two people can hold each other in place for good where the movement model gives neither a way past:
+      // pushed against the end of a row of seats by the person behind, or meeting head-on in the gap between two rows
+      // (found 7 December 2026: up to 13 % of trials in the cinema template ended with people still inside). Real
+      // people squeeze past. So when a person and everybody near them (at most two people) have got nowhere
+      // (`heldMoveM`) for `heldAfterS`, the person takes a slow step towards the neighbouring floor cell nearest their
+      // exit, and the other person does not stop it. Walls and furniture are respected as always; never next to a door,
+      // so a door's capacity is kept; and a queue or a crowd, where the people ahead are moving, is not affected.
+      if (!(hyp(px - heldX[i]!, py - heldY[i]!) < CSM.heldMoveM)) { heldX[i] = px; heldY[i] = py; heldSince[i] = t; }
+      // a stand-off: held, and so is everybody near (in a queue the people ahead are getting somewhere)
+      let standoff = !nearDoor && nAll <= 2 && t - heldSince[i]! > CSM.heldAfterS;
+      for (let k = 0; standoff && k < cnt; k++) if (nbD[k]! <= rad && !(t - heldSince[nbJ[k]!]! > CSM.heldAfterS)) standoff = false;
+      if (standoff) {
+        const vSqueeze = vFree * CSM.squeezeFactor;
+        // the direction: towards the neighbouring floor cell nearest the exit (not the smoothed route direction, which
+        // can cut the corner of a closed area); the next best if a wall is in the way
+        {
+          const r0 = (ci / cols) | 0;
+          const c0 = ci - r0 * cols;
+          let tried = 0;
+          let lastBest = -Infinity;
+          while (tried++ < 8) {
+            let best = -1;
+            let bestT = T[ci]!;
+            for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+              if (dr === 0 && dc === 0) continue;
+              const rr = r0 + dr, cc = c0 + dc;
+              if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+              const n = rr * cols + cc;
+              const tn = T[n]!;
+              if (!epoch.walk[n] || !(tn < bestT) || tn <= lastBest) continue;
+              best = n; bestT = tn;
+            }
+            if (best < 0) break;
+            lastBest = bestT;
+            const br = (best / cols) | 0;
+            const gx = grid.originX + (best - br * cols + 0.5) * m - px;
+            const gy = grid.originY + (br + 0.5) * m - py;
+            const gl = hyp(gx, gy) || 1;
+            const va = vSqueeze;
+            const qx = px + (gx / gl) * va * dti;
+            const qy = py + (gy / gl) * va * dti;
+            if (moveBlocked(solid, px, py, qx, qy)) continue;
+            const qc = cellOfPoint(grid, qx, qy);
+            const qci = qc ? qc.row * cols + qc.col : -1;
+            if (qci >= 0 && (epoch.walk[qci] || !epoch.walk[ci])) { nx = qx; ny = qy; x[i] = qx; y[i] = qy; cell[i] = qci; moved = true; break; }
+          }
+        }
       }
       const stepLen = moved ? hyp(nx - px, ny - py) : 0;
       // time lost in this step: the shortfall against what this person would have walked here with nobody about

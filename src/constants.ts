@@ -211,6 +211,10 @@ export const CSM = {
   crawlSteps: 3,
   squeezeBelowM: 0.22, // m from a wall: closer than this on both sides is a gap a person has to sidle through
   squeezeFactor: 0.3, // speed in such a gap, as a share of free speed (ASSUMED)
+  // a person who has not got `heldMoveM` from where they were for `heldAfterS`, with at most two people near, steps
+  // straight along the route (a standoff at the end of a row of seats; not a queue, which is dense)
+  heldAfterS: 5,
+  heldMoveM: 0.3,
   exitAimM: 0.75, // m from the target door within which a person walks straight at the opening
 } as const;
 

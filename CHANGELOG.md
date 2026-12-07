@@ -32,6 +32,16 @@ proves it where one applies.
   (present since version 3).
 - A time saved in a plan file (when the plan was made, when a room was scanned) could come back a fraction of a
   millisecond off.
+- **People could be left inside a seated hall although they had a way out.** In the cinema template 24 of 200 trials
+  ended with someone still inside (0.35 people per trial), in the assembly hall 5 of 200; the results reported them
+  as having no usable way out. Two causes: a companion whose drawn starting spot fell on a bench started exactly on top
+  of the first member of the group; and two people at the end of a row of seats, or meeting head-on between two rows,
+  could hold each other in place for good. Companions now start on a free spot beside each other, and when two people
+  and everyone near them have got nowhere for 5 s, one squeezes past towards the exit (never by a door, never through
+  furniture; queues and crowds are unaffected). Every template now gets everyone out in all 200 trials. The cinema's
+  95th-percentile time falls 7 %; other templates move by under 3 %. All 138 validation figures stay within their
+  locks except the fitted rate at which the confidence interval narrows with more trials (−0.55 to −0.64, theory
+  −0.5), whose lock was moved in the same commit. `src/engine/__tests__/standoff.test.ts` replays the trials that failed.
 
 ## [4.3.0] — 2026-12-07
 
