@@ -3,6 +3,7 @@
  * usage: npm run validate
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { VV_CASES } from '../src/engine/vv/cases';
 import { APP, CSM, PRE_MOVEMENT, SIM } from '../src/constants';
 import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow } from '../src/engine/__tests__/cases';
 import { convergenceLadders, trialConvergence } from '../src/engine/vv/numerics';
@@ -132,4 +133,15 @@ mkdirSync('docs/vv', { recursive: true });
 writeFileSync('docs/vv/matrix.md', matrixDocument(vvRuns));
 mkdirSync('test-results', { recursive: true });
 writeFileSync('test-results/vv-figures.json', `${JSON.stringify(FIG, null, 1)}\n`);
+// what Help ("What was measured") and the report's validation section show: the same record, in brief
+const summary = {
+  note: 'Written by npm run validate (scripts/validate.ts) from the same run as VALIDATION.md. Do not edit by hand.',
+  figures: Object.keys(FIG).length,
+  routing: { cases: routingCases().length, worstErrorPct: Math.round(worstNow * 100) / 100, gatePct: 1.5 },
+  cases: VV_CASES.map((c) => {
+    const o = vvRuns.find((r) => r.id === c.id)!.outcome;
+    return { id: c.id, title: c.title, kind: c.kind, met: o.pass, expected: o.expected, measured: o.measured, ...(c.knownDeviation ? { knownDeviation: c.knownDeviation } : {}) };
+  }),
+};
+writeFileSync('src/engine/vv/summary.json', `${JSON.stringify(summary, null, 1)}\n`);
 console.log(L.join('\n'));

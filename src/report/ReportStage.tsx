@@ -11,6 +11,7 @@ import { buildReport, reportJSON } from './generator';
 import './print.css';
 import { downloadText } from '../utils/download';
 import { scanQualityRows } from '../scan/scanInfo';
+import { ALL_SECTIONS, REPORT_SECTIONS, type ReportSection } from './pdfReport';
 
 /** REP-02: the three roles a checked document carries. */
 const SIGNOFF_ROLES = [
@@ -23,6 +24,8 @@ export function ReportStage() {
   const nav = useNavigate();
   const { plan, scenario, result, findings, signoff, setSignoff, hydrated } = useApp();
   const [dataTier, setDataTier] = useState<string | undefined>();
+  const [sections, setSections] = useState<Set<ReportSection>>(() => new Set(ALL_SECTIONS));
+  const [pdf, setPdf] = useState<{ state: 'idle' | 'working' | 'done' | 'error'; note?: string }>({ state: 'idle' });
 
   useEffect(() => {
     if (!hydrated) return;
@@ -47,6 +50,22 @@ export function ReportStage() {
     downloadText(`wayfarer-${(model.title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-seed${seed}.json`, reportJSON({ plan, scenario, result, findings, model }));
   };
 
+  // REP-01: the PDF is made here, on the device; its code and fonts load only when asked for
+  const downloadPdf = async () => {
+    setPdf({ state: 'working' });
+    const t0 = performance.now();
+    try {
+      const [{ buildPdfReport }, { loadReportFonts }] = await Promise.all([import('./pdfReport'), import('./pdf/fonts')]);
+      const fonts = await loadReportFonts();
+      const bytes = await buildPdfReport({ plan, scenario, result, findings, analysis, model, signoff, now: new Date(), sections: ALL_SECTIONS.filter((k) => sections.has(k)) }, fonts);
+      downloadText(`wayfarer-${(model.title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-seed${seed}.pdf`, bytes, 'application/pdf');
+      setPdf({ state: 'done', note: `PDF made on this device in ${((performance.now() - t0) / 1000).toFixed(1)} s (${Math.round(bytes.length / 1024)} KB).` });
+    } catch (e) {
+      setPdf({ state: 'error', note: `The PDF could not be made: ${(e as Error).message}` });
+    }
+  };
+  const toggle = (k: ReportSection) => setSections((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+
   return (
     <div className="screen">
       <header className="topbar">
@@ -61,9 +80,23 @@ export function ReportStage() {
           </label>
         ))}
         <span style={{ flex: 1 }} />
-        <button className="btn primary" onClick={() => window.print()} data-testid="print">Print / Save PDF</button>
+        <button className="btn primary" onClick={() => void downloadPdf()} disabled={pdf.state === 'working' || sections.size === 0} data-testid="download-pdf">
+          {pdf.state === 'working' ? 'Making the PDF…' : 'Download PDF'}
+        </button>
+        <button className="btn" onClick={() => window.print()} data-testid="print">Print</button>
         <button className="btn" onClick={download} data-testid="share-json">Share JSON</button>
       </div>
+      <details className="report-sections" data-testid="report-sections">
+        <summary>Sections in the PDF ({sections.size} of {ALL_SECTIONS.length})</summary>
+        <div className="report-section-list">
+          {ALL_SECTIONS.map((k) => (
+            <label key={k} className="check">
+              <input type="checkbox" checked={sections.has(k)} onChange={() => toggle(k)} data-testid={`section-${k}`} /> {REPORT_SECTIONS[k]}
+            </label>
+          ))}
+        </div>
+      </details>
+      {pdf.note ? <p className={`report-pdf-note${pdf.state === 'error' ? ' danger' : ''}`} role="status" data-testid="pdf-status">{pdf.note}</p> : null}
       <div className="page" style={{ maxWidth: 'none' }}>
         <article className="report-sheet" data-testid="report">
           <header className="report-head">

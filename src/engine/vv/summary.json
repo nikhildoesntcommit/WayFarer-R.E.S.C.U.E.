@@ -1,0 +1,148 @@
+{
+ "note": "Written by npm run validate (scripts/validate.ts) from the same run as VALIDATION.md. Do not edit by hand.",
+ "figures": 138,
+ "routing": {
+  "cases": 20,
+  "worstErrorPct": 0.83,
+  "gatePct": 1.5
+ },
+ "cases": [
+  {
+   "id": "door-drain",
+   "title": "A crowd waiting at a door drains at the door's capacity",
+   "kind": "analytical",
+   "met": true,
+   "expected": "44.0 s from the 10th to the 50th person (40 / 0.91 persons/s), within 2 %",
+   "measured": "44.0 s (0.0 % off)"
+  },
+  {
+   "id": "served-queue",
+   "title": "A door fed at a known rate: a queue forms only when people arrive faster than it serves",
+   "kind": "analytical",
+   "met": true,
+   "expected": "10th to 40th person: 33.0 s when fed faster than the door serves, 65.9 s when fed more slowly; each within 2 %",
+   "measured": "33.0 s (0.1 % off) and 66.4 s (0.7 % off)"
+  },
+  {
+   "id": "corridor-speed",
+   "title": "Keeping an assigned walking speed in a corridor",
+   "kind": "analytical",
+   "met": true,
+   "expected": "40.0 s, within 2 % at either angle and on any grid",
+   "measured": "40.00 s at 0 degrees, 40.00 s at 45 degrees; 40.00 s on 0.5 m cells, 40.00 s at 45 degrees on 0.125 m cells"
+  },
+  {
+   "id": "premovement-assigned",
+   "title": "People start to move at their assigned time",
+   "kind": "analytical",
+   "met": true,
+   "expected": "nobody moves before their time; everyone is moving within one recording interval (0.5 s) of it",
+   "measured": "earliest start 0.0 s relative to the assigned time, latest 0.0 s after it"
+  },
+  {
+   "id": "premovement-distribution",
+   "title": "Reaction times follow the stated distribution",
+   "kind": "analytical",
+   "met": true,
+   "expected": "distance below 0.036 (the 1-in-1,000 limit for 3000 draws); nobody later than the cut; about 1 % exactly at the cut",
+   "measured": "drilled: distance 0.018, latest 80 s (cut 80 s), 1.2 % at the cut; typical: distance 0.018, latest 209 s (cut 209 s), 1.2 % at the cut; slow: distance 0.018, latest 579 s (cut 579 s), 1.2 % at the cut"
+  },
+  {
+   "id": "demographics",
+   "title": "Walking speeds follow the stated distribution for each kind of person",
+   "kind": "analytical",
+   "met": true,
+   "expected": "distance below 0.036 for each kind; every speed inside the stated range",
+   "measured": "adult: distance 0.031, range 0.80 to 1.80 m/s (allowed 0.80 to 1.80); child: distance 0.011, range 0.40 to 1.40 m/s (allowed 0.40 to 1.40); elderly: distance 0.014, range 0.40 to 1.20 m/s (allowed 0.40 to 1.20); wheelchair: distance 0.013, range 0.31 to 1.09 m/s (allowed 0.30 to 1.10)"
+  },
+  {
+   "id": "corner",
+   "title": "Movement round a corner without crossing a wall",
+   "kind": "analytical",
+   "met": true,
+   "expected": "all 20 pass the corner; no step crosses a wall",
+   "measured": "20 out, 0 left inside, 0 wall crossings, last out at 25.0 s"
+  },
+  {
+   "id": "exit-flow-limit",
+   "title": "Flow through a 1 m exit does not exceed the limit",
+   "kind": "analytical",
+   "met": true,
+   "expected": "never above 1.33 persons/s; with the door limit on, not above the door's capacity of 0.91 persons/s",
+   "measured": "0.89 persons/s over the whole period, 1.00 in the busiest 5 s (door limit on). With the limit off the movement model alone gives 1.90 persons/s, which is why the limit is kept on"
+  },
+  {
+   "id": "exit-allocation",
+   "title": "People use the exit they were allocated",
+   "kind": "analytical",
+   "met": true,
+   "expected": "all 23 leave by their allocated exit",
+   "measured": "23 of 23 out, 0 by the wrong exit (5 of them would have chosen the other exit if left to themselves)"
+  },
+  {
+   "id": "dynamic-exit",
+   "title": "An exit that closes is not used",
+   "kind": "analytical",
+   "met": true,
+   "expected": "exit 1 is never used; the person always gets out by exit 2",
+   "measured": "exit 1 used 0 times in 60 trials (the person had first chosen it in 38); out in 60"
+  },
+  {
+   "id": "large-room-doors",
+   "title": "Closing two of four exits roughly doubles the time to empty a large room",
+   "kind": "emergent",
+   "met": true,
+   "expected": "about twice as long with two exits (accepted here: 1.7 to 2.3 times)",
+   "measured": "303 s with four exits, 553 s with two: 1.82 times"
+  },
+  {
+   "id": "two-exit-choice",
+   "title": "Most people take the nearer exit, some the farther one",
+   "kind": "emergent",
+   "met": true,
+   "expected": "the nearer exit is preferred and a queue forms there; some people use the farther exit instead",
+   "measured": "66 % by the nearer exit (mean wait there 326 s), 34 % by the farther; all 1000 out in 734 s"
+  },
+  {
+   "id": "bottleneck-width",
+   "title": "A wider passage passes more people",
+   "kind": "emergent",
+   "met": true,
+   "expected": "flow rises with width",
+   "measured": "0.8 m: 0.79 persons/s (0.99 per metre); 1.0 m: 1.07 persons/s (1.07 per metre); 1.2 m: 1.54 persons/s (1.28 per metre)"
+  },
+  {
+   "id": "bottleneck-length",
+   "title": "A longer passage takes longer to clear the room behind it",
+   "kind": "emergent",
+   "met": true,
+   "expected": "the room empties later through the long passage",
+   "measured": "room empty at 112.5 s through the doorway (1.36 persons/s), 140.0 s through the corridor (1.07 persons/s)"
+  },
+  {
+   "id": "bottleneck-series",
+   "title": "Two identical passages in a row",
+   "kind": "emergent",
+   "met": true,
+   "expected": "everyone gets through; the second passage cannot pass more than the first delivers",
+   "measured": "first passage 1.41 persons/s, second 1.22 persons/s; at most 32 people in the middle room at once; all out at 143 s"
+  },
+  {
+   "id": "crowd-corner",
+   "title": "A large crowd round a corner takes between the shortest and the longest straight route",
+   "kind": "emergent",
+   "met": false,
+   "expected": "the corner result lies between the two straight results",
+   "measured": "107.4 s straight (34 m), 163.0 s round the corner, 121.1 s straight (46 m)",
+   "knownDeviation": "The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model. Congestion-aware routing (ENG-06) did not remove it: the measurement here is with it on. Calibration against the published corner experiments (ENG-04 with VV-11) is the next step."
+  },
+  {
+   "id": "flow-density",
+   "title": "Flow is lower in a very dense crowd than in a moderately dense one",
+   "kind": "emergent",
+   "met": true,
+   "expected": "speed falls as density rises; the flow at the highest density is below the flow at a moderate density",
+   "measured": "flow peaks at 1.41 persons/m/s at 1.5 persons/m² and is 0.77 at 3.5 persons/m²; speeds 1.21 m/s at 1.0, 0.94 m/s at 1.5, 0.58 m/s at 2.0, 0.40 m/s at 2.5, 0.33 m/s at 3.0, 0.22 m/s at 3.5"
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { startTour } from './tour/tour';
+import VV_SUMMARY from './engine/vv/summary.json';
 import { APP, MONTE_CARLO } from './constants';
 import { INTENDED_USE } from './intendedUse';
 import { CAMERA_PRIVACY } from './scan/CameraPrivacy';
@@ -27,7 +28,7 @@ function Project() {
         <li><strong>Nobody walks into the person in front.</strong> People move in continuous space with the collision-free speed model (Tordeux, Chraibi and Seyfried 2016): each heads along the quickest route, steers away from neighbours and walls, and walks no faster than the gap to the person ahead allows. A packed corridor is slow and an empty one is fast because of that rule, not because a curve says so; the result is checked against the Weidmann (1993) curve.</li>
         <li><strong>Walls are exact.</strong> Walls, door openings and furniture are kept as exact lines that nobody can cross, so a 0.9 m door is 0.9 m wide.</li>
         <li><strong>Doors have a hard limit.</strong> Flow through every door, including doors between rooms, is capped at about 1.3 people per second for every metre of usable width (SFPE), after subtracting the space people keep clear of the frame.</li>
-        <li><strong>Shortest routes by a wave.</strong> A first-order fast-marching solver of the eikonal equation spreads a “wavefront” out from every exit across the floor plan, giving each point its true walking time to the nearest way out around walls.</li>
+        <li><strong>Shortest routes by a wave.</strong> A second-order fast-marching solver of the eikonal equation spreads a “wavefront” out from every exit across the floor plan, giving each point its true walking time to the nearest way out around walls.</li>
         <li><strong>People choose, and choose imperfectly.</strong> Each person estimates the time to every exit, including the queue they can see, with a small perception error, and may switch exit once or twice. About 70 % walk with companions (pairs, families), who start together and move at the pace of the slowest. A fire grows like a real design fire; its smoke spreads through the open space (not through walls), slows people, and harms those who stay in it, while routes bend away from it.</li>
         <li><strong>{MONTE_CARLO.defaultRuns} randomised trials.</strong> Starting positions, reaction delays, walking speeds and perception errors are drawn at random in every trial (Monte Carlo). The app reports the median (P50) and the 95th-percentile (P95) evacuation time with confidence intervals, not a single hopeful number.</li>
         <li><strong>Fair what-if tests.</strong> A proposed change is re-run with the same random numbers (common random numbers), so a difference in the result is caused by the change and not by luck.</li>
@@ -35,6 +36,7 @@ function Project() {
         <li><strong>An optional on-device language model.</strong> If the browser supports WebGPU, the results page can offer a plain-language wording of the summary. The model (about 0.4 GB, downloaded once on request) is a small general model, not fine-tuned, held to the facts by its instructions and by a check that rejects any wording that changes a number.</li>
         <li><strong>A conservation check.</strong> After every run, people out + casualties + still inside must equal the number who started. If not, the app says so.</li>
       </ul>
+      <Measured />
       <h2>Where the district-scale models come from</h2>
       <ul>
         <li><strong>Cyclone:</strong> Holland (1980) wind profile, Willoughby–Rahn radius of maximum wind, a pressure–wind relation, Kaplan–DeMaria inland decay and a Saffir–Simpson storm surge that dies away inland. The storm <em>moves</em> along its heading and the affected area is the area it sweeps.</li>
@@ -60,6 +62,36 @@ function Project() {
       <p data-testid="help-history">{APP.history.origin} Made by {APP.history.authors}.</p>
       <p className="callout">{APP.disclaimer} It estimates, it does not certify. The model’s behavioural parameters are standard textbook values, not calibrated against drills of your building.</p>
     </div>
+  );
+}
+
+/** What the model was checked against: the brief form of VALIDATION.md, written by the same run (src/engine/vv/summary.json). */
+function Measured() {
+  const met = VV_SUMMARY.cases.filter((c) => c.met).length;
+  return (
+    <section data-testid="help-measured">
+      <h2 id={sectionAnchor('measured')}>What was measured</h2>
+      <p>
+        Every change to the app is checked against {VV_SUMMARY.cases.length} test cases with a known answer (a hand calculation, or behaviour a published
+        verification suite asks for) and {VV_SUMMARY.routing.cases} routes whose exact length is known. {met} of the {VV_SUMMARY.cases.length} cases are met;
+        the longest route is off by {VV_SUMMARY.routing.worstErrorPct.toFixed(2)} % (the limit is {VV_SUMMARY.routing.gatePct} %). The {VV_SUMMARY.figures} figures
+        behind them are locked, so a change that moves one has to say why. None of this is a comparison with a real evacuation.
+      </p>
+      <details>
+        <summary>The cases</summary>
+        <table className="data">
+          <thead><tr><th>Case</th><th>Expected</th><th>Measured</th><th>Met</th></tr></thead>
+          <tbody>
+            {VV_SUMMARY.cases.map((c) => (
+              <tr key={c.id}>
+                <td>{c.title}</td><td>{c.expected}</td><td>{c.measured}</td>
+                <td>{c.met ? 'yes' : <strong>no{'knownDeviation' in c ? ' (known)' : ''}</strong>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </section>
   );
 }
 

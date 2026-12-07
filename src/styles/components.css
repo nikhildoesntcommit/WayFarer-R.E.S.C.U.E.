@@ -540,3 +540,12 @@ details.why.info .why-body .btn { margin-top: 2px; }
 .coach .coach-skip { display: block; margin-left: auto; }
 /* on a phone the editor's Run button sits bottom right: keep the card clear of it */
 @media (max-width: 720px) { .coach { bottom: 72px; } }
+
+/* REP-01: which sections go into the PDF */
+.report-sections { margin: 0 16px 8px; }
+.report-sections summary { cursor: pointer; font-weight: 600; }
+.report-section-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; padding: 8px 0; }
+.report-section-list .check { display: flex; gap: 6px; align-items: center; }
+.report-pdf-note { margin: 0 16px 8px; }
+.report-pdf-note.danger { color: var(--vermillion); font-weight: 600; }
+@media print { .report-sections, .report-pdf-note { display: none; } }

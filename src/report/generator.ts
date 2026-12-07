@@ -104,8 +104,8 @@ export function buildReport(args: {
 }
 
 /** Machine-readable export: the inputs and the numbers, no raw per-person arrays, with its integrity record (REP-04). */
-export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | null; result: SimulationResult; findings: Finding[]; model: ReportModel; now?: Date }): string {
-  const { result } = args;
+/** The figures a report states, as they are checksummed (REP-04): the same in the JSON copy and the PDF. */
+export function reportSummary(result: SimulationResult): unknown {
   const summary = {
     runs: result.runs,
     p50: result.p50,
@@ -126,7 +126,12 @@ export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | nu
     mapStats: result.mapStats,
   };
   // the summary is checksummed as it will be read back (JSON drops undefined and turns non-finite numbers into null)
-  const stored = JSON.parse(JSON.stringify(summary)) as unknown;
+  return JSON.parse(JSON.stringify(summary)) as unknown;
+}
+
+export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | null; result: SimulationResult; findings: Finding[]; model: ReportModel; now?: Date }): string {
+  const { result } = args;
+  const stored = reportSummary(result);
   const planFile = args.plan ? planFileText(args.plan) : undefined;
   return JSON.stringify(
     {

@@ -20,6 +20,7 @@ export const HELP_SECTIONS = {
   settings: { tab: 'guide', title: 'Settings' },
   trouble: { tab: 'guide', title: 'If something goes wrong' },
   maths: { tab: 'project', title: 'The mathematics inside' },
+  measured: { tab: 'project', title: 'What was measured' },
   data: { tab: 'build', title: 'Data and assumptions' },
   privacy: { tab: 'build', title: 'Privacy' },
 } as const satisfies Record<string, { tab: HelpTab; title: string }>;
