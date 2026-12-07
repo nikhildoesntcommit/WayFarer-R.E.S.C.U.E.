@@ -121,15 +121,24 @@ describe('mitred corners at scale (ENG-17)', () => {
       }));
     }
   });
-  it('2,000 walls take milliseconds, not the quadratic tens', () => {
-    const segs: WallSegment[] = [];
-    for (let r = 0; r < 20; r++) for (let c = 0; c < 25; c++) {
-      const x = c * 4, y = r * 4;
-      segs.push(wall(`a${r}-${c}`, x, y, x + 3.6, y), wall(`b${r}-${c}`, x + 3.6, y, x + 3.6, y + 3.6), wall(`c${r}-${c}`, x + 3.6, y + 3.6, x, y + 3.6), wall(`d${r}-${c}`, x, y + 3.6, x, y));
-    }
-    wallPolygons(segs);
-    const t0 = performance.now();
-    wallPolygons(segs);
-    expect(performance.now() - t0).toBeLessThan(25);
+  it('grows in proportion to the number of walls, not its square', () => {
+    const grid = (rows: number, cols: number): WallSegment[] => {
+      const segs: WallSegment[] = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const x = c * 4, y = r * 4;
+        segs.push(wall(`a${r}-${c}`, x, y, x + 3.6, y), wall(`b${r}-${c}`, x + 3.6, y, x + 3.6, y + 3.6), wall(`c${r}-${c}`, x + 3.6, y + 3.6, x, y + 3.6), wall(`d${r}-${c}`, x, y + 3.6, x, y));
+      }
+      return segs;
+    };
+    // the best of several runs, so that other tests sharing the processor do not decide the result
+    const best = (segs: WallSegment[]) => {
+      let t = Infinity;
+      for (let k = 0; k < 7; k++) { const t0 = performance.now(); wallPolygons(segs); t = Math.min(t, performance.now() - t0); }
+      return t;
+    };
+    const small = best(grid(10, 12)); // 480 walls
+    const large = best(grid(20, 24)); // 1,920 walls: four times as many
+    // in proportion: about 4 times as long; the search over every wall it replaced took about 16 times
+    expect(large / small).toBeLessThan(9);
   });
 });
