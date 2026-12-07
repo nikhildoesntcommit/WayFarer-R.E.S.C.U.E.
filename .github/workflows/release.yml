@@ -1,0 +1,50 @@
+# Publishes a GitHub Release for every version tag (v4.3.0, v4.4.0, ...): the tag's section of CHANGELOG.md as the
+# notes, and the built app as a zip that runs from any static web server at its root (npx serve, python -m http.server).
+# Tags are only pushed from a commit whose CI run is green.
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Built for the root path, so the zip can be served from anywhere (the Pages build uses the repository path)
+      - run: npm run build
+        env:
+          VITE_BASE: /
+      - name: Package the build
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          (cd dist && zip -qr "../wayfarer-rescue-${VERSION}.zip" .)
+      - name: Release notes from CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+          printf '\n---\nLive app: https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./ · Run this version: `git checkout %s && npm ci && npm run dev`, or unzip the attached build and serve it.\n' "$GITHUB_REF_NAME" >> notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          DATE=$(awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" { print $NF; exit }' CHANGELOG.md)
+          gh release create "$GITHUB_REF_NAME" "wayfarer-rescue-${VERSION}.zip" \
+            --title "WayFarer R.E.S.C.U.E. ${VERSION} (${DATE})" --notes-file notes.md --verify-tag

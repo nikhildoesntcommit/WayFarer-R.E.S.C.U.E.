@@ -1,0 +1,25 @@
+name: Share measurements
+description: Drill timings, door-flow counts or scans checked against a tape measure, to test the model against reality
+labels: [validation-data]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What was measured
+      description: The building or room, how many people, how it was timed or counted, and by whom.
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: The numbers
+      description: Times, counts or lengths, with units. A table or an attached spreadsheet is ideal.
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Permission
+      options:
+        - label: I may share these measurements, they contain no personal information, and they may be published under CC BY 4.0 with the project's validation record.
+          required: true

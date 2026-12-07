@@ -1,0 +1,20 @@
+name: Suggest an improvement
+description: A feature or a change that would make the app more useful
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do?
+      description: Describe the situation and the decision you are trying to make, not only the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Sources, standards, examples from other tools, sketches.

@@ -390,7 +390,7 @@ export const CONTOUR = {
 
 export const APP = {
   name: 'WayFarer R.E.S.C.U.E.',
-  version: '4.0.0',
+  version: '4.3.0',
   modelVersion: 'wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
   disclaimer: 'A planning tool, not a certified safety assessment.',
   /** The exhibition the project was made for: shown in Help (About) and on the Home footer, at the owner's wish (overrides DOC-07). */

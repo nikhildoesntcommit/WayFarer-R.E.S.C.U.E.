@@ -1,7 +1,7 @@
 {
   "name": "wayfarer-rescue",
   "private": true,
-  "version": "4.0.0",
+  "version": "4.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +19,8 @@
     "bench": "vite-node scripts/bench.ts",
     "licences": "node scripts/licences.mjs --check",
     "docshots": "DOCSHOTS=1 playwright test e2e/docshots.spec.ts --project=desktop",
-    "validate:check": "vite-node scripts/check-locks.ts"
+    "validate:check": "vite-node scripts/check-locks.ts",
+    "check": "npm run typecheck && npm run lint && npm test && npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json && npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md && npm run validate:check && npm run licences && git diff --exit-code docs/licences/third-party.md"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

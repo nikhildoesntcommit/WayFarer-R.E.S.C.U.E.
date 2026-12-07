@@ -1,0 +1,100 @@
+# Changelog
+
+Every released version of WayFarer R.E.S.C.U.E., newest first. Each version is a git tag and a
+[GitHub Release](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases); any of them can be checked out,
+built and run exactly as it was (`git checkout v4.2.0 && npm ci && npm run dev`).
+
+Versions follow [semantic versioning](https://semver.org): the **minor** number rises with each completed block of the
+development plan, the **patch** number for corrections only, and the **major** number when the plan's release gates are
+met (5.0.0). Task identifiers such as `EDIT-11` refer to the development plan; `docs/plan-status.md` lists every task
+with its state and the test that proves it.
+
+## [Unreleased]
+
+## [4.3.0] — 2026-12-07
+
+Phase 1 audited and the plan editor rebuilt.
+
+### Added
+- **Plan editor rebuilt (EDIT-01 to EDIT-23).** One editor with two layers (Building; People and hazards) built from
+  one file per tool; named commands with a full undo history kept per plan; selection of any mix of objects with move,
+  copy, turn, mirror, align and space evenly; typed expressions with units in every number field; snapping to
+  crossings, perpendiculars, parallels, equal lengths, extensions and lines found in a traced picture; walls with
+  thickness, kind, T-junctions and arcs; doors drawn by kind, and windows; rooms as named objects with use and height;
+  a furniture library that fills rows and aisled blocks; text, dimension, arrow, title-block and north-arrow notes;
+  picture tools including squaring up a photographed paper plan; live drawing checks with one-tap fixes; touch editing
+  with a loupe, long-press menu and two-finger turn; an outline editor and spoken feedback for keyboard and
+  screen-reader use; a measure tool reading straight, walking and area distances.
+- **Verification (VV-02, VV-03, VV-04, VV-23).** Analytical cases within 2 % of the hand calculation; convergence in
+  time step and grid; every figure of the validation record locked with a tolerance and checked in CI.
+- **Results (RES-01, RES-04, RES-06, RES-08, RES-11, ANL-06, UQ-03/04/08).** Curves by room, replay coloured by exit
+  and following one person, a table by room, ten-scenario unattended runs, maps exported as ESRI ASCII grids (read by
+  PedPy in CI), the single-failure table, and the uncertainty tornado and bands on screen.
+- Exhibition details (CBSE Science Exhibition 2026, Apeejay School, Saket) shown in Help → About and on the home
+  screen, and restored as the preface of the README.
+- `npm run check` runs exactly what CI runs, before anything is pushed.
+
+### Fixed
+- Companions of a group could start outside their people area, even inside a hazard zone.
+- A stored result was marked out of date whenever the app's name, version or wording changed; the constants
+  fingerprint now covers only what the model reads.
+- CI failed on the last push of 29 November (an editor file one line over its 400-line limit).
+
+## [4.2.0] — 2026-11-18
+
+Phase 1: the engine, analysis, results and project library brought to the plan's standard.
+
+### Added
+- Second-order fast-marching routing (at most 0.83 % path error on 20 analytic geometries) and congestion-aware
+  routing (ENG-05, ENG-06).
+- Voronoi density, crowd-danger maps, wheelchair access through doors, doors as real objects with kinds and locks,
+  assembly areas outside the building, incremental re-simulation (ENG-07 to ENG-12, ENG-18).
+- Analysis: bottlenecks from accumulated delay, capacity network, rebuilt findings, equity, graded status in place of
+  PASS/CRITICAL (ANL-01 to ANL-08).
+- Uncertainty: convergence-controlled runs, Latin-hypercube sampling, two uncertainty bands, reproducibility manifest
+  (UQ-01 to UQ-08).
+- Results: curves, distributions, flow at every opening, replay, maps, tables, target time, scenario comparison,
+  scenario manager, provenance of every figure (RES-01 to RES-16).
+- Project library on Home, stored results, storage management, eleven template buildings, the `.wayfarer` project
+  file, pictures stored once by hash, report integrity check, privacy test (MODEL-04 to MODEL-10, REP-04, PLAT-07).
+- Property and metamorphic tests on 10,000 random networks and floors (VV-05).
+
+## [4.1.0] — 2026-11-16
+
+Phase 0: foundations and truth.
+
+### Added
+- Full-length preview and replay of any trial by its seed; no silent cut-off (ENG-01, ENG-02).
+- Error boundaries and recovery; storage failures explained with a file export (PLAT-02).
+- Plan file format version 3 with a published JSON Schema, validation and migrations, fuzzed on 10,000 files
+  (MODEL-01 to MODEL-03).
+- Identical results in Node, Chromium, Firefox and WebKit, checked against golden results (ENG-16).
+- Continuous integration in three browser engines and publication to GitHub Pages (QA-01, QA-02).
+- Apache 2.0 licence for code, CC BY 4.0 for documentation, third-party inventory checked in CI (GOV-01).
+- Verification and validation matrix (NIST TN 1822, IMO MSC.1/Circ.1533, RiMEA) and the benchmark matrix
+  (VV-01, BENCH-01); statement of intended use (GOV-02); roles and sign-off in the report (REP-02).
+
+## [4.0.0] — 2026-11-15
+
+The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-2026`.
+
+### Added
+- Movement engine replaced: collision-free speed model on exact wall geometry, doors capped at SFPE capacity,
+  parallel Monte Carlo, per-trial parameter uncertainty and a measured validation record.
+- Room scanning: walk-round AR capture with wall, corner, doorway and furniture reconstruction; one-spot wall trace for
+  any phone; practice scan.
+- Plan editor: select and drag, room tool, smart snapping, furniture, stairs, tracing a picture, redo, whole-room people
+  areas, response presets, sanity warnings.
+- A retrained estimator (1,333 rooms).
+
+## [3.0.0] — 2026-11-15
+
+The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
+The earlier upload of the same version is kept under the tag `v3-upload`.
+
+[Unreleased]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.3.0...HEAD
+[4.3.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.2.0...v4.3.0
+[4.2.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.1.0...v4.2.0
+[4.1.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.0.0...v4.1.0
+[4.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v3.0.0...v4.0.0
+[3.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases/tag/v3.0.0

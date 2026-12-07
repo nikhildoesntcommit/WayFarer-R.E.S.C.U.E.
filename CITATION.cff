@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use WayFarer R.E.S.C.U.E. in your work, please cite it as below."
+title: "WayFarer R.E.S.C.U.E.: Rapid Evacuation Simulation via Computational Understanding of Environments"
+type: software
+authors:
+  - family-names: Shukla
+    given-names: Nikhil
+  - family-names: Bisht
+    given-names: Hitarth
+version: 4.3.0
+date-released: 2026-12-07
+license: Apache-2.0
+repository-code: "https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E."
+url: "https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./"
+abstract: >-
+  An offline-first web application that simulates how a crowd leaves a building and how a region evacuates after a
+  cyclone, flood or earthquake, using a collision-free speed model, fast-marching routing, door capacities and
+  Monte Carlo uncertainty. Begun as an entry to the CBSE Science Exhibition 2026 (Apeejay School, Saket, New Delhi).
+keywords:
+  - evacuation
+  - pedestrian dynamics
+  - crowd simulation
+  - Monte Carlo
+  - disaster management

@@ -1,0 +1,35 @@
+name: Something is wrong
+description: The app crashes, behaves oddly, or gives a result that looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open the Assembly hall template\n2. ...\n3. ..."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Help → Build details shows it. Or say "live site" and the date.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: "e.g. iPhone 15, Safari 18; or Windows laptop, Chrome 131"
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Plan or report file
+      description: Attach the plan file (in the editor, More → Save file) or the report's JSON if you can. It lets anyone reproduce the run exactly. Remove anything private first.
