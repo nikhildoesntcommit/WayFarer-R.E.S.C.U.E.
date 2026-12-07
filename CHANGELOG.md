@@ -11,6 +11,8 @@ proves it where one applies.
 
 ## [Unreleased]
 
+## [4.4.0] — 2026-12-07
+
 ### Added
 - **Camera privacy, stated and tested (SCAN-22).** Before any camera opens, the scan screens say that the picture never
   leaves the device and is never saved, and that only measured positions are kept. A browser test scans with a camera
@@ -142,7 +144,8 @@ The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-202
 The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
 The earlier upload of the same version is kept under the tag `v3-upload`.
 
-[Unreleased]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.3.0...HEAD
+[Unreleased]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.4.0...HEAD
+[4.4.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.0.0...v4.1.0
