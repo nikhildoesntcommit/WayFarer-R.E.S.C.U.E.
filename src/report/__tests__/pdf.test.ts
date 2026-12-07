@@ -141,6 +141,32 @@ describe('the PDF report (REP-01)', () => {
     expect(r.text).not.toContain(REPORT_SECTIONS.validation);
   }, 60_000);
 
+  it('reads back in pdf.js (the PDF engine of Firefox): text in reading order, structure, bookmarks, title', async () => {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdf = await buildPdfReport(input, fonts);
+    const doc = await pdfjs.getDocument({ data: pdf.slice(), isEvalSupported: false, useSystemFonts: false }).promise;
+    expect(doc.numPages).toBeGreaterThan(8);
+    const meta = await doc.getMetadata();
+    expect((meta.info as { Title?: string }).Title).toContain(input.plan!.name);
+    expect(meta.metadata?.get('dc:title')).toContain(input.plan!.name);
+    const outline = (await doc.getOutline()) ?? [];
+    expect(outline.map((o) => o.title)).toEqual(expect.arrayContaining(['Summary for decision-makers', 'Findings', 'Manifest and checksums']));
+    let text = '';
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const tc = await page.getTextContent();
+      text += tc.items.map((it) => ('str' in it ? it.str : '')).join(' ') + '\n';
+    }
+    for (const s of ['Summary for decision-makers', 'Exit A', planHash(input.plan!), 'Safety officer', 'Recommendation.']) expect(text, s).toContain(s);
+    // the tagged structure as an assistive technology receives it
+    const tree = await (await doc.getPage(2)).getStructTree();
+    const roles: string[] = [];
+    const walk = (n: { role?: string; children?: unknown[] }) => { if (n.role) roles.push(n.role); for (const c of n.children ?? []) walk(c as typeof n); };
+    walk(tree as never);
+    expect(roles).toEqual(expect.arrayContaining(['H1', 'P', 'Table', 'TR', 'TH', 'TD']));
+    await doc.destroy();
+  }, 60_000);
+
   it('comes out the same, byte for byte, from the same result and date', async () => {
     const a = await buildPdfReport(input, fonts);
     const b = await buildPdfReport(input, fonts);
