@@ -262,8 +262,9 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
       }
       if (pts.size > 2) return;
       last = p;
-      // no tool attached (preview, results): a plain drag pans, as people expect from a map
-      if (e.button === 1 || e.button === 2 || panModeRef.current || spaceDown || !handlersRef.current?.onDown) {
+      // no tool attached (preview, results): a plain drag pans, as people expect from a map. A canvas that listens for
+      // taps (onDown or onUp, as Calibrate does) is a tool canvas: with onUp alone every tap used to be taken as a pan
+      if (e.button === 1 || e.button === 2 || panModeRef.current || spaceDown || !(handlersRef.current?.onDown || handlersRef.current?.onUp)) {
         mode = 'pan';
       } else {
         mode = 'tool';
