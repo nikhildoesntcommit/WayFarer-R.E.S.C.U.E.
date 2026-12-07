@@ -94,7 +94,8 @@ const scan = obj({
   walls: int(0, LIMITS.walls), inferredWalls: arr(int(1, LIMITS.walls), LIMITS.walls, 'Walls (from 1, in outline order) drawn without measurements behind them.'),
   samples: int(0, 1e9), squared: bool('Corners squared to right angles at review.'),
   calibration: obj({ measuredM: num(0, 2 * LIMITS.coordM), trueM: num(0, 2 * LIMITS.coordM), scale: num(0.01, 100) }, [], 'One tape measurement that rescaled the plan.'),
-}, ['wallSupport', 'rmsM', 'note', 'device', 'sensor', 'walls', 'inferredWalls', 'samples', 'squared', 'calibration'], 'SCAN-09: how a scanned level was captured and how well the walls were supported by the data.');
+  reconstruction: int(1, 1000, 'SCAN-02: version of the room reconstruction that drew the walls from the evidence.'),
+}, ['wallSupport', 'rmsM', 'note', 'device', 'sensor', 'walls', 'inferredWalls', 'samples', 'squared', 'calibration', 'reconstruction'], 'SCAN-09: how a scanned level was captured and how well the walls were supported by the data.');
 
 export const levelSchema: Desc = obj({
   id: id(),
@@ -120,8 +121,9 @@ export const levelSchema: Desc = obj({
   underlay,
   moreUnderlays: arr(underlay, 8, 'Further pictures on the same level (optional).'),
   scan,
+  scanEvidence: str(LIMITS.underlayBytes * 2, 'SCAN-02: the room scan\'s evidence grids (format wayfarer-scan-evidence), from which the walls can be drawn again. Measurements only, never a picture.', '^\\{"format":"wayfarer-scan-evidence"'),
   extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
-}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'extras', 'assemblyAreas', 'windows', 'rooms', 'annotations', 'northDeg', 'moreUnderlays']);
+}, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'scanEvidence', 'extras', 'assemblyAreas', 'windows', 'rooms', 'annotations', 'northDeg', 'moreUnderlays']);
 
 export const projectSchema: Desc = obj({
   format: exactly(FORMAT_NAME),
@@ -174,6 +176,7 @@ export interface FileLevel {
   underlay?: import('../types').Underlay;
   moreUnderlays?: import('../types').Underlay[];
   scan?: ScanInfo;
+  scanEvidence?: string;
   extras?: unknown;
 }
 export interface ProjectFile {

@@ -113,6 +113,9 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
   return { x: (a.c * b.ny - b.c * a.ny) / det, y: (a.nx * b.c - b.nx * a.c) / det };
 }
 
+/** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
+export const RECONSTRUCTION_VERSION = 1;
+
 export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): ScanResult {
   const squareUp = opts.squareUp !== false;
   // ---- wall points ----

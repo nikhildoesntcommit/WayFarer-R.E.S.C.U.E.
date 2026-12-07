@@ -114,13 +114,29 @@ async function detachOne(u: Underlay): Promise<Underlay> {
   return { ...u, dataUrl: REF + hash };
 }
 
-/** A stored copy of the plan with its traced pictures replaced by references (MODEL-04; every picture, EDIT-18). */
+let lastEvidence: { text: string; ref: string } | null = null;
+
+/** SCAN-02: a scan's evidence is stored once, like a picture, and the plan keeps `attachment:<hash>` in its place. */
+async function detachEvidence(text: string): Promise<string> {
+  if (text.startsWith(REF)) return text;
+  if (lastEvidence?.text === text) return lastEvidence.ref;
+  const { textHash } = await import('../uq/manifest');
+  const hash = `${textHash(text)}-${text.length.toString(36)}`;
+  const d = await db();
+  // the attachment's content is kept in the `dataUrl` field whatever it is (the field predates evidence)
+  if (!(await d.getKey('attachments', hash))) await d.put('attachments', { hash, dataUrl: text, bytes: text.length });
+  lastEvidence = { text, ref: REF + hash };
+  return lastEvidence.ref;
+}
+
+/** A stored copy of the plan with its traced pictures and scan evidence replaced by references (MODEL-04; every picture, EDIT-18; SCAN-02). */
 export async function detachAttachments(plan: Plan): Promise<Plan> {
-  if (!plan.underlay && !plan.moreUnderlays?.length) return plan;
+  if (!plan.underlay && !plan.moreUnderlays?.length && !plan.scanEvidence) return plan;
   return {
     ...plan,
     ...(plan.underlay ? { underlay: await detachOne(plan.underlay) } : {}),
     ...(plan.moreUnderlays?.length ? { moreUnderlays: await Promise.all(plan.moreUnderlays.map(detachOne)) } : {}),
+    ...(plan.scanEvidence ? { scanEvidence: await detachEvidence(plan.scanEvidence) } : {}),
   };
 }
 
@@ -130,14 +146,21 @@ async function attachOne(u: Underlay): Promise<Underlay | null> {
   return row ? { ...u, dataUrl: row.dataUrl } : null;
 }
 
-/** The plan with its pictures back in place (a missing picture is dropped, never left as a broken reference). */
+/** The plan with its pictures and scan evidence back in place (a missing one is dropped, never left as a broken reference). */
 export async function attachAttachments(plan: Plan): Promise<Plan> {
-  if (!plan.underlay && !plan.moreUnderlays?.length) return plan;
+  if (!plan.underlay && !plan.moreUnderlays?.length && !plan.scanEvidence) return plan;
   const main = plan.underlay ? await attachOne(plan.underlay) : null;
   const more = plan.moreUnderlays ? (await Promise.all(plan.moreUnderlays.map(attachOne))).filter((u): u is Underlay => !!u) : [];
-  const { underlay: _u, moreUnderlays: _m, ...rest } = plan;
-  void _u; void _m;
-  return { ...rest, ...(main ? { underlay: main } : {}), ...(more.length ? { moreUnderlays: more } : {}) } as Plan;
+  const evidence = plan.scanEvidence?.startsWith(REF) ? (await (await db()).get('attachments', plan.scanEvidence.slice(REF.length)))?.dataUrl : plan.scanEvidence;
+  const { underlay: _u, moreUnderlays: _m, scanEvidence: _e, ...rest } = plan;
+  void _u; void _m; void _e;
+  return { ...rest, ...(main ? { underlay: main } : {}), ...(more.length ? { moreUnderlays: more } : {}), ...(evidence ? { scanEvidence: evidence } : {}) } as Plan;
+}
+
+/** Every attachment a stored plan refers to (for the purge of unreferenced attachments). */
+export function attachmentRefs(plan: Plan): string[] {
+  return [plan.underlay?.dataUrl ?? '', ...(plan.moreUnderlays ?? []).map((u) => u.dataUrl), plan.scanEvidence ?? '']
+    .filter((u) => u.startsWith(REF)).map((u) => u.slice(REF.length));
 }
 
 /** A storage failure in words a person can act on. */

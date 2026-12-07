@@ -40,6 +40,7 @@ project file
 │            ├─ hazards[]         { id, kind, activeAtS, at? | polygon? | openingId?, effect?, speedFactor?, lethalAfterS? }
 │            ├─ underlay?         a PNG or JPEG data URL to trace over, with its position and size
 │            ├─ scan?             how a scanned level was captured: method, device, sensor, coverage, wall scatter, inferred walls, calibration
+│            ├─ scanEvidence?     the room scan's evidence grids (text, format wayfarer-scan-evidence), to draw the walls again; never a picture
 │            └─ extras?           kept, never interpreted
 ├─ scenario          { alarmTimeS, response, maxTimeS?, masterSeed, exitAssignment }
 └─ extras?           kept, never interpreted

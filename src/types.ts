@@ -194,6 +194,8 @@ export interface ScanInfo {
   squared?: boolean;
   /** One tape measurement that rescaled the plan */
   calibration?: { measuredM: number; trueM: number; scale: number };
+  /** SCAN-02: the version of the room reconstruction that drew the walls from the evidence */
+  reconstruction?: number;
 }
 
 export interface Plan {
@@ -235,6 +237,8 @@ export interface Plan {
   moreUnderlays?: Underlay[];
   /** How a scanned plan was captured and how well the walls were supported by the data (SCAN-09). */
   scanInfo?: ScanInfo;
+  /** SCAN-02: the room scan's evidence grids (see `scan/room/evidenceFile.ts`), so the walls can be drawn again from what was measured. Stored once outside the plan's JSON (MODEL-04). */
+  scanEvidence?: string;
   /** How the plan came to be, as the file format names it. `source` (draw / camera) only says whether the outline is traced from the walls. */
   origin?: 'drawn' | 'scan' | 'typed' | 'imported';
   /** Stable ids of the obstacles, parallel to obstaclesWorld. */

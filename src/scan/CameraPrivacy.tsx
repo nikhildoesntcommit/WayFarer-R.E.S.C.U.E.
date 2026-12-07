@@ -4,7 +4,7 @@
  */
 export const CAMERA_PRIVACY =
   'The camera picture never leaves this device and is never saved. Each frame is measured in memory and thrown away; ' +
-  'only the measured positions of the walls, corners, doorways and floor are kept, as part of the plan.';
+  'only measurements are kept with the plan: where walls, floor and furniture were seen, and the route the phone took.';
 
 export function CameraPrivacy() {
   return (

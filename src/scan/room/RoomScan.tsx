@@ -1,4 +1,5 @@
 import { CameraPrivacy } from '../CameraPrivacy';
+import { serializeEvidence } from './evidenceFile';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../../components/PlanCanvas';
@@ -236,7 +237,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
     if (!result?.ok) return;
     setSource('camera');
     const sensor = source === 'practice' ? 'simulated' : source === 'sweep' ? 'orientation' : stats.source === 'depth' ? 'depth' : 'rays';
-    setPlan(buildScannedPlan(result, { doors: doorOn, furniture, method: SOURCE_NAME[source], name: source === 'practice' ? 'Practice room (simulated scan)' : 'Scanned room', sensor, samples: stats.samples }));
+    setPlan(buildScannedPlan(result, { doors: doorOn, furniture, method: SOURCE_NAME[source], name: source === 'practice' ? 'Practice room (simulated scan)' : 'Scanned room', sensor, samples: stats.samples, evidence: serializeEvidence(ingest.current.evidence) }));
     // a one-spot trace is only as true to scale as the phone height that was typed: it goes through Calibrate first
     nav(source === 'sweep' ? '/calibrate' : '/draw');
   };

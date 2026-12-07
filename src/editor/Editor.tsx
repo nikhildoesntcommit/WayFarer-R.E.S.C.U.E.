@@ -352,7 +352,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           angleSnap={angleSnap} toggleAngle={() => setAngleSnap((v) => !v)} dims={dims} toggleDims={() => setDims((v) => !v)}
           setOpacity={(v) => patchPlan((p) => (p.underlay ? { ...p, underlay: { ...p.underlay, opacity: v } } : p))}
           removePicture={() => edit((p) => ({ ...p, underlay: undefined }), 'Remove picture')}
-          pickImage={(f) => void pickImage(f)} openFile={(f) => void openFile(f)}
+          pickImage={(f) => void pickImage(f)} openFile={(f) => void openFile(f)} edit={edit}
           saveFile={() => downloadText(`${plan.name.replace(/[^\w-]+/g, '_') || 'plan'}.wayfarer.json`, exportPlanJSON(plan))}
           openScenario={() => setDlg({ k: 'scenario' })} snapOff={snapOff} setSnapKind={setSnapKind}
         />

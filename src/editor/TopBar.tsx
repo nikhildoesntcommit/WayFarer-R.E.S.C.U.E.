@@ -1,5 +1,6 @@
 /** The editor's top bar (name, undo, redo, fit, more, next) and the "More" bar (snapping, tracing a picture, files, scenario). */
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { reprocessScan } from '../scan/planBuilder';
 import { RESPONSE_PRESETS } from '../constants';
 import type { Plan } from '../types';
 import { SNAP_TOGGLES, type SnapToggle } from '../draw/snap';
@@ -92,10 +93,20 @@ export interface MoreBarProps {
   /** EDIT-13: which kinds of snapping are switched off */
   snapOff: Partial<Record<SnapToggle, boolean>>;
   setSnapKind: (k: SnapToggle, on: boolean) => void;
+  /** a named, undoable change of the plan */
+  edit: (f: (p: Plan) => Plan, label: string) => void;
 }
 
 export function MoreBar(p: MoreBarProps) {
   const imageInput = useRef<HTMLInputElement>(null);
+  const [scanMsg, setScanMsg] = useState('');
+  // SCAN-02: a scanned room keeps its evidence, so its walls can be drawn again with the current reconstruction
+  const redraw = () => {
+    const r = reprocessScan(p.plan);
+    if ('problem' in r) { setScanMsg(r.problem); return; }
+    p.edit(() => r.plan, 'Redraw walls from scan');
+    setScanMsg('Walls, doorways and furniture drawn again from the scan. Undo puts the previous ones back.');
+  };
   const fileInput = useRef<HTMLInputElement>(null);
   const response = RESPONSE_PRESETS[p.plan.response ?? 'typical'];
   return (
@@ -128,6 +139,12 @@ export function MoreBar(p: MoreBarProps) {
               </>
             ) : null}
           </span>
+          {p.plan.scanEvidence ? (
+            <span className="seg">
+              <button className="btn small" onClick={redraw} data-testid="redraw-scan" title="Draw the walls again from what the scan measured, with the current reconstruction">Redraw walls from scan</button>
+              {scanMsg ? <span className="muted small" role="status" data-testid="redraw-scan-msg">{scanMsg}</span> : null}
+            </span>
+          ) : null}
         </>
       ) : (
         <button className="btn small" onClick={p.openScenario} data-testid="scenario">

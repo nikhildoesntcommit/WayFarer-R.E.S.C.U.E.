@@ -11,7 +11,7 @@
 import type { Plan, SimulationResult } from '../types';
 import { buildManifest, isCurrent, planHash, type ResultManifest } from '../uq/manifest';
 import { uid } from '../draw/tools';
-import { attachAttachments, db, detachAttachments, type PlanMeta, type StoredResult } from './db';
+import { attachAttachments, attachmentRefs, db, detachAttachments, type PlanMeta, type StoredResult } from './db';
 
 export type ResultSummary = NonNullable<PlanMeta['lastResult']>;
 
@@ -124,8 +124,9 @@ export async function listLibrary(): Promise<ProjectEntry[]> {
 /** MODEL-07: keep a finished run, and note it on the plan's library entry. */
 export async function storeResult(plan: Plan, result: SimulationResult, now = Date.now()): Promise<StoredResult> {
   const manifest = result.manifest ?? buildManifest(plan, result, plan.masterSeed);
-  const { underlay: _pic, moreUnderlays: _more, ...withoutPicture } = plan;
-  void _pic; void _more;
+  // the result keeps what the simulation read: not the traced pictures, nor the scan evidence (SCAN-02), which stay with the plan
+  const { underlay: _pic, moreUnderlays: _more, scanEvidence: _ev, ...withoutPicture } = plan;
+  void _pic; void _more; void _ev;
   const stored: StoredResult = { id: uid('result'), planId: plan.id, createdAt: now, manifest, result: { ...result, manifest }, plan: structuredClone(withoutPicture) as Plan };
   const d = await db();
   const meta = await getMeta(plan);
@@ -210,10 +211,10 @@ export async function purgeDeleted(olderThanMs: number, now = Date.now()): Promi
     await tx.done;
     n++;
   }
-  // pictures no plan refers to any more, in the library or in an editor's undo history (EDIT-03)
+  // pictures and scan evidence no plan refers to any more, in the library or in an editor's undo history (EDIT-03)
   const histories = await d.getAll('history');
   const plans = [...(await d.getAll('plans')), ...histories.flatMap((h) => [...h.undo, ...h.redo].map((e) => e.plan))];
-  const refs = new Set(plans.flatMap((p) => [p.underlay?.dataUrl ?? '', ...(p.moreUnderlays ?? []).map((u) => u.dataUrl)]).filter((u) => u.startsWith('attachment:')).map((u) => u.slice('attachment:'.length)));
+  const refs = new Set(plans.flatMap(attachmentRefs));
   for (const k of await d.getAllKeys('attachments')) if (!refs.has(k)) await d.delete('attachments', k);
   return n;
 }

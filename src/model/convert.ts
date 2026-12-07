@@ -83,6 +83,7 @@ export function planToProject(plan: Plan): ProjectFile {
     ...(plan.underlay ? { underlay: { ...plan.underlay } } : {}),
     ...(plan.moreUnderlays?.length ? { moreUnderlays: plan.moreUnderlays.map((u) => ({ ...u })) } : {}),
     ...(plan.scanInfo ? { scan: { ...plan.scanInfo } } : {}),
+    ...(plan.scanEvidence ? { scanEvidence: plan.scanEvidence } : {}),
     ...(plan.extras?.level !== undefined ? { extras: plan.extras.level } : {}),
   };
   return {
@@ -177,6 +178,7 @@ export function projectToPlan(file: ProjectFile, notes: string[] = []): Plan {
     ...(l.underlay ? { underlay: { ...l.underlay } } : {}),
     ...(l.moreUnderlays?.length ? { moreUnderlays: l.moreUnderlays.map((u) => ({ ...u })) } : {}),
     ...(l.scan ? { scanInfo: { ...l.scan } } : {}),
+    ...(l.scanEvidence ? { scanEvidence: l.scanEvidence } : {}),
     container: { buildingId: b.id, buildingName: b.name, levelId: l.id, levelName: l.name, elevationM: l.elevationM, ...(l.heightM !== undefined ? { heightM: l.heightM } : {}) },
     ...(file.extras !== undefined || l.extras !== undefined ? { extras: { project: file.extras, level: l.extras } } : {}),
   };
