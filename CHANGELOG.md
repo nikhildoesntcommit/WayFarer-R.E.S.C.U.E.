@@ -26,6 +26,12 @@ proves it where one applies.
 - **In-context help (DOC-02).** Every tool, result view, simulation figure and setting has a short “what is this” behind
   a **?**, with *More* opening the right part of the Help page over the screen instead of leaving it. A test fails if
   anything in the interface is left without one.
+- **A guided first project (DOC-01).** On first use the home screen offers a two-minute tour: open an example building,
+  run it, read one finding and its evidence, and test one change. The person does each step; the tour only says what to
+  press and moves on when it is done. It can be declined or ended at any point, and taken again from Home or Help. Its
+  state is kept on the device only.
+- **What-if always has something to test.** When no finding suggests a change, What-if offers the standard question
+  for any building: how much would widening the most used exit by half buy?
 
 ### Fixed
 - Tapping two points on the Calibrate screen did nothing, so a scan could not be rescaled with a tape measurement

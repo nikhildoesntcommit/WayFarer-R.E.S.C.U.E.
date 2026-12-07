@@ -260,7 +260,9 @@ Every parameter is in `src/constants.ts` or `src/engine/disaster/params.ts`, wit
 
 Settings (⚙) apply instantly and are stored on the device: four text sizes, high contrast, a colour-blind-safe palette,
 reduced motion, and large touch targets. Danger and safety are never shown by colour alone. The Help page (?) has a
-description of the models, a how-to guide, and the build details that used to clutter the home page.
+description of the models, a how-to guide, and the build details that used to clutter the home page. Every tool,
+figure and setting also has its own short **?**, and a two-minute guided tour (offered on first use, and from Home or
+Help at any time) walks through one whole project on an example building.
 
 ## Project layout
 

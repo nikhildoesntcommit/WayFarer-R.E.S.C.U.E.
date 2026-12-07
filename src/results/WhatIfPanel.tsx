@@ -5,6 +5,7 @@ import { MONTE_CARLO } from '../constants';
 import { useApp } from '../store';
 import type { Finding, FindingAction, Plan, SimulationResult } from '../types';
 import { Info } from '../help/Info';
+import { tourEvent } from '../tour/tour';
 
 function Delta({ before, after, unit = 's', lowerIsBetter = true, digits = 0 }: { before: number; after: number; unit?: string; lowerIsBetter?: boolean; digits?: number }) {
   const d = after - before;
@@ -47,7 +48,7 @@ export function WhatIfPanel({
     setError('');
     setProgress(0);
     evaluateWhatIf(plan, result, picked.action, (p) => token.current === mine && setProgress(p.completed / p.total))
-      .then((o) => token.current === mine && setOutcome(o))
+      .then((o) => { if (token.current !== mine) return; setOutcome(o); tourEvent('whatif-outcome'); })
       .catch((e: Error) => token.current === mine && setError(e.message));
     return () => {
       counter.current++;
@@ -64,7 +65,8 @@ export function WhatIfPanel({
 
   return (
     <Modal title="What if…" onClose={onClose}>
-      {actionable.length === 0 ? <p className="muted">None of the findings carries an automatic change to test.</p> : null}
+      {actionable.length === 0 ? <p className="muted">There is no change to test automatically here.</p> : null}
+      {actionable.length > 0 && actionable.every((f) => f.id.startsWith('try_')) ? <p className="muted" data-testid="whatif-standard">No finding suggests a change for this building, so here are the standard questions to ask of any building.</p> : null}
       {!initial ? (
         <div className="field">
           <label className="label" htmlFor="whatif-pick">Change to test</label> <Info topic="results.whatif" />
@@ -76,14 +78,14 @@ export function WhatIfPanel({
               setPicked(f?.action ? { finding: f, action: f.action } : null);
             }}
           >
-            <option value={-1}>Choose a finding…</option>
+            <option value={-1}>Choose a change…</option>
             {actionable.map((f, i) => (
-              <option key={f.id} value={i}>{f.category.replace(/_/g, ' ')}: {describeAction(f.action!, plan)}</option>
+              <option key={f.id} value={i}>{f.id.startsWith('try_') ? f.message : `${f.category.replace(/_/g, ' ')}: ${describeAction(f.action!, plan)}`}</option>
             ))}
           </select>
         </div>
       ) : null}
-      {picked ? <p><strong>{describeAction(picked.action, plan)}</strong></p> : null}
+      {picked ? <p><strong>{picked.finding.id.startsWith('try_') ? picked.finding.message : describeAction(picked.action, plan)}</strong></p> : null}
       {picked && !outcome && !error ? (
         <div>
           <div className="bar"><span style={{ width: `${Math.round(progress * 100)}%` }} /></div>

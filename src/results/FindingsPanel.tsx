@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { describeEvidence } from '../ai/evidence';
 import { describeAction } from '../ai/findings';
 import type { Finding, FindingAction, Plan } from '../types';
+import { tourEvent } from '../tour/tour';
 import { Info } from '../help/Info';
 
 type Filter = 'all' | Finding['severity'];
@@ -41,7 +42,7 @@ export function FindingsPanel({ findings, plan, runs, onTry }: { findings: Findi
                 Try this
               </button>
             ) : null}
-            <button className="btn small" onClick={() => setOpen((o) => ({ ...o, [f.id]: !o[f.id] }))} aria-expanded={!!open[f.id]} data-testid="evidence-toggle">
+            <button className="btn small" onClick={() => { if (!open[f.id]) tourEvent('evidence'); setOpen((o) => ({ ...o, [f.id]: !o[f.id] })); }} aria-expanded={!!open[f.id]} data-testid="evidence-toggle">
               {open[f.id] ? 'Hide the evidence' : 'Why? Show the evidence'}
             </button>
           </div>

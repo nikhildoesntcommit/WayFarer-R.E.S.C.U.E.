@@ -7,6 +7,7 @@ import { exportPlanJSON, initPersistence } from './persistence/db';
 import { useApp } from './store';
 import { downloadText } from './utils/download';
 import { Modal } from './components/Modal';
+import { Coach } from './tour/Coach';
 import { acceptIntendedUse, INTENDED_USE, intendedUseAccepted } from './intendedUse';
 
 /** Shown when the device refuses to store the plan (storage full, private mode): the work is still in this tab, and can be taken out as a file. */
@@ -55,6 +56,7 @@ export function App() {
         <FaultProbe />
         <AppRoutes />
       </ErrorBoundary>
+      <Coach />
     </>
   );
 }

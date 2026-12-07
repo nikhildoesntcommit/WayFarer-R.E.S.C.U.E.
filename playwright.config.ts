@@ -16,8 +16,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
-    // tests run as someone who has already read the first-run notice; e2e/firstrun.spec.ts tests the notice itself
-    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'wayfarer.intendedUse.v', value: '1' }] }] },
+    // tests run as someone who has already read the first-run notice and passed on the guided tour; e2e/firstrun.spec.ts
+    // and e2e/tour.spec.ts test those themselves
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'wayfarer.intendedUse.v', value: '1' }, { name: 'wayfarer.tour.v1', value: '{"status":"skipped","step":"open"}' }] }] },
     // serviceWorkers allowed: the offline test depends on them
   },
   webServer: {

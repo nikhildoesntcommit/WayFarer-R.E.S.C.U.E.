@@ -8,6 +8,7 @@ import { MapResultPanel } from '../map/MapResultPanel';
 import { SummaryCard } from './SummaryCard';
 import { useAnalysis } from './Indicators';
 import { Workspace } from './Workspace';
+import { standardChanges } from './standardChanges';
 import { useApp } from '../store';
 import type { Finding, FindingAction } from '../types';
 
@@ -25,7 +26,9 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
 
   if (!result) return <div className="page"><p className="muted">Loading…</p></div>;
   const isMap = !!result.mapStats;
-  const actionable = findings.filter((f) => f.action && f.action.kind !== 'reassign_shelter');
+  // the findings' own changes, then the standard ones (so What-if always has something to test on a building)
+  const fromFindings = findings.filter((f) => f.action && f.action.kind !== 'reassign_shelter');
+  const actionable = [...fromFindings, ...standardChanges(plan, result, findings)];
 
   return (
     <div className="screen">

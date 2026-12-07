@@ -11,6 +11,7 @@ import { restoreResult } from './persistence/db';
 import { PlanThumb } from './library/PlanThumb';
 import { VerifyReport } from './library/VerifyReport';
 import { TemplateGallery } from './library/TemplateGallery';
+import { startTour } from './tour/tour';
 import type { Plan } from './types';
 import { loadPlan } from './model/load';
 
@@ -131,6 +132,7 @@ export function Home() {
         </div>
 
         <TemplateGallery />
+        <p className="small"><button className="linklike" onClick={startTour} data-testid="home-tour">Take the two-minute guided tour</button> · open an example, run it, read a finding, try a change.</p>
 
         <div className="library-head">
           <h2 className="section-title">Your projects</h2>

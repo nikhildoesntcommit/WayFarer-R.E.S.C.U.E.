@@ -526,3 +526,17 @@ details.why.info .why-body .btn { margin-top: 2px; }
 .help-sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: sticky; top: -16px; background: var(--paper); padding: 4px 0; z-index: 1; }
 .help-sheet-head h3 { margin: 0; }
 .tabs-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* DOC-01: the guided tour's card. Below dialogs (z 50), above the editor's floating panels. */
+.coach {
+  position: fixed; right: 12px; bottom: 12px; z-index: 45; width: min(380px, calc(100vw - 24px));
+  background: var(--paper); border: 2px solid var(--ink); border-radius: var(--radius);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22); padding: 10px 14px 8px;
+}
+.coach p { margin: 0 0 8px; }
+.coach .coach-title { font-weight: 700; margin-bottom: 6px; }
+.coach .coach-count { display: block; font-weight: 600; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
+.coach .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.coach .coach-skip { display: block; margin-left: auto; }
+/* on a phone the editor's Run button sits bottom right: keep the card clear of it */
+@media (max-width: 720px) { .coach { bottom: 72px; } }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { startTour } from './tour/tour';
 import { APP, MONTE_CARLO } from './constants';
 import { INTENDED_USE } from './intendedUse';
 import { CAMERA_PRIVACY } from './scan/CameraPrivacy';
@@ -223,6 +224,7 @@ export function HelpPage() {
         <h2>Help</h2>
       </header>
       <main className="page help" aria-label="Help">
+        <p className="callout">New to WayFarer? <Link to="/" onClick={startTour} className="btn small" data-testid="help-tour">Take the two-minute guided tour</Link> It opens an example building, runs it, reads a finding and tests a change, with you doing each step.</p>
         <HelpBody focus={focus} />
       </main>
     </div>
