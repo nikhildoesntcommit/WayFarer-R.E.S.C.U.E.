@@ -33,13 +33,16 @@ export function Info({ topic }: { topic: TopicId }) {
         onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
         {/* placed on the press itself: the toggle event comes only after the opened box has been drawn once */}
         <summary aria-label={`What is ${tp.title}?`} onClick={() => box.current && setPlace(placeNear(box.current.getBoundingClientRect()))}>?</summary>
-        <div className="why-body" role="note" style={place}>
-          <p><strong>{tp.title}</strong></p>
-          <p>{tp.what}</p>
-          <button type="button" className="btn small" data-testid="info-more" onClick={() => { setOpen(false); setMore(tp.more); }}>
-            More: {HELP_SECTIONS[tp.more].title}
-          </button>
-        </div>
+        {/* only in the page while open: a closed "?" adds no text for search or a screen reader to trip over */}
+        {open ? (
+          <div className="why-body" role="note" style={place}>
+            <p><strong>{tp.title}</strong></p>
+            <p>{tp.what}</p>
+            <button type="button" className="btn small" data-testid="info-more" onClick={() => { setOpen(false); setMore(tp.more); }}>
+              More: {HELP_SECTIONS[tp.more].title}
+            </button>
+          </div>
+        ) : null}
       </details>
       {more ? <HelpSheet section={more} onClose={() => setMore(null)} /> : null}
     </>
