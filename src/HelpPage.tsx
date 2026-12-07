@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { APP, MONTE_CARLO } from './constants';
 import { INTENDED_USE } from './intendedUse';
+import { CAMERA_PRIVACY } from './scan/CameraPrivacy';
 
 type Tab = 'project' | 'guide' | 'build';
 const TABS: { id: Tab; label: string }[] = [
@@ -170,7 +171,7 @@ function Build() {
       <div data-testid="help-privacy">
         <p>There are no accounts, no analytics and no advertising. Plans, results, reports and settings are stored in this browser on this device and nowhere else.</p>
         <p>The app makes no network request of its own after it has loaded, except one you ask for (for example downloading a language model for the optional re-wording). A test in the app's build fails if any other request leaves the device.</p>
-        <p>The camera, when you scan, is processed in memory; no picture is stored or sent. Files you export go where you save them.</p>
+        <p>{CAMERA_PRIVACY} Files you export go where you save them.</p>
       </div>
       <h2>{INTENDED_USE.title}</h2>
       <div className="callout" data-testid="help-intended-use">

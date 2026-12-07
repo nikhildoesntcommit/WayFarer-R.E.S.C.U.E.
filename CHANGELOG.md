@@ -11,6 +11,11 @@ with its state and the test that proves it.
 
 ## [Unreleased]
 
+### Added
+- **Camera privacy, stated and tested (SCAN-22).** Before any camera opens, the scan screens say that the picture never
+  leaves the device and is never saved, and that only measured positions are kept. A browser test scans with a camera
+  running and then inspects the network and every kind of browser storage for anything that could be a picture.
+
 ## [4.3.0] — 2026-12-07
 
 Phase 1 audited and the plan editor rebuilt.

@@ -1,3 +1,4 @@
+import { CameraPrivacy } from '../CameraPrivacy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../../components/PlanCanvas';
@@ -282,6 +283,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
             </div>
           ) : null}
           {error ? <p className="danger" role="alert">{error}</p> : null}
+          {source !== 'practice' ? <CameraPrivacy /> : null}
           {source === 'ar' && supported ? (
             <ol>
               <li>Press Start and allow the camera. Stand a couple of metres from a wall.</li>

@@ -1,3 +1,4 @@
+import { CameraPrivacy } from './CameraPrivacy';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../store';
@@ -158,6 +159,7 @@ export function ArScan() {
             {state === 'error' ? <p className="danger" role="alert">{msg}</p> : null}
             {state === 'idle' || state === 'error' ? (
               <>
+                <CameraPrivacy />
                 <ol>
                   <li>Press Start. Allow the camera when asked.</li>
                   <li>Move the phone slowly so it can see the floor, until the circle turns green.</li>

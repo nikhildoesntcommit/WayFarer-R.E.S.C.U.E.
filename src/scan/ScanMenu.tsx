@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { arSupported } from './arSupport';
+import { CameraPrivacy } from './CameraPrivacy';
 
 /** The ways to describe a room, with the one that suits the phone offered first. */
 export function ScanMenu() {
@@ -20,6 +21,7 @@ export function ScanMenu() {
       </header>
       <main className="page" aria-label="Ways to scan a room">
         <p className="muted">Pick whichever is easiest where you are. All of them end in the same plan, which you can then correct on the next screens.</p>
+        <CameraPrivacy />
         <div className="setting">
           <h3>Scan the whole room (AR, walk round it)</h3>
           <div className="ctl">
