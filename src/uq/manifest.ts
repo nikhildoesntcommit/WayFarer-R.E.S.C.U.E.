@@ -64,8 +64,15 @@ export function planHash(plan: Plan): string {
 }
 
 let cachedConstants: string | null = null;
+/**
+ * Every constant the model reads. `APP` (name, version, wording) is left out: it changes with every release and does not
+ * change a result, so it must not mark stored results out of date. The engine's own version is in the manifest already.
+ */
 export function constantsHash(): string {
-  cachedConstants ??= textHash(stableJson(constants));
+  if (cachedConstants === null) {
+    const { APP: _app, ...model } = constants;
+    cachedConstants = textHash(stableJson(model));
+  }
   return cachedConstants;
 }
 

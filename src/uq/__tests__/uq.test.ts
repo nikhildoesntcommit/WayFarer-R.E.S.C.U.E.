@@ -4,7 +4,8 @@ import { checkpoints, convergenceOf, runConvergedSync, runMonteCarloSync } from 
 import { rectWalls, vvPlan } from '../../engine/vv/build';
 import { normalCdf } from '../../engine/vv/cases';
 import { LHS_BATCH, normalQuantile, trialParams, trialScores } from '../lhs';
-import { buildManifest, isCurrent, planHash } from '../manifest';
+import { buildManifest, constantsHash, isCurrent, planHash, stableJson, textHash } from '../manifest';
+import * as allConstants from '../../constants';
 import { pairedComparison } from '../paired';
 import { sensitivity, sobolIndices } from '../sensitivity';
 import { column, trialTable, type TrialTable } from '../table';
@@ -184,6 +185,12 @@ describe('what the worst trials have in common (UQ-08)', () => {
 });
 
 describe('reproducibility manifest (UQ-07)', () => {
+  it('the constants fingerprint covers the model, not the app name, version or wording', () => {
+    const { APP, ...model } = allConstants;
+    expect(constantsHash()).toBe(textHash(stableJson(model)));
+    expect(constantsHash()).not.toBe(textHash(stableJson({ ...model, APP })));
+  });
+
   it('the plan fingerprint ignores the name and the dates and notices anything the simulation reads', () => {
     const plan = room(40);
     const h = planHash(plan);
