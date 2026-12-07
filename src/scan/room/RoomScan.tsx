@@ -235,7 +235,8 @@ export function RoomScan({ source }: { source: ScanSource }) {
   const usePlan = () => {
     if (!result?.ok) return;
     setSource('camera');
-    setPlan(buildScannedPlan(result, { doors: doorOn, furniture, method: SOURCE_NAME[source], name: source === 'practice' ? 'Practice room (simulated scan)' : 'Scanned room' }));
+    const sensor = source === 'practice' ? 'simulated' : source === 'sweep' ? 'orientation' : stats.source === 'depth' ? 'depth' : 'rays';
+    setPlan(buildScannedPlan(result, { doors: doorOn, furniture, method: SOURCE_NAME[source], name: source === 'practice' ? 'Practice room (simulated scan)' : 'Scanned room', sensor, samples: stats.samples }));
     // a one-spot trace is only as true to scale as the phone height that was typed: it goes through Calibrate first
     nav(source === 'sweep' ? '/calibrate' : '/draw');
   };

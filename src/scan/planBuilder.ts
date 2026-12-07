@@ -1,13 +1,14 @@
 import { SEEDS } from '../constants';
 import { deriveGeometry, emptyPlan, placeDoor, polygonToSegments, rebuildPlan } from '../draw/tools';
 import type { ScanResult } from './room/reconstruct';
-import type { Plan, WorldPoint, WorldPolygon } from '../types';
+import type { Plan, ScanInfo, WorldPoint, WorldPolygon } from '../types';
+import { scanInfoFromRoom, thisDevice } from './scanInfo';
 import { polygonArea } from '../utils/geo';
 
 /** Scan result -> plan. Every polygon edge is a wall; doors/exits are placed on the marking screen. */
-export function buildCameraPlan(corners: WorldPolygon, name = 'Scanned room'): Plan {
+export function buildCameraPlan(corners: WorldPolygon, name = 'Scanned room', scanInfo?: ScanInfo): Plan {
   const base = emptyPlan(name, 'camera');
-  const withWalls: Plan = { ...base, wallSegments: polygonToSegments(corners), masterSeed: SEEDS.master };
+  const withWalls: Plan = { ...base, wallSegments: polygonToSegments(corners), masterSeed: SEEDS.master, ...(scanInfo ? { scanInfo } : {}) };
   return deriveGeometry(withWalls, { perimeter: corners });
 }
 
@@ -20,7 +21,7 @@ export function scanArea(corners: WorldPolygon): number {
  * lower-left corner is at the origin; every wall of the outline becomes a wall, each accepted doorway a door, each
  * accepted piece of furniture an obstacle. The plan then goes to the ordinary editor, where anything can be corrected.
  */
-export function buildScannedPlan(scan: ScanResult, o: { doors: boolean[]; furniture: boolean; method: string; name?: string }): Plan {
+export function buildScannedPlan(scan: ScanResult, o: { doors: boolean[]; furniture: boolean; method: string; name?: string; sensor?: ScanInfo['sensor']; samples?: number }): Plan {
   const a = (-scan.quality.angleDeg * Math.PI) / 180;
   const rot = (p: WorldPoint): WorldPoint => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
   const turned = scan.polygon.map(rot);
@@ -44,7 +45,7 @@ export function buildScannedPlan(scan: ScanResult, o: { doors: boolean[]; furnit
     obstaclesWorld: obstacles,
     obstacleLabels: obstacles.map(() => 'Scanned'),
     obstacleIds: obstacles.map((_, k) => `scan-obstacle-${k + 1}`),
-    scanInfo: { method: o.method, capturedAt: Date.now(), wallSupport: scan.quality.measuredShare, rmsM: Number.isFinite(scan.quality.rmsM) ? scan.quality.rmsM : undefined },
+    scanInfo: scanInfoFromRoom(scan, { method: o.method, sensor: o.sensor, samples: o.samples, device: o.sensor === 'simulated' ? undefined : thisDevice() }),
   });
   return plan;
 }

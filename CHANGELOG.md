@@ -15,6 +15,12 @@ with its state and the test that proves it.
 - **Camera privacy, stated and tested (SCAN-22).** Before any camera opens, the scan screens say that the picture never
   leaves the device and is never saved, and that only measured positions are kept. A browser test scans with a camera
   running and then inspects the network and every kind of browser storage for anything that could be a picture.
+- **Scan quality report (SCAN-09).** Every scanned plan records how it was captured (method, device, sensor, coverage,
+  wall scatter, inferred walls, squaring, calibration), keeps it in the plan file, and prints it in the report.
+
+### Fixed
+- Tapping two points on the Calibrate screen did nothing, so a scan could not be rescaled with a tape measurement
+  (present since version 3).
 
 ## [4.3.0] — 2026-12-07
 

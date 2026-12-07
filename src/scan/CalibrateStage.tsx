@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { withCalibration } from './scanInfo';
 import { useNavigate } from 'react-router-dom';
 import { DistanceDialog } from '../components/Dialogs';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
@@ -17,6 +18,7 @@ export function CalibrateStage() {
   const nav = useNavigate();
   const hydrated = useApp((s) => s.hydrated);
   const scanPolygon = useApp((s) => s.scanPolygon);
+  const scanMeta = useApp((s) => s.scanMeta);
   const plan = useApp((s) => s.plan);
   const setPlan = useApp((s) => s.setPlan);
   const setSource = useApp((s) => s.setSource);
@@ -31,13 +33,13 @@ export function CalibrateStage() {
     if (!hydrated) return;
     if (scanPolygon && scanPolygon.length >= 3) {
       setSource('camera');
-      setPlan(buildCameraPlan(scanPolygon));
+      setPlan(buildCameraPlan(scanPolygon, 'Scanned room', scanMeta ?? undefined));
       useApp.getState().setScanPolygon(null);
       window.setTimeout(() => canvas.current?.fit(scanPolygon), 0);
     } else if (!plan || plan.source !== 'camera') {
       nav('/scan', { replace: true });
     }
-  }, [hydrated, scanPolygon, plan, setPlan, setSource, nav]);
+  }, [hydrated, scanPolygon, scanMeta, plan, setPlan, setSource, nav]);
 
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: false });
@@ -123,7 +125,8 @@ export function CalibrateStage() {
           onCancel={() => { setDlg(null); setPts([]); }}
           onOk={(real) => {
             const f = real / dlg;
-            setPlan(scalePlan(plan, f));
+            const scaled = scalePlan(plan, f);
+            setPlan(plan.scanInfo ? { ...scaled, scanInfo: withCalibration(plan.scanInfo, dlg, real) } : scaled);
             setCalibrated(true);
             setDlg(null);
             setPts([]);

@@ -8,7 +8,7 @@
  * the traced outline of closed walls) is rebuilt on load, so a file can never disagree with itself.
  */
 import { arr, bool, exactly, int, json, map, num, obj, oneOf, str, type Desc } from './schema';
-import type { WallSegment } from '../types';
+import type { ScanInfo, WallSegment } from '../types';
 
 export const FORMAT_NAME = 'wayfarer-project';
 export const FORMAT_VERSION = 3;
@@ -87,8 +87,14 @@ const underlay = obj({
   crop: obj({ left: num(0, 1), right: num(0, 1), top: num(0, 1), bottom: num(0, 1) }, [], 'Fractions of the picture cut from each side.'),
 }, ['rotationDeg', 'crop'], 'A picture shown under the drawing so that it can be traced.');
 const scan = obj({
-  method: str(LIMITS.label), capturedAt: num(0, 4e12), wallSupport: num(0, 1), rmsM: num(0, 10), note: str(500),
-}, ['wallSupport', 'rmsM', 'note'], 'How a scanned level was captured and how well the walls were supported by the data.');
+  method: str(LIMITS.label), capturedAt: num(0, 4e12), wallSupport: num(0, 1, 'Share of the outline backed by wall measurements.'),
+  rmsM: num(0, 10, 'Scatter of the wall measurements about the fitted walls (RMS), metres.'), note: str(500),
+  device: str(LIMITS.label, 'The device as its browser describes it.'),
+  sensor: oneOf(['depth', 'rays', 'orientation', 'motion', 'simulated', 'typed'], 'What measured the room.'),
+  walls: int(0, LIMITS.walls), inferredWalls: arr(int(1, LIMITS.walls), LIMITS.walls, 'Walls (from 1, in outline order) drawn without measurements behind them.'),
+  samples: int(0, 1e9), squared: bool('Corners squared to right angles at review.'),
+  calibration: obj({ measuredM: num(0, 2 * LIMITS.coordM), trueM: num(0, 2 * LIMITS.coordM), scale: num(0.01, 100) }, [], 'One tape measurement that rescaled the plan.'),
+}, ['wallSupport', 'rmsM', 'note', 'device', 'sensor', 'walls', 'inferredWalls', 'samples', 'squared', 'calibration'], 'SCAN-09: how a scanned level was captured and how well the walls were supported by the data.');
 
 export const levelSchema: Desc = obj({
   id: id(),
@@ -167,7 +173,7 @@ export interface FileLevel {
   hazards: FileHazard[];
   underlay?: import('../types').Underlay;
   moreUnderlays?: import('../types').Underlay[];
-  scan?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
+  scan?: ScanInfo;
   extras?: unknown;
 }
 export interface ProjectFile {

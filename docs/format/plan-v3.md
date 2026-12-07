@@ -39,7 +39,7 @@ project file
 │            ├─ hotspots[]        { id, label, at, people, radiusM, mix }
 │            ├─ hazards[]         { id, kind, activeAtS, at? | polygon? | openingId?, effect?, speedFactor?, lethalAfterS? }
 │            ├─ underlay?         a PNG or JPEG data URL to trace over, with its position and size
-│            ├─ scan?             how a scanned level was captured
+│            ├─ scan?             how a scanned level was captured: method, device, sensor, coverage, wall scatter, inferred walls, calibration
 │            └─ extras?           kept, never interpreted
 ├─ scenario          { alarmTimeS, response, maxTimeS?, masterSeed, exitAssignment }
 └─ extras?           kept, never interpreted

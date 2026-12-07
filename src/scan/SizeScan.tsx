@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { scanInfoFromCorners } from './scanInfo';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../store';
 import { buildCameraPlan } from './planBuilder';
@@ -22,7 +23,8 @@ export function SizeScan() {
   const make = () => {
     if (problem) return;
     setSource('camera');
-    setPlan(buildCameraPlan(polygonFromSize(size), shape === 'rectangle' ? 'Room (typed size)' : 'L-shaped room (typed size)'));
+    const corners = polygonFromSize(size);
+    setPlan(buildCameraPlan(corners, shape === 'rectangle' ? 'Room (typed size)' : 'L-shaped room (typed size)', scanInfoFromCorners('Type the size', 'typed', corners.length)));
     nav('/mark');
   };
   return (

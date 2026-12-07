@@ -10,6 +10,7 @@ import { planHash } from '../uq/manifest';
 import { buildReport, reportJSON } from './generator';
 import './print.css';
 import { downloadText } from '../utils/download';
+import { scanQualityRows } from '../scan/scanInfo';
 
 /** REP-02: the three roles a checked document carries. */
 const SIGNOFF_ROLES = [
@@ -122,6 +123,22 @@ export function ReportStage() {
               <p style={{ margin: 0 }}><em>Recommendation:</em> {f.recommendation}</p>
             </div>
           ))}
+
+          {plan?.scanInfo && !result.mapStats ? (
+            <section data-testid="report-scan">
+              <h2>Appendix: how the room was captured</h2>
+              <table className="data">
+                <tbody>
+                  {scanQualityRows(plan.scanInfo).map((r) => (
+                    <tr key={r.label}>
+                      <th scope="row" style={{ width: '30%' }}>{r.label}</th>
+                      <td style={{ textAlign: 'left' }}>{r.warn ? <strong>{r.value}</strong> : r.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ) : null}
 
           <div className="sign">
             {SIGNOFF_ROLES.map((r) => (

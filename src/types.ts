@@ -170,6 +170,32 @@ export interface AssemblyArea {
   capacity?: number;
 }
 
+/** SCAN-09. How a level was captured, kept with the plan and printed in the report. Every field after `capturedAt` is optional: older files have none of them. */
+export interface ScanInfo {
+  /** The scan method as the scan menu names it */
+  method: string;
+  capturedAt: number;
+  /** Share of the outline's length backed by wall measurements, 0..1 (the scan's coverage) */
+  wallSupport?: number;
+  /** Scatter of the wall measurements about the fitted walls (RMS), metres */
+  rmsM?: number;
+  note?: string;
+  /** The device as its browser describes it, e.g. "Android phone, Chrome 131" */
+  device?: string;
+  /** What measured the room */
+  sensor?: 'depth' | 'rays' | 'orientation' | 'motion' | 'simulated' | 'typed';
+  /** Walls in the outline */
+  walls?: number;
+  /** Walls (numbered from 1, in outline order) drawn where no measurement supported them */
+  inferredWalls?: number[];
+  /** Measurements collected */
+  samples?: number;
+  /** Corners squared to right angles at review */
+  squared?: boolean;
+  /** One tape measurement that rescaled the plan */
+  calibration?: { measuredM: number; trueM: number; scale: number };
+}
+
 export interface Plan {
   /**
    * 3 = the validated model of format version 3 (src/model/format.ts). Plans are held in memory in this shape; files and
@@ -207,8 +233,8 @@ export interface Plan {
   underlay?: Underlay;
   /** EDIT-18: further pictures on the same level */
   moreUnderlays?: Underlay[];
-  /** How a scanned plan was captured and how well the walls were supported by the data. */
-  scanInfo?: { method: string; capturedAt: number; wallSupport?: number; rmsM?: number; note?: string };
+  /** How a scanned plan was captured and how well the walls were supported by the data (SCAN-09). */
+  scanInfo?: ScanInfo;
   /** How the plan came to be, as the file format names it. `source` (draw / camera) only says whether the outline is traced from the walls. */
   origin?: 'drawn' | 'scan' | 'typed' | 'imported';
   /** Stable ids of the obstacles, parallel to obstaclesWorld. */

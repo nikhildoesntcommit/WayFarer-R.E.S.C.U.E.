@@ -1,4 +1,5 @@
 import { CameraPrivacy } from './CameraPrivacy';
+import { scanInfoFromCorners, thisDevice } from './scanInfo';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../store';
@@ -136,7 +137,7 @@ export function ArScan() {
 
   const done = () => {
     void session.current?.end().catch(() => undefined);
-    setScanPolygon(corners);
+    setScanPolygon(corners, scanInfoFromCorners('Tap the corners while walking (AR)', 'rays', corners.length, thisDevice()));
     nav('/calibrate');
   };
 

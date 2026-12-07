@@ -1223,7 +1223,7 @@
                   "maxItems": 8
                 },
                 "scan": {
-                  "description": "How a scanned level was captured and how well the walls were supported by the data.",
+                  "description": "SCAN-09: how a scanned level was captured and how well the walls were supported by the data.",
                   "type": "object",
                   "properties": {
                     "method": {
@@ -1236,11 +1236,13 @@
                       "maximum": 4000000000000
                     },
                     "wallSupport": {
+                      "description": "Share of the outline backed by wall measurements.",
                       "type": "number",
                       "minimum": 0,
                       "maximum": 1
                     },
                     "rmsM": {
+                      "description": "Scatter of the wall measurements about the fitted walls (RMS), metres.",
                       "type": "number",
                       "minimum": 0,
                       "maximum": 10
@@ -1248,6 +1250,72 @@
                     "note": {
                       "type": "string",
                       "maxLength": 500
+                    },
+                    "device": {
+                      "description": "The device as its browser describes it.",
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "sensor": {
+                      "description": "What measured the room.",
+                      "enum": [
+                        "depth",
+                        "rays",
+                        "orientation",
+                        "motion",
+                        "simulated",
+                        "typed"
+                      ]
+                    },
+                    "walls": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 20000
+                    },
+                    "inferredWalls": {
+                      "description": "Walls (from 1, in outline order) drawn without measurements behind them.",
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20000
+                      },
+                      "maxItems": 20000
+                    },
+                    "samples": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000000
+                    },
+                    "squared": {
+                      "description": "Corners squared to right angles at review.",
+                      "type": "boolean"
+                    },
+                    "calibration": {
+                      "description": "One tape measurement that rescaled the plan.",
+                      "type": "object",
+                      "properties": {
+                        "measuredM": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100000
+                        },
+                        "trueM": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100000
+                        },
+                        "scale": {
+                          "type": "number",
+                          "minimum": 0.01,
+                          "maximum": 100
+                        }
+                      },
+                      "required": [
+                        "measuredM",
+                        "trueM",
+                        "scale"
+                      ]
                     }
                   },
                   "required": [

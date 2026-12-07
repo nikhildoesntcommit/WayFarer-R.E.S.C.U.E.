@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { scanInfoFromCorners, thisDevice } from './scanInfo';
 import { useNavigate } from 'react-router-dom';
 import { Modal } from '../components/Modal';
 import { useApp } from '../store';
@@ -199,7 +200,9 @@ export function CameraCapture() {
   };
 
   const done = () => {
-    setScanPolygon(corners);
+    setScanPolygon(corners, manual
+      ? { ...scanInfoFromCorners('Aim from one spot', 'typed', corners.length, thisDevice()), note: 'Corners placed by hand on a grid, without the camera.' }
+      : scanInfoFromCorners('Aim from one spot', 'orientation', corners.length, thisDevice()));
     nav('/calibrate');
   };
 

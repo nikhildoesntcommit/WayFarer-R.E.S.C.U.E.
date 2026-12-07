@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { scanInfoFromCorners, thisDevice } from './scanInfo';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../store';
 import type { WorldPoint } from '../types';
@@ -103,7 +104,7 @@ export function WalkScan() {
     }
     let poly = closeLoop(pts);
     if (snap) poly = snapRightAngles(poly) ?? poly;
-    setScanPolygon(poly);
+    setScanPolygon(poly, scanInfoFromCorners('Walk along the walls', 'motion', poly.length, thisDevice()));
     nav('/calibrate');
   };
 

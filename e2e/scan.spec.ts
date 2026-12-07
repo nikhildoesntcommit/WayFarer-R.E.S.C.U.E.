@@ -58,6 +58,20 @@ test.describe('scan with a fake camera and emulated gyroscope', () => {
     const tapArea = Number((await page.locator('.subbar .num strong').innerText()).trim());
     expect(tapArea).toBeGreaterThan(3.0);
     expect(tapArea).toBeLessThan(3.6);
+    // one tape measurement across the room rescales the plan, and the scan's record says so (SCAN-09)
+    const canvas = (await page.getByTestId('plan-canvas').boundingBox())!;
+    await page.mouse.click(canvas.x + canvas.width * 0.3, canvas.y + canvas.height / 2);
+    await page.mouse.click(canvas.x + canvas.width * 0.7, canvas.y + canvas.height / 2);
+    await page.getByLabel('Real distance (m)').fill('2');
+    await page.getByRole('button', { name: 'Rescale plan' }).click();
+    await expect(page.getByTestId('calibrate-continue')).toHaveText('Continue to marking');
+    await expect.poll(() => page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open('wayfarer-db'); r.onsuccess = () => ok(r.result); });
+      const plans = await new Promise<{ updatedAt: number; scanInfo?: { method: string; sensor?: string; calibration?: { trueM: number } } }[]>((ok) => { const r = db.transaction('plans').objectStore('plans').getAll(); r.onsuccess = () => ok(r.result); });
+      db.close();
+      const p = plans.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      return p?.scanInfo ? `${p.scanInfo.method} | ${p.scanInfo.sensor} | ${p.scanInfo.calibration?.trueM}` : 'none';
+    }), { timeout: 10_000 }).toBe('Aim from one spot | orientation | 2');
     await page.getByTestId('calibrate-continue').click();
     await page.waitForURL('**/mark');
     await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
