@@ -200,3 +200,17 @@ describe('MODEL-02 strict validation', () => {
     expect(accepted).toBeGreaterThan(200); // damage that happens to be harmless (a removed optional field, a dropped unknown key)
   });
 });
+
+describe('numbers in the file', () => {
+  it('a time in milliseconds is written exactly; other numbers to a thousandth of a millimetre', () => {
+    // 1796643941618 times a million passes 2^53: rounding it there wrote 1796643941617.9998
+    const at = 1796643941618;
+    const plan = { ...twoRoomPlan(null), createdAt: at, updatedAt: at + 1, scanInfo: { method: 'Size', capturedAt: at, wallSupport: 0.1234567891, rmsM: 0.02, walls: 4, inferredWalls: [], samples: 1, squared: false } };
+    const back = parsePlanFile(planFileText(plan)).plan;
+    expect(back.createdAt).toBe(at);
+    expect(back.updatedAt).toBe(at + 1);
+    expect(back.scanInfo!.capturedAt).toBe(at);
+    expect(back.scanInfo!.wallSupport).toBe(0.123457);
+    expect(serializeProject(planToProject(back))).toBe(planFileText(plan));
+  });
+});

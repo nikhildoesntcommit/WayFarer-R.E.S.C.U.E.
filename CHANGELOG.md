@@ -19,7 +19,6 @@ with its state and the test that proves it.
   files too, and *Redraw walls from scan* draws the room again with the current reconstruction, as one undoable step.
 - **Scan quality report (SCAN-09).** Every scanned plan records how it was captured (method, device, sensor, coverage,
   wall scatter, inferred walls, squaring, calibration), keeps it in the plan file, and prints it in the report.
-
 - **A large plan stays responsive while it is edited (ENG-17).** The checks after each change run in the background,
   and moving or selecting many objects no longer costs time in proportion to the square of their number: on a plan of
   2,000 walls the longest pause fell from 149 ms to under 50 ms.
@@ -27,6 +26,8 @@ with its state and the test that proves it.
 ### Fixed
 - Tapping two points on the Calibrate screen did nothing, so a scan could not be rescaled with a tape measurement
   (present since version 3).
+- A time saved in a plan file (when the plan was made, when a room was scanned) could come back a fraction of a
+  millisecond off.
 
 ## [4.3.0] — 2026-12-07
 

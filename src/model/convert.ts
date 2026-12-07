@@ -194,7 +194,12 @@ export function serializeProject(file: ProjectFile): string {
   const canon = (d: Desc, v: unknown): unknown => {
     if (v === undefined || v === null) return undefined;
     switch (d.t) {
-      case 'num': return Math.round((v as number) * 1e6) / 1e6;
+      case 'num': {
+        // a whole number (a time in milliseconds) is kept as it is: multiplying 1.8e12 by a million passes 2^53, and
+        // rounding there moved a scan's time by a fraction of a millisecond. Past 1e9 a double holds no finer digits anyway.
+        const x = v as number;
+        return Number.isInteger(x) || Math.abs(x) >= 1e9 ? x : Math.round(x * 1e6) / 1e6;
+      }
       case 'arr': return (v as unknown[]).map((x) => canon(d.item, x));
       case 'map': return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canon(d.value, (v as Record<string, unknown>)[k])]));
       case 'obj': {
