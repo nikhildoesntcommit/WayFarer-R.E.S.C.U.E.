@@ -9,11 +9,39 @@
 An offline-first web app that models how a crowd leaves a building, and how a region evacuates after a cyclone,
 flood or earthquake. Runs entirely in the browser. No server, no account, no tracking.
 
-![React](https://img.shields.io/badge/React-18-20232a?logo=react) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-build-646cff?logo=vite&logoColor=white) ![PWA](https://img.shields.io/badge/PWA-offline-0B7A3B) ![Tests](https://img.shields.io/badge/unit%20tests-128%20passing-0B7A3B) ![E2E](https://img.shields.io/badge/browser%20tests-25%20passing-0B7A3B)
+[![CI](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/ci.yml) [![Pages](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/pages.yml) [![Release](https://img.shields.io/github/v/release/nikhildoesntcommit/WayFarer-R.E.S.C.U.E.?sort=semver&color=0B7A3B)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases) [![Licence](https://img.shields.io/badge/licence-Apache%202.0-1f4e79)](LICENSE)
+![React](https://img.shields.io/badge/React-18-20232a?logo=react) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-build-646cff?logo=vite&logoColor=white) ![PWA](https://img.shields.io/badge/PWA-offline-0B7A3B)
+
+**[Open the app](https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./)** · [Releases](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases) · [Changelog](CHANGELOG.md) · [Validation record](VALIDATION.md) · [Plan status](docs/plan-status.md)
 
 <img src="docs/images/home.png" alt="WayFarer R.E.S.C.U.E. home screen" width="780">
 
 </div>
+
+---
+
+## Preface: the exhibition
+
+This project is an entry to the **CBSE Science Exhibition 2026** (see CBSE Circular No. 69 of 2026).
+
+| | |
+|---|---|
+| **Theme** | STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat |
+| **Sub-theme** | Mathematical Modelling and Computational Thinking |
+| **Category** | II (Classes 9–11) |
+| **School** | Apeejay School, Saket, New Delhi |
+| **Class** | IX |
+| **Team** | Nikhil Shukla and Hitarth Bisht |
+
+**Why it fits the sub-theme.** Every number on screen comes from a stated model: a published walking-speed relation, a
+wave-front travel-time equation, queueing at doors, a t-squared design fire, standard cyclone, earthquake and
+rainfall-runoff relations, and hundreds of random trials with confidence intervals. The computational thinking is in how
+the real world is reduced to a grid, a graph and a set of rules, and in checking, test by test, that the model behaves
+as the physics and the published experiments say it should.
+
+The build shown at the exhibition is preserved unchanged under the git tag
+[`exhibition-2026`](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./tree/exhibition-2026) (release [v4.0.0](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases/tag/v4.0.0)). Development
+has continued since, towards a validated planning tool; the exhibition details stay in the app (Help → About) and here.
 
 ---
 
@@ -35,7 +63,7 @@ measurement is in this repository (`VALIDATION.md`, `docs/vv/`).
 
 ## Contents
 
-1. [What it does](#what-it-does)
+1. [Preface: the exhibition](#preface-the-exhibition) · [What it does](#what-it-does)
 2. [Screenshots](#screenshots)
 3. [Run it](#run-it) · [Publish on GitHub Pages](#publish-on-github-pages)
 4. [Three ways to describe a space](#three-ways-to-describe-a-space)
@@ -44,7 +72,7 @@ measurement is in this repository (`VALIDATION.md`, `docs/vv/`).
 7. [Project layout](#project-layout)
 8. [Testing](#testing)
 9. [Limitations and honest caveats](#limitations-and-honest-caveats)
-10. [Roadmap](#roadmap)
+10. [Roadmap and versions](#roadmap-and-versions)
 11. [Credits, data and references](#credits-data-and-references)
 
 ---
@@ -96,10 +124,11 @@ them along the road network and assigns them to shelters, respecting shelter cap
 
 ## Run it
 
-Requires Node.js 20 or newer.
+Or simply use the published copy: **https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./** (installable, works
+offline after the first visit). To run it from the source, Node.js 20 or newer is needed.
 
 ```bash
-npm install
+npm ci
 npm run dev          # http://localhost:5173
 npm run build        # type-check + production build into dist/
 npm run preview      # serve dist/ at http://localhost:4173 (service worker active)
@@ -107,6 +136,7 @@ npm test             # unit tests (Vitest)
 npx playwright install chromium
 npm run test:e2e     # builds, serves and drives the real app in a browser
 npm run lint
+npm run check        # everything CI checks: types, lint, unit tests, schema, validation record and its locks, licences
 ```
 
 > The camera and motion sensors work only on `https://` pages (and `localhost`). On a phone, use the deployed GitHub
@@ -256,13 +286,17 @@ docs/licences/         third-party licence inventory (generated)
   conservation of people, fire and smoke fronts, hazards, the plan-editing operations (snapping, moving corners and walls,
   rooms, furniture), room reconstruction from simulated scans, cyclone/earthquake/flood models and plausibility refusals,
   evacuation orders, shelter assignment, step counting, loop closing, finding rules.
-* **Browser tests** (Playwright, Chromium, `npm run test:e2e`): drawing and the new editor tools, every scan path (emulated
+* **Browser tests** (Playwright in Chromium, Firefox and WebKit, `npm run test:e2e`): drawing and the new editor tools, every scan path (emulated
   sensors, a stand-in WebXR hit-test, a stand-in depth camera, the simulated practice room), the map paths, offline use
   after one visit, report and print-to-PDF, settings, and layouts at phone and desktop width.
 * **`npm run validate`** runs the verification cases and writes the numbers to [`VALIDATION.md`](VALIDATION.md): free walking
   speed against hand calculation, door flow against the SFPE capacity, speed against density compared with Weidmann,
   sensitivity to the time step and the grid, interior doors, corners, and the cost of a trial. That file is the only place
-  accuracy figures for the building engine are stated, and every one of them was produced by running the code.
+  accuracy figures for the building engine are stated, and every one of them was produced by running the code. Each
+  figure is locked with a tolerance in `docs/vv/locks.json`; CI fails if one moves (`npm run validate:check`).
+* **Continuous integration** runs all of the above on every push, in three browser engines
+  ([workflow](.github/workflows/ci.yml)); the site is republished from `main` only after its own lint and unit tests pass
+  ([workflow](.github/workflows/pages.yml)).
 
 ---
 
@@ -291,42 +325,36 @@ docs/licences/         third-party licence inventory (generated)
 * **Licence.** Code: Apache License 2.0 (`LICENSE`). Documentation and the validation record: CC BY 4.0 (`docs/LICENSE.md`).
   Every third-party package, font, dataset and model is listed with its licence in `docs/licences/third-party.md`.
 
-## Roadmap
+## Roadmap and versions
 
-**Done in V3**
-- [x] Fire spread in the simulation (geometry-aware flames and smoke)
-- [x] Camera scanning rebuilt: lens-independent crosshair aim with averaging and an honest ± per corner, depth sensing requested in AR where the phone has it
-- [x] AI: a trained estimator tuned to this simulator, a situation-specific summary, and an optional on-device language model re-wording it
-- [x] Group behaviour in crowds
-- [x] Regional fixes: shelters only proposed nearby, overflow reported as unhoused, "caught on the way" is not a death count, 24 h default warning
-- [x] Disclaimers and development notes moved to Help
+The work is organised as four releases, each a complete product for a wider set of people. Every task, its state and
+the test that proves it are in [`docs/plan-status.md`](docs/plan-status.md).
 
-**Done in V4**
-- [x] Movement engine replaced: collision-free speed model on exact wall geometry, doors capped at SFPE capacity, parallel Monte Carlo, per-trial parameter uncertainty, measured verification (`VALIDATION.md`)
-- [x] Room scanning: walk-round AR capture with wall, corner, doorway and furniture reconstruction; one-spot wall trace for any phone; practice scan
-- [x] Plan editor: select and drag, room tool, smart snapping, furniture, stairs, trace a picture, redo, whole-room people areas, response presets, sanity warnings
-- [x] The "11.0–11.0" interval, slow large crowds and silent nonsense inputs from the V3 known-problems list
+| Release | What it covers | State |
+|---|---|---|
+| **A. Single-level buildings, done properly** | Draw or scan one level, validated movement, analysis, comparison of options, AI insights, report | Phase 0 done; Phase 1 nearly done (calibration, web scanning, onboarding left); Phase 2 (AI) next |
+| Native shells | iOS and Android apps from the same code, LiDAR room capture on iPhone | After Release A |
+| **B. Real buildings** | Several storeys, stairs and lifts, occupant behaviour, fire and smoke, building-code checks, scanning measured on real phones | Planned |
+| **C. Planning and management** | Evacuation plan sheets, drills and calibration, roll call, personal plans, events | Planned |
+| **D. Regions** | District and coastal evacuation on real data with validated hazard models | Planned (today's regional models are labelled indicative) |
 
-**Next**
-- [ ] Try the room scan and the one-spot trace on real phones and write down the errors against a tape measure
-- [ ] Compare the building model with a filmed fire drill (the school's own would do)
-- [ ] Multi-storey buildings: floors joined by stairs
-- [ ] Higher-resolution data tier (population grid, elevation, road network)
-- [ ] Forest-fire model; more than one fire; signage and herding
+**Versions.** Each version is a git tag and a [GitHub Release](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases),
+described in [`CHANGELOG.md`](CHANGELOG.md). Any version can be run exactly as it was:
 
-**Later**
-- [ ] Research paper / binder, presentation and script, accompanying materials
-- [ ] Native apps: iOS, Windows, macOS, Android
+```sh
+git checkout v4.0.0     # the exhibition build (also tagged exhibition-2026)
+npm ci && npm run dev
+```
 
 ---
 
 ## Credits, data and references
 
-**Built by** Nikhil Shukla and Hitarth Bisht.
+**Built by** Nikhil Shukla and Hitarth Bisht, Class IX, Apeejay School, Saket.
 
-**History.** The project began in 2026 as a school science-exhibition entry at Apeejay School, Saket, New Delhi
-(sub-theme: Mathematical Modelling and Computational Thinking). The build shown there is preserved unchanged under the
-git tag `exhibition-2026`.
+**History.** The project began in 2026 as an entry to the CBSE Science Exhibition from Apeejay School, Saket, New Delhi
+(see the [preface](#preface-the-exhibition)). The exhibition build is preserved unchanged under the git tag
+`exhibition-2026`.
 
 **Data:** Census of India 2011 (district population); NOAA ETOPO1 global relief; Natural Earth (boundaries, roads,
 rivers, populated places; public domain).

@@ -393,10 +393,19 @@ export const APP = {
   version: '4.0.0',
   modelVersion: 'wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
   disclaimer: 'A planning tool, not a certified safety assessment.',
-  /** Where the project came from. Shown only in the History note in Help (DOC-07); the product itself carries no exhibition wording. */
+  /** The exhibition the project was made for: shown in Help (About) and on the Home footer, at the owner's wish (overrides DOC-07). */
+  exhibition: {
+    name: 'CBSE Science Exhibition 2026',
+    circular: 'CBSE Circular No. 69 (2026)',
+    theme: 'STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat',
+    subTheme: 'Mathematical Modelling and Computational Thinking',
+    category: 'Category II (Classes 9–11)',
+    school: 'Apeejay School, Saket, New Delhi',
+    team: 'Nikhil Shukla and Hitarth Bisht (Class IX)',
+  },
   history: {
     authors: 'Nikhil Shukla and Hitarth Bisht',
-    origin: 'WayFarer R.E.S.C.U.E. began in 2026 as a school science-exhibition project at Apeejay School, Saket, New Delhi (Mathematical Modelling and Computational Thinking). The build shown there is kept unchanged under the tag exhibition-2026.',
+    origin: 'WayFarer R.E.S.C.U.E. began in 2026 as an entry to the CBSE Science Exhibition from Apeejay School, Saket, New Delhi (Mathematical Modelling and Computational Thinking). The build shown there is kept unchanged under the tag exhibition-2026; development has continued since, towards a validated planning tool.',
   },
 } as const;
 

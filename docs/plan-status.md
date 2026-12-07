@@ -35,7 +35,7 @@ to results; and a template run to its report with the network off after one visi
 | VV-01 verification and validation matrix | Done, one gap | `docs/vv/matrix.md`, generated. ISO 20414 could not be read (it has to be bought) |
 | BENCH-01 benchmark matrix confirmed | Done in part | `docs/benchmark/matrix.md`: Pathfinder, JuPedSim, Vadere read; five corrections recorded; the other tools are listed as not yet confirmed |
 | GOV-02 statement of intended use | Done (legal review waiting) | First run, Help, report footer. Needs review by a lawyer or professional-body contact |
-| DOC-07 exhibition wording removed | Done | `e2e/settings.spec.ts`; origin kept in Help → History |
+| DOC-07 exhibition wording removed | Reversed by the owner (7 December 2026) | The project remains an exhibition submission, so its exhibition details (CBSE Science Exhibition 2026, theme, category, school, team) are shown in Help → About, on the Home footer and in the README preface; checked by `e2e/settings.spec.ts` |
 | REP-02 roles and sign-off | Done | `e2e/report.spec.ts` |
 
 **Phase 0 gate** ("CI green in three engines; no known wrong statement in the interface; every stored plan migrates;

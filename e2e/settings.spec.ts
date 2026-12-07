@@ -19,8 +19,13 @@ test('help shows authors and the three tabs', async ({ page }) => {
   await page.goto('/help');
   await expect(page.getByTestId('help-project')).toContainText('Nikhil Shukla');
   await expect(page.getByTestId('help-history')).toContainText('Apeejay School, Saket');
-  // DOC-07: the product itself carries no exhibition wording; the origin is told once, in the History note
-  await expect(page.getByTestId('help-project')).not.toContainText(/Sub-theme|Category II|CBSE/);
+  // the exhibition the project was made for is kept in Help and on Home (owner's decision, 7 December 2026, overriding DOC-07)
+  await expect(page.getByTestId('help-exhibition')).toContainText('CBSE Science Exhibition 2026');
+  await expect(page.getByTestId('help-exhibition')).toContainText('Mathematical Modelling and Computational Thinking');
+  await expect(page.getByTestId('help-exhibition')).toContainText('Hitarth Bisht');
+  await page.goto('/');
+  await expect(page.getByTestId('home-exhibition')).toContainText('Apeejay School, Saket');
+  await page.goto('/help');
   await page.getByTestId('help-tab-guide').click();
   await expect(page.getByTestId('help-guide')).toContainText('ordered to leave');
   await page.getByTestId('help-tab-build').click();

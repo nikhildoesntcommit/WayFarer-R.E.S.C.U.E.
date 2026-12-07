@@ -39,6 +39,20 @@ function Project() {
         <li><strong>Flood:</strong> SCS Curve Number runoff from rain, Priority-Flood drainage over the elevation grid, a Leopold–Maddock river stage and a rising-limb hydrograph. Rain that is implausible for the place (e.g. 300 mm in the Thar) is refused, with the reason.</li>
         <li><strong>Evacuation:</strong> only people the hazard’s severity orders out (or traps) are moved; the rest shelter in place. They walk or drive to a safe refuge, then a capacity-aware plan assigns them to the nearest shelter with room.</li>
       </ul>
+      <h2>The exhibition</h2>
+      <dl data-testid="help-exhibition">
+        <dt>Entered in</dt><dd>{APP.exhibition.name} ({APP.exhibition.circular})</dd>
+        <dt>Theme</dt><dd>{APP.exhibition.theme}</dd>
+        <dt>Sub-theme</dt><dd>{APP.exhibition.subTheme}</dd>
+        <dt>Category</dt><dd>{APP.exhibition.category}</dd>
+        <dt>School</dt><dd>{APP.exhibition.school}</dd>
+        <dt>Team</dt><dd>{APP.exhibition.team}</dd>
+      </dl>
+      <p>
+        Curriculum references used for the project: <a href="https://academic.cbseit.in/science_ex" target="_blank" rel="noreferrer">academic.cbseit.in/science_ex</a>,{' '}
+        <a href="https://cbseacademic.nic.in" target="_blank" rel="noreferrer">cbseacademic.nic.in</a> and the CBSE{' '}
+        <a href="https://cbseacademic.nic.in/web_material/Circulars/2026/69_Circular_2026.pdf" target="_blank" rel="noreferrer">Circular 69 (2026)</a>.
+      </p>
       <h2>History</h2>
       <p data-testid="help-history">{APP.history.origin} Made by {APP.history.authors}.</p>
       <p className="callout">{APP.disclaimer} It estimates, it does not certify. The model’s behavioural parameters are standard textbook values, not calibrated against drills of your building.</p>

@@ -192,6 +192,9 @@ export function Home() {
         ) : null}
         <VerifyReport />
       </main>
+      <footer className="home-foot" data-testid="home-exhibition">
+        <Link to="/help">{APP.exhibition.name}</Link> · {APP.exhibition.subTheme} · {APP.exhibition.school} · by {APP.history.authors}
+      </footer>
     </div>
   );
 }
