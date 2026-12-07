@@ -20,6 +20,10 @@ with its state and the test that proves it.
 - **Scan quality report (SCAN-09).** Every scanned plan records how it was captured (method, device, sensor, coverage,
   wall scatter, inferred walls, squaring, calibration), keeps it in the plan file, and prints it in the report.
 
+- **A large plan stays responsive while it is edited (ENG-17).** The checks after each change run in the background,
+  and moving or selecting many objects no longer costs time in proportion to the square of their number: on a plan of
+  2,000 walls the longest pause fell from 149 ms to under 50 ms.
+
 ### Fixed
 - Tapping two points on the Calibrate screen did nothing, so a scan could not be rescaled with a tape measurement
   (present since version 3).

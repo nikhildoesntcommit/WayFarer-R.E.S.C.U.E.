@@ -161,3 +161,14 @@ export function roomIssues(plan: Plan): DrawingIssue[] {
 export function drawingIssues(plan: Plan): DrawingIssue[] {
   return [...gapIssues(plan), ...overlapIssues(plan), ...roomIssues(plan)];
 }
+
+/**
+ * ENG-17: the fix of the issue with this id, applied to the plan as it is now. The checks run in a worker and send
+ * their issues as data; the fix is found again here, on the page, when it is tapped. A plan that no longer has the
+ * issue is returned unchanged.
+ */
+export function applyIssueFix(plan: Plan, id: string): Plan {
+  const find = id.startsWith('gap-') ? gapIssues : id.startsWith('overlap-') ? overlapIssues : roomIssues;
+  const issue = find(plan).find((i) => i.id === id);
+  return issue?.fix ? issue.fix.apply(plan) : plan;
+}

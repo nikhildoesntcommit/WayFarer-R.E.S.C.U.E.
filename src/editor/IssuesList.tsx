@@ -1,9 +1,9 @@
 /** EDIT-22. The drawing checks: a count that opens a list, each item with "Show me" and, where there is one, a fix. */
 import { useState } from 'react';
-import type { DrawingIssue } from '../draw/liveChecks';
-import type { Plan, WorldPoint } from '../types';
+import type { WorldPoint } from '../types';
+import type { CheckedIssue } from './checksCore';
 
-export function IssuesList({ issues, show, fix }: { issues: DrawingIssue[]; show: (at: WorldPoint) => void; fix: (apply: (p: Plan) => Plan, label: string) => void }) {
+export function IssuesList({ issues, show, fix }: { issues: CheckedIssue[]; show: (at: WorldPoint) => void; fix: (id: string, label: string) => void }) {
   const [open, setOpen] = useState(false);
   if (issues.length === 0) return null;
   return (
@@ -17,7 +17,7 @@ export function IssuesList({ issues, show, fix }: { issues: DrawingIssue[]; show
             <li key={i.id} data-testid={`check-${i.kind}`}>
               <span>{i.text}</span>{' '}
               <button className="btn small" onClick={() => show(i.at)}>Show me</button>{' '}
-              {i.fix ? <button className="btn small primary" onClick={() => fix(i.fix!.apply, i.fix!.label)} data-testid={`fix-${i.kind}`}>{i.fix.label}</button> : null}
+              {i.fixLabel ? <button className="btn small primary" onClick={() => fix(i.id, i.fixLabel!)} data-testid={`fix-${i.kind}`}>{i.fixLabel}</button> : null}
             </li>
           ))}
         </ul>

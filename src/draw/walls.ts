@@ -52,13 +52,29 @@ function endCorners(P: WorldPoint, d: WorldPoint, h: number, others: { v: WorldP
 /** One polygon per wall, in the order of `segs`. */
 export function wallPolygons(segs: WallSegment[]): WorldPolygon[] {
   const ends = segs.map((s) => [s.a, s.b] as const);
+  // ENG-17: wall ends hashed on a grid as fine as the "same point" tolerance, so finding the walls that meet at an end
+  // looks at the nine cells round it instead of at every wall (2,000 walls took 50 ms on every change)
+  const cellOf = (v: number) => Math.floor(v / SAME);
+  const buckets = new Map<string, number[]>();
+  segs.forEach((o, j) => {
+    for (const P of [o.a, o.b]) {
+      const key = `${cellOf(P.x)},${cellOf(P.y)}`;
+      const list = buckets.get(key);
+      if (list) { if (list[list.length - 1] !== j) list.push(j); } else buckets.set(key, [j]);
+    }
+  });
   const neighbours = (k: number, P: WorldPoint) => {
+    const cx = cellOf(P.x), cy = cellOf(P.y);
+    const near = new Set<number>();
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of buckets.get(`${cx + dx},${cy + dy}`) ?? []) near.add(j);
     const out: { v: WorldPoint; h: number }[] = [];
-    segs.forEach((o, j) => {
-      if (j === k) return;
+    // in wall order, testing the start before the end, exactly as a scan of every wall would
+    for (const j of [...near].sort((x, y) => x - y)) {
+      if (j === k) continue;
+      const o = segs[j]!;
       if (same(o.a, P)) out.push({ v: unit(o.a, o.b), h: thicknessOf(o) / 2 });
       else if (same(o.b, P)) out.push({ v: unit(o.b, o.a), h: thicknessOf(o) / 2 });
-    });
+    }
     return out;
   };
   return segs.map((s, k) => {

@@ -13,33 +13,36 @@ import { joinCollinear } from './junctions';
 export type SelKind = 'wall' | 'door' | 'obstacle' | 'zone' | 'area' | 'hotspot' | 'hazard' | 'assembly' | 'note';
 type Xf = (p: WorldPoint) => WorldPoint;
 
+interface Indexed { kind: SelKind; pts: () => WorldPoint[] }
+/** Every addressable object of a plan by id. Plans are never changed in place, so the index is kept per plan object. */
+const indexes = new WeakMap<Plan, Map<string, Indexed>>();
+function indexOf(plan: Plan): Map<string, Indexed> {
+  let m = indexes.get(plan);
+  if (m) return m;
+  m = new Map();
+  const put = (id: string, kind: SelKind, pts: () => WorldPoint[]) => { if (!m!.has(id)) m!.set(id, { kind, pts }); };
+  // the same order of precedence as before: an id used by two kinds is the first kind's
+  for (const s of plan.wallSegments ?? []) put(s.id, 'wall', () => [s.a, s.b]);
+  for (const d of plan.doors) put(d.id, 'door', () => [d.startWorld, d.endWorld]);
+  for (const z of plan.zones ?? []) put(z.id, 'zone', () => z.polygonWorld);
+  for (const c of plan.clusters) put(c.id, 'area', () => c.polygonWorld);
+  for (const h of plan.hotspots ?? []) put(h.id, 'hotspot', () => [{ x: h.at.x - h.radiusM, y: h.at.y - h.radiusM }, { x: h.at.x + h.radiusM, y: h.at.y + h.radiusM }]);
+  for (const h of plan.hazards) put(h.id, 'hazard', () => h.polygonWorld ?? []);
+  for (const a of plan.assemblyAreas ?? []) put(a.id, 'assembly', () => a.polygonWorld);
+  for (const n of plan.annotations ?? []) put(n.id, 'note', () => (n.b ? [n.a, n.b] : [n.a]));
+  indexes.set(plan, m);
+  return m;
+}
+
 export function kindOf(plan: Plan, id: string): SelKind | null {
   if (id.startsWith('obstacle-')) return plan.obstaclesWorld[Number(id.slice(9))] ? 'obstacle' : null;
-  if ((plan.wallSegments ?? []).some((s) => s.id === id)) return 'wall';
-  if (plan.doors.some((d) => d.id === id)) return 'door';
-  if ((plan.zones ?? []).some((z) => z.id === id)) return 'zone';
-  if (plan.clusters.some((c) => c.id === id)) return 'area';
-  if ((plan.hotspots ?? []).some((h) => h.id === id)) return 'hotspot';
-  if (plan.hazards.some((h) => h.id === id)) return 'hazard';
-  if ((plan.assemblyAreas ?? []).some((a) => a.id === id)) return 'assembly';
-  if ((plan.annotations ?? []).some((a) => a.id === id)) return 'note';
-  return null;
+  return indexOf(plan).get(id)?.kind ?? null;
 }
 
 /** The points that describe an object's place (for its bounding box and for box-select). */
 export function pointsOf(plan: Plan, id: string): WorldPoint[] {
-  switch (kindOf(plan, id)) {
-    case 'obstacle': return plan.obstaclesWorld[Number(id.slice(9))]!;
-    case 'wall': { const s = plan.wallSegments!.find((x) => x.id === id)!; return [s.a, s.b]; }
-    case 'door': { const d = plan.doors.find((x) => x.id === id)!; return [d.startWorld, d.endWorld]; }
-    case 'zone': return plan.zones!.find((x) => x.id === id)!.polygonWorld;
-    case 'area': return plan.clusters.find((x) => x.id === id)!.polygonWorld;
-    case 'hotspot': { const h = plan.hotspots!.find((x) => x.id === id)!; return [{ x: h.at.x - h.radiusM, y: h.at.y - h.radiusM }, { x: h.at.x + h.radiusM, y: h.at.y + h.radiusM }]; }
-    case 'hazard': return plan.hazards.find((x) => x.id === id)!.polygonWorld ?? [];
-    case 'assembly': return plan.assemblyAreas!.find((x) => x.id === id)!.polygonWorld;
-    case 'note': { const n = plan.annotations!.find((x) => x.id === id)!; return n.b ? [n.a, n.b] : [n.a]; }
-    default: return [];
-  }
+  if (id.startsWith('obstacle-')) return plan.obstaclesWorld[Number(id.slice(9))] ?? [];
+  return indexOf(plan).get(id)?.pts() ?? [];
 }
 
 export function boxOf(plan: Plan, ids: string[]): { minX: number; minY: number; maxX: number; maxY: number } | null {

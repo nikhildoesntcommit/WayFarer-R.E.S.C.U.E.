@@ -21,6 +21,7 @@ import { downloadText } from '../utils/download';
 import { polygonArea, polygonCentroid } from '../utils/geo';
 import { SelectionBar, ValidationBar } from './Bars';
 import { useChecks } from './checks';
+import { applyIssueFix } from '../draw/liveChecks';
 import { fileToUnderlay } from './files';
 import { objectName, withoutObject } from './hit';
 import { useHistory } from './history';
@@ -366,7 +367,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
             <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}
-            {mode === 'draw' && !outline ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(apply, label) => edit(apply, label)} /> : null}
+            {mode === 'draw' && !outline ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(id, label) => edit((p) => applyIssueFix(p, id), label)} /> : null}
             <div className="floating-actions">
               <SelectionBar plan={plan} selectedId={selectedId} mode={mode} edit={edit} remove={deleteSelected} />
               {tool.id === 'select' ? <SelectionActions api={selApi} /> : null}

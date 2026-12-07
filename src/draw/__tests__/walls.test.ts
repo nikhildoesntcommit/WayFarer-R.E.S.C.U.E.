@@ -96,3 +96,40 @@ describe('walls in the plan file (EDIT-11)', () => {
     expect(back.wallSegments!.filter((x) => x.curve).length).toBe(p.wallSegments!.filter((x) => x.curve).length);
   });
 });
+
+describe('mitred corners at scale (ENG-17)', () => {
+  // a grid of rooms whose shared corners are drawn up to 1.5 cm apart (within the 2 cm "same point" tolerance), in
+  // every direction, so that ends that belong together often fall in neighbouring cells of the hash
+  const jittered = (): WallSegment[] => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.015;
+    const out: WallSegment[] = [];
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 12; c++) {
+      const x = c * 4, y = r * 4;
+      out.push(wall(`h${r}-${c}`, x + rnd(), y + rnd(), x + 4 + rnd(), y + rnd()), wall(`v${r}-${c}`, x + rnd(), y + rnd(), x + rnd(), y + 4 + rnd()));
+    }
+    return out;
+  };
+  it('finds the same neighbours wherever the walls lie relative to the hash cells', () => {
+    const segs = jittered();
+    const base = wallPolygons(segs);
+    for (const shift of [0.003, 0.0101, 0.0199]) {
+      const moved = wallPolygons(segs.map((s) => ({ ...s, a: { x: s.a.x + shift, y: s.a.y - shift }, b: { x: s.b.x + shift, y: s.b.y - shift } })));
+      moved.forEach((q, i) => q.forEach((p, j) => {
+        expect(p.x - shift).toBeCloseTo(base[i]![j]!.x, 9);
+        expect(p.y + shift).toBeCloseTo(base[i]![j]!.y, 9);
+      }));
+    }
+  });
+  it('2,000 walls take milliseconds, not the quadratic tens', () => {
+    const segs: WallSegment[] = [];
+    for (let r = 0; r < 20; r++) for (let c = 0; c < 25; c++) {
+      const x = c * 4, y = r * 4;
+      segs.push(wall(`a${r}-${c}`, x, y, x + 3.6, y), wall(`b${r}-${c}`, x + 3.6, y, x + 3.6, y + 3.6), wall(`c${r}-${c}`, x + 3.6, y + 3.6, x, y + 3.6), wall(`d${r}-${c}`, x, y + 3.6, x, y));
+    }
+    wallPolygons(segs);
+    const t0 = performance.now();
+    wallPolygons(segs);
+    expect(performance.now() - t0).toBeLessThan(25);
+  });
+});
