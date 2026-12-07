@@ -12,7 +12,7 @@ flood or earthquake. Runs entirely in the browser. No server, no account, no tra
 [![CI](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/ci.yml) [![Pages](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/pages.yml) [![Release](https://img.shields.io/github/v/release/nikhildoesntcommit/WayFarer-R.E.S.C.U.E.?sort=semver&color=0B7A3B)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases) [![Licence](https://img.shields.io/badge/licence-Apache%202.0-1f4e79)](LICENSE)
 ![React](https://img.shields.io/badge/React-18-20232a?logo=react) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-build-646cff?logo=vite&logoColor=white) ![PWA](https://img.shields.io/badge/PWA-offline-0B7A3B)
 
-**[Open the app](https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./)** · [Releases](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases) · [Changelog](CHANGELOG.md) · [Validation record](VALIDATION.md) · [Plan status](docs/plan-status.md)
+**[Open the app](https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./)** · [Releases](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases) · [Changelog](CHANGELOG.md) · [Validation record](VALIDATION.md) · [Roadmap](#roadmap-and-versions)
 
 <img src="docs/images/home.png" alt="WayFarer R.E.S.C.U.E. home screen" width="780">
 
@@ -53,9 +53,9 @@ simulation software is expensive and needs training. WayFarer R.E.S.C.U.E. puts 
 free web page, so a school, an event organiser or a district officer can ask "what if?" before anything goes wrong.
 
 **Where it stands.** The app is being taken from a working prototype (version 4) to a validated planning tool, phase by
-phase. `docs/plan-status.md` lists every task of that programme with its state: done and tested, waiting on a
-measurement that needs real devices or people, or not started. Nothing is described here as accurate unless the
-measurement is in this repository (`VALIDATION.md`, `docs/vv/`).
+phase; [Roadmap and versions](#roadmap-and-versions) says where each release stands and the [changelog](CHANGELOG.md)
+what every version added. Nothing is described here as accurate unless the measurement is in this repository
+(`VALIDATION.md`, `docs/vv/`).
 
 > **A planning aid, not a certified safety assessment.** See [Limitations](#limitations-and-honest-caveats).
 
@@ -327,8 +327,8 @@ docs/licences/         third-party licence inventory (generated)
 
 ## Roadmap and versions
 
-The work is organised as four releases, each a complete product for a wider set of people. Every task, its state and
-the test that proves it are in [`docs/plan-status.md`](docs/plan-status.md).
+The work is organised as four releases, each a complete product for a wider set of people. What each version added,
+and the test that proves it, is in the [changelog](CHANGELOG.md).
 
 | Release | What it covers | State |
 |---|---|---|

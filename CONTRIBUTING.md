@@ -10,8 +10,8 @@ understanding: correctness and honesty come before features.
   More → Save file) or the report's JSON if you can; they let anyone reproduce the run exactly.
 - **Send measurements.** Drill timings, door-flow counts, or a scan of a room checked against a tape measure are the
   most valuable contributions of all ([validation data template](../../issues/new?template=validation-data.yml)).
-- **Suggest a feature** with the [feature template](../../issues/new?template=feature.yml). The development plan is
-  summarised in [`docs/plan-status.md`](docs/plan-status.md); please check it first.
+- **Suggest a feature** with the [feature template](../../issues/new?template=feature.yml). The README's
+  [roadmap](README.md#roadmap-and-versions) says what is planned; please check it first.
 - **Improve the code or documentation** with a pull request.
 
 ## Working on the code

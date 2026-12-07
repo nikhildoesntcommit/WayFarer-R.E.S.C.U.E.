@@ -6,8 +6,8 @@ built and run exactly as it was (`git checkout v4.2.0 && npm ci && npm run dev`)
 
 Versions follow [semantic versioning](https://semver.org): the **minor** number rises with each completed block of the
 development plan, the **patch** number for corrections only, and the **major** number when the plan's release gates are
-met (5.0.0). Task identifiers such as `EDIT-11` refer to the development plan; `docs/plan-status.md` lists every task
-with its state and the test that proves it.
+met (5.0.0). Task identifiers such as `EDIT-11` refer to the development plan, and each entry names the test that
+proves it where one applies.
 
 ## [Unreleased]
 

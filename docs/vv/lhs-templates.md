@@ -27,6 +27,5 @@ Reading: on every template the hypercube needs fewer trials for the same precisi
 fewer than 70 % even at the upper end of the interval. Where the time is set by doors and crowding (most templates) the
 gain is large; in the hostel corridor and the cinema, where who reacts last matters most, it is smaller.
 
-These runs were made before the correction of 29 November 2026 that keeps companions inside their people area (see
-`docs/plan-status.md`). That correction moves where some companions start; it does not change how the inputs are drawn,
+These runs were made before the correction of 29 November 2026 that keeps companions inside their people area. That correction moves where some companions start; it does not change how the inputs are drawn,
 which is what this measures.
