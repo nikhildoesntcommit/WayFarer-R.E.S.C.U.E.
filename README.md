@@ -85,7 +85,7 @@ what every version added. Nothing is described here as accurate unless the measu
 * **Read the result:** median and 95th-percentile evacuation time with confidence intervals, how heavily each exit is
   used, where the crowd is densest, who does not get out, and plain-language findings with the evidence behind each.
 * **Try a change** (a wider door, a second exit, an earlier warning) and see the paired before/after comparison.
-* **Take it away** as a printable report or a JSON file.
+* **Take it away** as a PDF report made on the device (tagged for screen readers, sections of your choice), a printout, or a JSON file whose checksums can be verified.
 
 For regional disasters the app also estimates the affected area and population, decides who is ordered to leave, moves
 them along the road network and assigns them to shelters, respecting shelter capacity.
@@ -274,7 +274,7 @@ src/draw/ marking/     floor-plan editor and validation
 src/simulation/        live preview (flames, smoke, people)      src/results/  results, what-if
 src/map/               map wizard, MapLibre map, overlays, data loader
 src/ai/                finding rules, evidence, situation summary, trained estimator, optional language model
-src/report/            printable report and JSON          src/demo/  built-in example plan
+src/report/            PDF, printable report, JSON         src/demo/  built-in example plan
 public/data/           census grid, roads, rivers, shelters, boundaries (4.7 MB)
 scripts/               data pipeline; surrogate/ trains the estimator (generate.ts, train.py, data/)        e2e/  browser tests       docs/images/  screenshots
 docs/design-decisions.md   where the build differs from the original written specification, and why
@@ -334,7 +334,7 @@ and the test that proves it, is in the [changelog](CHANGELOG.md).
 
 | Release | What it covers | State |
 |---|---|---|
-| **A. Single-level buildings, done properly** | Draw or scan one level, validated movement, analysis, comparison of options, AI insights, report | Phase 0 done; Phase 1 nearly done (calibration, web scanning, onboarding left); Phase 2 (AI) next |
+| **A. Single-level buildings, done properly** | Draw or scan one level, validated movement, analysis, comparison of options, AI insights, report | Phase 0 done; Phase 1 nearly done (calibration and web scanning left); Phase 2 (AI) next |
 | Native shells | iOS and Android apps from the same code, LiDAR room capture on iPhone | After Release A |
 | **B. Real buildings** | Several storeys, stairs and lifts, occupant behaviour, fire and smoke, building-code checks, scanning measured on real phones | Planned |
 | **C. Planning and management** | Evacuation plan sheets, drills and calibration, roll call, personal plans, events | Planned |

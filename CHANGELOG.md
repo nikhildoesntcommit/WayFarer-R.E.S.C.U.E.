@@ -30,10 +30,22 @@ proves it where one applies.
   run it, read one finding and its evidence, and test one change. The person does each step; the tour only says what to
   press and moves on when it is done. It can be declined or ended at any point, and taken again from Home or Help. Its
   state is kept on the device only.
+- **The report as a PDF, made on the device (REP-01).** *Download PDF* on the report screen writes a structured
+  report without the print dialog, offline: cover and sign-off, summary for decision-makers, the plan drawn to scale
+  with its exits and people, scenario and assumptions, method, results with the clearance curve and the spread of
+  trials, findings with their evidence, screening checks against the plan's targets, escape time and fire margin,
+  sensitivity, limitations, the validation summary, and the manifest with the same checksums as the JSON copy. Each
+  section can be left out. The PDF is tagged for screen readers (headings, lists, tables with headers, figures with a
+  text alternative, bookmarks, language and title) and embeds the app's own fonts. A 16-page report takes about 0.2 s
+  at a quarter of a laptop's speed. *Print* stays for a paper copy of the screen.
+- **What was measured, in Help.** A short account of the validation record (cases met, the largest routing error,
+  the locked figures), generated from the same run as `VALIDATION.md`. The statement of intended use already pointed
+  to it.
 - **What-if always has something to test.** When no finding suggests a change, What-if offers the standard question
   for any building: how much would widening the most used exit by half buy?
 
 ### Fixed
+- Help described the routing solver as first-order; it has been second-order since the routing work in 4.x.
 - Tapping two points on the Calibrate screen did nothing, so a scan could not be rescaled with a tape measurement
   (present since version 3).
 - A time saved in a plan file (when the plan was made, when a room was scanned) could come back a fraction of a
