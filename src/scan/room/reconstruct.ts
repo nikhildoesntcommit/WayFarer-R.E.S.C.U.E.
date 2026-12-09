@@ -114,16 +114,25 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 1;
+export const RECONSTRUCTION_VERSION = 2;
 
 export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): ScanResult {
   const squareUp = opts.squareUp !== false;
   // ---- wall points ----
-  const minN = ev.wall.size > 1500 ? 1.2 : 0.3;
+  // the wall band, and above door height the walls behind tall furniture; a high surface with open space seen
+  // through it from below is a ceiling (or the ceiling over a cupboard), not a wall
+  const cells = new Map<number, { n: number; sx: number; sy: number }>();
+  for (const [k, c] of ev.wall) cells.set(k, { ...c });
+  for (const [k, c] of ev.high) {
+    if (ev.isFree(c.sx / c.n, c.sy / c.n, 6)) continue;
+    const w = cells.get(k);
+    if (w) { w.n += c.n; w.sx += c.sx; w.sy += c.sy; } else cells.set(k, { ...c });
+  }
+  const minN = cells.size > 1500 ? 1.2 : 0.3;
   const xs: number[] = [];
   const ys: number[] = [];
   const ws: number[] = [];
-  for (const c of ev.wall.values()) {
+  for (const c of cells.values()) {
     if (c.n < minN) continue;
     xs.push(c.sx / c.n);
     ys.push(c.sy / c.n);
@@ -190,6 +199,37 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
     if (echo) continue;
     fails = 0;
     lines.push({ ...l, ...d, inferred: false, idx });
+  }
+  // ---- 1b. furniture fronts ----
+  // A line just inside a parallel wall that was seen right behind it along most of the line's length (above the
+  // furniture, or round its ends) is the front of a cupboard or shelf standing against that wall, not a wall. An
+  // alcove is not: its back wall is seen only where the main wall has its opening.
+  if (ev.path.length) {
+    const binsOf = (l: WorkLine, ux: number, uy: number) => new Set(l.idx.map((p) => Math.floor((ux * X[p]! + uy * Y[p]!) / 0.1)));
+    const drop = new Set<WorkLine>();
+    for (const inner of lines) {
+      const tm = (inner.t0 + inner.t1) / 2;
+      const mx = inner.nx * inner.c - inner.ny * tm, my = inner.ny * inner.c + inner.nx * tm;
+      let near = ev.path[0]!;
+      for (const q of ev.path) if (Math.hypot(q.x - mx, q.y - my) < Math.hypot(near.x - mx, near.y - my)) near = q;
+      const sIn = inner.nx * near.x + inner.ny * near.y - inner.c; // the phone's side of the line
+      for (const outer of lines) {
+        if (outer === inner || drop.has(outer)) continue;
+        const dot = inner.nx * outer.nx + inner.ny * outer.ny;
+        if (Math.abs(dot) < 0.995) continue;
+        const sg = Math.sign(dot);
+        const sOut = sg * (outer.nx * near.x + outer.ny * near.y) - sg * outer.c;
+        // the outer line is farther from the phone, on the same side, between 15 cm and 1.1 m behind
+        const gap = Math.abs(sOut) - Math.abs(sIn);
+        if (Math.sign(sOut) !== Math.sign(sIn) || gap < 0.15 || gap > 1.1) continue;
+        const ux = -inner.ny, uy = inner.nx;
+        const a = binsOf(inner, ux, uy), b = binsOf(outer, ux, uy);
+        let covered = 0;
+        for (const k of a) if (b.has(k) || b.has(k - 1) || b.has(k + 1)) covered++;
+        if (covered >= 0.6 * a.size) { drop.add(inner); break; }
+      }
+    }
+    for (let i = lines.length - 1; i >= 0; i--) if (drop.has(lines[i]!)) lines.splice(i, 1);
   }
   if (lines.length < 2) return EMPTY('Only one wall has been seen so far. Keep going round the room.');
 
@@ -465,26 +505,42 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
     const dx = (e.b.x - e.a.x) / len, dy = (e.b.y - e.a.y) / len;
     const ox = dy, oy = -dx; // outward (polygon is counter-clockwise)
     const steps = Math.floor(len / 0.1);
-    let start = -1;
-    const close = (k: number) => {
-      if (start < 0) return;
-      const w = (k - start) * 0.1;
-      const width = Math.round(w / 0.05) * 0.05;
-      if (width >= 0.6 && width <= 3.2 && start > 1 && k < steps - 1) {
-        const m = ((start + k - 1) / 2) * 0.1 + 0.05;
-        result.openings.push({ edge: ei, widthM: width, a: { x: e.a.x + dx * (m - width / 2), y: e.a.y + dy * (m - width / 2) }, b: { x: e.a.x + dx * (m + width / 2), y: e.a.y + dy * (m + width / 2) } });
-      }
-      start = -1;
-    };
+    // each 10 cm of the wall: a surface ('#'), no surface with open space seen beyond ('o'), or no surface and
+    // nothing seen beyond ('?'). A doorway is a stretch without surfaces, mostly open beyond: a spot here and there
+    // where nothing happened to be seen through it does not split it, and unseen ends are trimmed off.
+    const state: string[] = [];
     for (let k = 0; k <= steps; k++) {
       const px = e.a.x + dx * (k * 0.1 + 0.05), py = e.a.y + dy * (k * 0.1 + 0.05);
       // a surface anywhere across the thickness of the wall line, at this exact spot along it
       let surface = false;
       for (let c = -3; c <= 3 && !surface; c++) surface = ev.surfaceAt(px + ox * c * 0.05, py + oy * c * 0.05);
       const beyond = ev.isFree(px + ox * 0.35, py + oy * 0.35) || ev.isFree(px + ox * 0.55, py + oy * 0.55);
-      if (!surface && beyond) { if (start < 0) start = k; } else close(k);
+      state.push(surface ? '#' : beyond ? 'o' : '?');
     }
-    close(steps + 1);
+    const accept = (r0: number, r1: number) => {
+      // trim the unseen ends: the doorway is from its first to its last open spot, unless the unseen end is short
+      // (20 cm or less, up to the jamb), which is the doorway's edge seen at a slant
+      let s0 = r0, s1 = r1;
+      while (s0 <= s1 && state[s0] !== 'o') s0++;
+      while (s1 >= s0 && state[s1] !== 'o') s1--;
+      if (s0 > s1) return;
+      if (s0 - r0 <= 2) s0 = r0;
+      if (r1 - s1 <= 2) s1 = r1;
+      let open = 0;
+      for (let k = s0; k <= s1; k++) if (state[k] === 'o') open++;
+      if (open < 0.6 * (s1 - s0 + 1)) return;
+      const width = Math.round(((s1 - s0 + 1) * 0.1) / 0.05) * 0.05;
+      if (width >= 0.6 && width <= 3.2 && s0 > 1 && s1 < steps - 1) {
+        const m = ((s0 + s1) / 2) * 0.1 + 0.05;
+        result.openings.push({ edge: ei, widthM: width, a: { x: e.a.x + dx * (m - width / 2), y: e.a.y + dy * (m - width / 2) }, b: { x: e.a.x + dx * (m + width / 2), y: e.a.y + dy * (m + width / 2) } });
+      }
+    };
+    let start = -1;
+    for (let k = 0; k <= steps + 1; k++) {
+      if (k <= steps && state[k] !== '#') { if (start < 0) start = k; continue; }
+      if (start >= 0) accept(start, k - 1);
+      start = -1;
+    }
   });
 
   // ---- 6. furniture ----

@@ -7,12 +7,14 @@
  * textbook assumption, not a measurement of a device.
  */
 import type { WorldPoint, WorldPolygon } from '../../types';
+import { pointInPolygon } from '../../utils/geo';
 import { SeededRandom } from '../../utils/seeds';
 import { Ingest } from './evidence';
 
 export interface SimRoom {
   /** outline, counter-clockwise, metres */
   polygon: WorldPolygon;
+  /** height of the walls, and of the flat ceiling over the room */
   wallHeightM: number;
   /** door openings: edge index and the interval along it (m from the edge's first corner); 2.05 m high */
   doors: { edge: number; from: number; to: number }[];
@@ -58,6 +60,11 @@ function cast(room: SimRoom, ox: number, oy: number, oz: number, dx: number, dy:
   }
   // floor (it carries on beyond the doorways)
   if (dz < -1e-9) { const t = -oz / dz; if (t > 1e-6 && t < best) best = t; }
+  // ceiling, over the room only (beyond a doorway the ray carries on)
+  if (dz > 1e-9) {
+    const t = (room.wallHeightM - oz) / dz;
+    if (t > 1e-6 && t < best && pointInPolygon({ x: ox + dx * t, y: oy + dy * t }, room.polygon)) best = t;
+  }
   // furniture (slab test)
   for (const b of room.boxes) {
     let t0 = 0, t1 = best;

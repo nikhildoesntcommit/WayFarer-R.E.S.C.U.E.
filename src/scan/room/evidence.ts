@@ -4,6 +4,8 @@
  * Whatever the sensor is (a depth image, AR hit-test rays, or the crosshair of a tilted phone), every measurement is the
  * same thing: "from HERE I saw a surface THERE". Each one is filed, seen from above, as
  *   - wall evidence   : the surface is well above the floor (above most furniture),
+ *   - high evidence   : the surface is above the head of a door and below any ceiling of a room people use: it is a
+ *                       wall even where tall cupboards hide the wall band, but it is solid over a doorway,
  *   - low evidence    : the surface is between the floor and table height (furniture, or the foot of a wall),
  *   - floor evidence  : the surface is the floor,
  *   - free evidence   : the straight line from the sensor to the surface is empty space.
@@ -16,11 +18,13 @@ export const EV = {
   lowTopM: 1.1, // up to here: furniture height
   wallBottomM: 1.25, // from here up: wall band (above furniture, below most door heads)
   wallTopM: 1.95, // below the head of a door, so a doorway shows as a gap in the wall
+  highBottomM: 2.15, // above the head of a door (2.1 m) ...
+  highTopM: 2.35, // ... and below the lowest ceiling a room may have (2.4 m, NBC 2016 for kitchens and bathrooms)
   maxRangeM: 6, // depth beyond this is too noisy to file
   minRangeM: 0.25,
 } as const;
 
-export type SampleKind = 'wall' | 'low' | 'floor';
+export type SampleKind = 'wall' | 'high' | 'low' | 'floor';
 
 const OFF = 20000;
 export const cellKey = (ix: number, iy: number): number => (ix + OFF) * 65536 + (iy + OFF);
@@ -31,6 +35,8 @@ export interface WallCell { n: number; sx: number; sy: number }
 
 export class Evidence {
   wall = new Map<number, WallCell>();
+  /** surfaces above door height: walls behind tall furniture (used to place walls, never to find doorways) */
+  high = new Map<number, WallCell>();
   low = new Map<number, number>();
   floor = new Map<number, number>();
   free = new Map<number, number>();
@@ -51,9 +57,10 @@ export class Evidence {
     if (x > this.maxX) this.maxX = x;
     if (y > this.maxY) this.maxY = y;
     const k = cellKey(Math.floor(x / EV.cellM), Math.floor(y / EV.cellM));
-    if (kind === 'wall') {
-      const c = this.wall.get(k);
-      if (c) { c.n += weight; c.sx += x * weight; c.sy += y * weight; } else this.wall.set(k, { n: weight, sx: x * weight, sy: y * weight });
+    if (kind === 'wall' || kind === 'high') {
+      const m = kind === 'wall' ? this.wall : this.high;
+      const c = m.get(k);
+      if (c) { c.n += weight; c.sx += x * weight; c.sy += y * weight; } else m.set(k, { n: weight, sx: x * weight, sy: y * weight });
     } else if (kind === 'low') this.low.set(k, (this.low.get(k) ?? 0) + weight);
     else this.floor.set(k, (this.floor.get(k) ?? 0) + weight);
     // the ray up to a little short of the surface is free space
@@ -154,6 +161,7 @@ export class Ingest {
     if (Math.abs(h) <= EV.floorBandM) kind = 'floor';
     else if (h > EV.floorBandM && h <= EV.lowTopM) kind = 'low';
     else if (h >= EV.wallBottomM && h <= EV.wallTopM) kind = 'wall';
+    else if (h >= EV.highBottomM && h <= EV.highTopM) kind = 'high';
     else return; // between the bands, the ceiling, or below the floor (noise, a stairwell)
     // depth error grows with the square of the distance, so a near measurement counts for more than a far one
     const range = Math.hypot(px - cx, pz - cz);

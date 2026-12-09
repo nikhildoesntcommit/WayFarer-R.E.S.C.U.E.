@@ -80,6 +80,28 @@ describe('room reconstruction from simulated scans (true shape known)', () => {
     expect(Math.hypot(centres[1]!.x - 2.8, centres[1]!.y - 5.0)).toBeLessThan(0.25);
   });
 
+  it('tall cupboards along a wall do not pull the wall in: the wall is seen above them (SCAN-05)', () => {
+    const r = room(rect(8, 6), { wallHeightM: 3.0, boxes: [{ x0: 0.05, y0: 1.5, x1: 0.6, y1: 4.5, h: 2.0 }] });
+    for (const seed of [1, 2, 3]) {
+      const { result } = scan(r, { seed });
+      expect(result.polygon.length).toBe(4);
+      expect(cornerError(rect(8, 6), result.polygon)).toBeLessThan(0.08);
+    }
+  });
+
+  it('an alcove 1 m deep is kept, not taken for the space behind a cupboard front', () => {
+    const P = [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 6 }, { x: 5, y: 6 }, { x: 5, y: 7 }, { x: 2, y: 7 }, { x: 2, y: 6 }, { x: 0, y: 6 }];
+    const { result } = scan(room(P, { wallHeightM: 3.0 }), { seed: 4 });
+    expect(Math.abs(result.quality.areaM2 - polygonArea(P)) / polygonArea(P)).toBeLessThan(0.03);
+    expect(result.polygon.length).toBe(8);
+  });
+
+  it('a false ceiling as low as 2.3 m (inside the band above the doors) is not mistaken for walls', () => {
+    const { result } = scan(room(rect(7, 5), { wallHeightM: 2.3 }), { seed: 5 });
+    expect(result.polygon.length).toBe(4);
+    expect(cornerError(rect(7, 5), result.polygon)).toBeLessThan(0.08);
+  });
+
   it('noisier depth still gives a usable room, with a larger error that is reported', () => {
     const clean = scan(room(rect(7, 5)), { noise: 0.002 }).result;
     const noisy = scan(room(rect(7, 5)), { noise: 0.012 }).result; // about 11 cm at 3 m

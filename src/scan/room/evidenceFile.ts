@@ -20,6 +20,8 @@ interface EvidenceFileV1 {
   samples: number;
   /** [ix, iy, weight, mean x, mean y, ...] */
   wall: number[];
+  /** the same, above door height (absent in evidence stored before 4.5.0) */
+  high?: number[];
   /** [ix, iy, weight, ...] */
   low: number[];
   floor: number[];
@@ -34,13 +36,15 @@ const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 
 export function serializeEvidence(ev: Evidence): string {
   const counts = (m: Map<number, number>): number[] => [...m].flatMap(([k, v]) => [keyX(k), keyY(k), r4(v)]);
+  const cells = (m: Evidence['wall']): number[] => [...m].flatMap(([k, c]) => [keyX(k), keyY(k), r4(c.n), r4(c.sx / c.n), r4(c.sy / c.n)]);
   const file: EvidenceFileV1 = {
     format: EVIDENCE_FORMAT,
     version: EVIDENCE_VERSION,
     cellM: EV.cellM,
     freeCellM: EV.freeCellM,
     samples: ev.samples,
-    wall: [...ev.wall].flatMap(([k, c]) => [keyX(k), keyY(k), r4(c.n), r4(c.sx / c.n), r4(c.sy / c.n)]),
+    wall: cells(ev.wall),
+    high: cells(ev.high),
     low: counts(ev.low),
     floor: counts(ev.floor),
     free: counts(ev.free),
@@ -63,18 +67,21 @@ export function parseEvidence(text: string): Evidence {
   if (typeof raw.version !== 'number' || raw.version > EVIDENCE_VERSION) throw new EvidenceFormatError('The scan evidence was stored by a newer version of the app. Update the app to reprocess it.');
   // the grid is part of the evidence: a scan binned on another grid cannot be read into this one without loss
   if (raw.cellM !== EV.cellM || raw.freeCellM !== EV.freeCellM) throw new EvidenceFormatError(`The scan evidence uses a ${raw.cellM} m grid; this version of the app reads ${EV.cellM} m.`);
-  if (!isNums(raw.wall, 5) || !isNums(raw.low, 3) || !isNums(raw.floor, 3) || !isNums(raw.free, 3) || !isNums(raw.path, 2) || typeof raw.samples !== 'number') {
+  if (!isNums(raw.wall, 5) || (raw.high !== undefined && !isNums(raw.high, 5)) || !isNums(raw.low, 3) || !isNums(raw.floor, 3) || !isNums(raw.free, 3) || !isNums(raw.path, 2) || typeof raw.samples !== 'number') {
     throw new EvidenceFormatError('The stored scan evidence is damaged.');
   }
   const ev = new Evidence();
   ev.samples = raw.samples;
-  const w = raw.wall;
-  for (let i = 0; i < w.length; i += 5) {
-    const [ix, iy, n, mx, my] = [w[i]!, w[i + 1]!, w[i + 2]!, w[i + 3]!, w[i + 4]!];
-    ev.wall.set(cellKey(ix, iy), { n, sx: mx * n, sy: my * n });
-    ev.minX = Math.min(ev.minX, mx); ev.maxX = Math.max(ev.maxX, mx);
-    ev.minY = Math.min(ev.minY, my); ev.maxY = Math.max(ev.maxY, my);
-  }
+  const fillCells = (m: Evidence['wall'], w: number[]) => {
+    for (let i = 0; i < w.length; i += 5) {
+      const [ix, iy, n, mx, my] = [w[i]!, w[i + 1]!, w[i + 2]!, w[i + 3]!, w[i + 4]!];
+      m.set(cellKey(ix, iy), { n, sx: mx * n, sy: my * n });
+      ev.minX = Math.min(ev.minX, mx); ev.maxX = Math.max(ev.maxX, mx);
+      ev.minY = Math.min(ev.minY, my); ev.maxY = Math.max(ev.maxY, my);
+    }
+  };
+  fillCells(ev.wall, raw.wall);
+  fillCells(ev.high, raw.high ?? []);
   const fill = (m: Map<number, number>, a: number[], bounds: boolean) => {
     for (let i = 0; i < a.length; i += 3) {
       m.set(cellKey(a[i]!, a[i + 1]!), a[i + 2]!);
