@@ -23,6 +23,11 @@ export function ScanMenu() {
         <p className="muted">Pick whichever is easiest where you are. All of them end in the same plan, which you can then correct on the next screens.</p>
         <CameraPrivacy />
         <div className="setting">
+          <h3>Space capture: several rooms (iPhone or iPad with LiDAR)</h3>
+          <div className="ctl"><Link className="btn primary" to="/scan/space" data-testid="scan-opt-space">Space capture</Link></div>
+          <p>New. In the WayFarer iPhone app, walk from room to room; Apple&rsquo;s RoomPlan measures walls, doors, windows and furniture with the LiDAR scanner and joins the rooms into one plan. A capture file saved from the app can be opened on any device. Tested on made-up captures only so far.</p>
+        </div>
+        <div className="setting">
           <h3>Scan the whole room (AR, walk round it)</h3>
           <div className="ctl">
             {ar ? <Link className="btn primary" to="/scan/room" data-testid="scan-opt-room">Start room scan</Link> : <span className="btn" aria-disabled="true">{ar === null ? 'Checking…' : 'Not on this phone'}</span>}

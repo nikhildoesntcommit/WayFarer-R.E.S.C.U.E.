@@ -8,6 +8,7 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 
 | Package | Version | Licence |
 |---|---|---|
+| @capacitor/core | 9.1.1 | MIT |
 | @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 |
 | @fontsource/ibm-plex-sans | 5.3.0 | OFL-1.1 |
 | @fontsource/ibm-plex-serif | 5.3.0 | OFL-1.1 |
@@ -77,7 +78,7 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 | which | 4.0.0 | ISC |
 | zustand | 4.5.7 | MIT |
 
-68 packages. Development tools (compiler, test runners, linters) are not listed because they are not distributed.
+69 packages. Development tools (compiler, test runners, linters) are not listed because they are not distributed.
 
 ## Data bundled with the application (public/data)
 

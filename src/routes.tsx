@@ -5,6 +5,7 @@ import { SettingsRoute } from './SettingsRoute';
 import { CameraCapture } from './scan/CameraCapture';
 import { ScanMenu } from './scan/ScanMenu';
 import { SizeScan } from './scan/SizeScan';
+import { SpaceScan } from './scan/SpaceScan';
 import { WalkScan } from './scan/WalkScan';
 import { ArScan } from './scan/ArScan';
 import { RoomScan } from './scan/room/RoomScan';
@@ -34,6 +35,7 @@ export function AppRoutes() {
       <Route path="/scan/ar" element={<ArScan />} />
       <Route path="/scan/walk" element={<WalkScan />} />
       <Route path="/scan/size" element={<SizeScan />} />
+      <Route path="/scan/space" element={<SpaceScan />} />
       <Route path="/calibrate" element={<CalibrateStage />} />
       <Route path="/field" element={<FieldPage />} />
       <Route path="/draw" element={<EditorRoute />} />

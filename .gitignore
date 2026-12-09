@@ -44,3 +44,4 @@ scratch
 
 # internal working files (development plan, private notes, exhibition paperwork): kept beside the code, never committed
 /internal/
+.ios-build/
