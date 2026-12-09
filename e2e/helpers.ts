@@ -140,7 +140,7 @@ export async function standInDepthCamera(page: Page): Promise<void> {
       renderState: { baseLayer: { framebuffer: null } },
       updateRenderState: () => undefined,
       requestReferenceSpace: async () => ({}),
-      addEventListener: () => undefined,
+      addEventListener: (type: string, cb: () => void) => { if (type === 'end') (window as unknown as { __endXr?: () => void }).__endXr = cb; },
       requestAnimationFrame: (cb: (t: number, fr: unknown) => void) => window.setTimeout(() => {
         yaw += 0.09;
         const v = view();

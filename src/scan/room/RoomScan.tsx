@@ -14,6 +14,7 @@ import { EV, Ingest, keyX, keyY, type Evidence } from './evidence';
 import { reconstructRoom, type ScanResult } from './reconstruct';
 import { practiceRoom, simulateScan } from './simulate';
 import { guide, warning, type Guide } from './guide';
+import { maxRecordedFrames, noArHere, noArText, startProblem } from './problems';
 import { DEPTH_GRID, startXrCapture, type ScanFrame, type XrCapture } from './xr';
 import { APP } from '../../constants';
 import { downloadText } from '../../utils/download';
@@ -24,7 +25,7 @@ import { readFieldNames, writeFieldNames, fieldFileName } from '../field/names';
 export type ScanSource = 'ar' | 'practice' | 'sweep';
 
 /** About 40 minutes of scanning at the capture's frame rate: a recording longer than that is not a room scan. */
-const MAX_RECORDED_FRAMES = 20_000;
+const MAX_RECORDED_FRAMES = maxRecordedFrames((typeof navigator !== 'undefined' ? (navigator as unknown as { deviceMemory?: number }).deviceMemory : undefined));
 type Stage = 'intro' | 'capture' | 'review';
 
 const SOURCE_NAME: Record<ScanSource, string> = { ar: 'AR room scan', practice: 'Practice scan (simulated room)', sweep: 'Trace from one spot' };
@@ -143,6 +144,8 @@ export function RoomScan({ source }: { source: ScanSource }) {
   // SCAN-08: what to do next, from the last live fit; warnings that cannot wait are checked on every tick
   const advice = useRef<Guide | null>(null);
   const [guidance, setGuidance] = useState<Guide | null>(null);
+  // the phone ended the AR session before Finish (the app went to the background, or another app took the camera)
+  const [cutShort, setCutShort] = useState(false);
   const phoneH = Number(heightStr);
   const heightOk = Number.isFinite(phoneH) && phoneH >= 0.5 && phoneH <= 2.5;
 
@@ -174,7 +177,8 @@ export function RoomScan({ source }: { source: ScanSource }) {
         startedAt.current = new Date().toISOString();
         setRecStatus('');
         const keep = record ? (f: ScanFrame) => { if (frames.current.length < MAX_RECORDED_FRAMES) frames.current.push(f); } : undefined;
-        capture.current = await startXrCapture(root.current!, ingest.current, () => setStage((s) => (s === 'capture' ? 'review' : s)), keep);
+        setCutShort(false);
+        capture.current = await startXrCapture(root.current!, ingest.current, () => setStage((s) => { if (s === 'capture') { setCutShort(true); return 'review'; } return s; }), keep);
       } else if (source === 'practice') {
         sim.current = simulateScan(practiceRoom(), ingest.current, { seed: 11 });
       } else {
@@ -189,7 +193,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
       setStage('capture');
     } catch (e) {
       stopAll();
-      setError(e instanceof Error && e.message ? e.message : 'The scan could not be started.');
+      setError(startProblem(e, source === 'ar' ? 'ar' : 'camera'));
     }
   };
 
@@ -233,7 +237,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
         advice.current = guide({ live: liveRef.current, ev: ing.evidence, pose: source === 'sweep' ? null : pose.current, tracking: true });
       }
       const xs = capture.current?.status();
-      const urgent = warning({ tracking: xs ? xs.tracking : true, speed: xs?.speed }, advice.current?.coverage ?? 0);
+      const urgent = warning({ tracking: xs ? xs.tracking : true, speed: xs?.speed, paused: xs?.paused || document.visibilityState === 'hidden' }, advice.current?.coverage ?? 0);
       setGuidance(urgent ?? advice.current);
       setStats({ samples: ing.evidence.samples, source: xs ? xs.source : source, tracking: xs ? xs.tracking : true, progress: sim.current ? sim.current.progress() : 0 });
       const c = mini.current;
@@ -329,7 +333,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
           {source === 'ar' && supported === null ? <p>Checking this phone…</p> : null}
           {source === 'ar' && supported === false ? (
             <div className="panel" role="alert" data-testid="room-unsupported">
-              <p className="danger" style={{ margin: 0 }}>AR scanning is not available in this browser. It needs Chrome on an Android phone that supports Google’s ARCore, opened over https. iPhones and iPads do not let a web page use AR.</p>
+              <p className="danger" style={{ margin: 0 }} data-testid="room-unsupported-why">{noArText(noArHere())}</p>
               <p><Link className="btn primary" to="/scan/sweep">Trace from one spot instead</Link>{' '}<Link className="btn" to="/scan/practice">Try the practice scan</Link></p>
             </div>
           ) : null}
@@ -438,6 +442,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
       <div className="editor">
         <div className="editor-col">
           <PlanCanvas ref={review} paint={paintReview} initialFit={result?.ok ? result.polygon : []} cursor="default" ariaLabel="Scanned room, from above" />
+          {cutShort ? <p className="warn-text" role="status" style={{ margin: '6px 12px' }} data-testid="room-cut-short">The phone stopped the AR session before you pressed Finish (the app went to the background, the screen locked, or another app took the camera). What was measured up to then is below.</p> : null}
           <div className="validation" data-testid="room-review" aria-live="polite">
             {result?.ok ? (
               <>

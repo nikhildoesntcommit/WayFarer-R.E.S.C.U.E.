@@ -23,8 +23,10 @@ interface XrSession {
   requestAnimationFrame(cb: (t: number, frame: XrFrame) => void): number;
   updateRenderState(state: { baseLayer: unknown }): void;
   renderState: { baseLayer?: { framebuffer?: WebGLFramebuffer | null } };
-  addEventListener(type: 'end', cb: () => void): void;
+  addEventListener(type: 'end' | 'visibilitychange', cb: () => void): void;
   end(): Promise<void>;
+  /** 'visible-blurred' or 'hidden' while a system dialog or another app covers the session */
+  visibilityState?: string;
   depthUsage?: string;
   enabledFeatures?: string[];
 }
@@ -44,6 +46,8 @@ export interface XrStatus {
   pose?: { x: number; y: number; heading: number };
   /** recent movement, smoothed: metres a second and radians a second */
   speed?: { linear: number; angular: number };
+  /** the phone has paused the session: a system dialog or another app is in front */
+  paused?: boolean;
 }
 
 export interface XrCapture {
@@ -149,6 +153,7 @@ export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: (
   let last = 0;
   let lastT = 0;
   session.addEventListener('end', () => { if (!ended) { ended = true; onEnd(); } });
+  session.addEventListener('visibilitychange', () => { st.paused = !!session.visibilityState && session.visibilityState !== 'visible'; });
   const onFrame = (time: number, frame: XrFrame) => {
     if (ended) return;
     session.requestAnimationFrame(onFrame);

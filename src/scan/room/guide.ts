@@ -17,6 +17,8 @@ export interface GuideInput {
   tracking: boolean;
   /** recent movement of the phone: metres a second, and radians a second of turning */
   speed?: { linear: number; angular: number };
+  /** the phone has paused the AR session */
+  paused?: boolean;
 }
 
 export type GuideTone = 'info' | 'warn' | 'done';
@@ -50,7 +52,8 @@ export function direction(pose: { x: number; y: number; heading?: number } | nul
 }
 
 /** The warnings that cannot wait (cheap: checked on every frame). */
-export function warning(g: Pick<GuideInput, 'tracking' | 'speed'>, coverage = 0): Guide | null {
+export function warning(g: Pick<GuideInput, 'tracking' | 'speed' | 'paused'>, coverage = 0): Guide | null {
+  if (g.paused) return { tone: 'warn', coverage, text: 'Paused: something is in front of the camera view (a message or another app). Close it to carry on; what was measured is kept.' };
   if (!g.tracking) return { tone: 'warn', coverage, text: 'Tracking lost. Hold still for a moment, then move slowly with the camera on something with detail, in good light.' };
   if (g.speed && (g.speed.linear > TOO_FAST.linearMps || g.speed.angular > TOO_FAST.angularRadps)) {
     return { tone: 'warn', coverage, text: g.speed.angular > TOO_FAST.angularRadps ? 'Turn more slowly: the walls blur when the phone swings fast.' : 'Walk more slowly: the walls blur when the phone moves fast.' };
