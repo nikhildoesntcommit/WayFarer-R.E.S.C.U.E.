@@ -36,8 +36,14 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 64 * 1024 * 1024,
         navigateFallback: BASE + 'index.html',
         // the on-device language model runtime (~6 MB) is optional: never precache it; its weights come from a CDN on request
-        globIgnores: ['**/node_modules/**', '**/webllm-*.js'],
+        // nor the 3-D view (RES-17): fetched the first time it is opened, then cached for offline use (below)
+        globIgnores: ['**/node_modules/**', '**/webllm-*.js', '**/three3d-*.js', '**/Scene3D-*.js'],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/assets\/(three3d|Scene3D)-[^/]*\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'wayfarer-3d', expiration: { maxEntries: 4 } },
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith(BASE + 'data/'),
             handler: 'CacheFirst',
@@ -55,6 +61,8 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('@mlc-ai/web-llm')) return 'webllm';
           if (id.includes('maplibre-gl')) return 'maplibre';
+          // the 3-D library, loaded only when a 3-D view opens (with the Scene3D chunk, split off by its lazy import)
+          if (id.includes('/node_modules/three/')) return 'three3d';
           return undefined;
         },
       },

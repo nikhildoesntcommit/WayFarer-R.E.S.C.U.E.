@@ -21,6 +21,9 @@ export const SNAP_TOGGLES: { id: SnapToggle; label: string }[] = [
   { id: 'picture', label: 'Picture lines' }, { id: 'alignment', label: 'Alignment' }, { id: 'grid', label: 'Grid' },
 ];
 
+/** Every snap switched off (held Alt in the editor). */
+export const ALL_SNAPS_OFF = Object.fromEntries(SNAP_TOGGLES.map((t) => [t.id, true])) as Record<SnapToggle, boolean>;
+
 export interface SnapOptions {
   /** screen pixels per metre */
   scale: number;

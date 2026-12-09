@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DockedForms } from '../components/Modal';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
+import { PlanView } from '../view3d/View3D';
 import { snapPoint, type SnapResult } from '../draw/model';
-import { SNAP_TOGGLES, type SnapToggle } from '../draw/snap';
+import { ALL_SNAPS_OFF, type SnapToggle } from '../draw/snap';
 import { pictureLines } from './pictureSnap';
 import { COLOURS, label as drawLabel, onUnderlayLoaded, renderPlan, scaleBar } from '../draw/render';
 import { roomInfoAt, suggestedPeople } from '../draw/rooms';
@@ -41,7 +42,6 @@ import { Info } from '../help/Info';
 
 const GRID_STEPS = [0.25, 0.05, 0] as const;
 const SNAP_KEY = 'wayfarer.editor.snapOff';
-const ALL_OFF = Object.fromEntries(SNAP_TOGGLES.map((t) => [t.id, true])) as Record<SnapToggle, boolean>;
 
 export function Editor({ mode }: { mode: EditorMode }) {
   const nav = useNavigate();
@@ -134,7 +134,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     mode, plan: current, scale: () => scaleRef.current, edit, setPlan, patchPlan, pushUndo: history.push, popUndo: history.pop, say,
     open: setDlg, redraw, refresh: () => setTick((t) => t + 1),
     wallSnap: (p, from, ignorePoint, ignore) => {
-      const off = altDown.current ? ALL_OFF : live.current.snapOff;
+      const off = altDown.current ? ALL_SNAPS_OFF : live.current.snapOff;
       const r = snapPoint(planRef.current, p, { scale: scaleRef.current, from, grid: live.current.gridStep, angle: live.current.angleSnap, ignorePoint, ignore, off, pictureLines: off.picture ? undefined : pictureLines(planRef.current) });
       snapRef.current = r;
       return r.p;
@@ -365,7 +365,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
             {/* EDIT-19: on a phone the primary action sits within reach of the thumb */}
             <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Mark →' : 'Run →'}</button>
-            <PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" />
+            <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}
             {mode === 'draw' && !outline ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(id, label) => edit((p) => applyIssueFix(p, id), label)} /> : null}

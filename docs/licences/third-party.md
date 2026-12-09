@@ -69,6 +69,7 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 | rw | 1.3.3 | BSD-3-Clause |
 | scheduler | 0.23.2 | MIT |
 | supercluster | 8.0.1 | ISC |
+| three | 0.187.0 | MIT |
 | tinyqueue | 3.0.0 | ISC |
 | tslib | 2.9.1 | 0BSD |
 | use-sync-external-store | 1.7.0 | MIT |
@@ -76,7 +77,7 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 | which | 4.0.0 | ISC |
 | zustand | 4.5.7 | MIT |
 
-67 packages. Development tools (compiler, test runners, linters) are not listed because they are not distributed.
+68 packages. Development tools (compiler, test runners, linters) are not listed because they are not distributed.
 
 ## Data bundled with the application (public/data)
 

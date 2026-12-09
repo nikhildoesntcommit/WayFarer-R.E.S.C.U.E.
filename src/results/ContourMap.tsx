@@ -6,6 +6,7 @@ import { COLOURS, framePoints, label, renderPlan, rgba, scaleBar } from '../draw
 import type { Plan, SimulationResult } from '../types';
 import { boundingBox } from '../utils/geo';
 import { chainSegments, contourSegments, labelAnchor } from '../utils/contour';
+import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
 
 const UP = 3; // bilinear upsampling of the band fill
 const REVEAL_STEPS = 8;
@@ -40,6 +41,7 @@ function bandRgba(band: number): [number, number, number, number] {
 export function ContourMap({ plan, result }: { plan: Plan; result: SimulationResult }) {
   const canvas = useRef<PlanCanvasHandle>(null);
   const [reveal, setReveal] = useState(0);
+  const [view, setView] = useViewMode();
 
   const model = useMemo(() => {
     const { heatmapRows: rows, heatmapCols: cols } = result;
@@ -172,9 +174,11 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
     scaleBar(g);
   };
 
+  const flat = <PlanCanvas ref={canvas} paint={paint} initialFit={framePoints(plan)} cursor="grab" panMode ariaLabel="Peak crowd density, persons per square metre" />;
   return (
     <figure className="contour-box" aria-label="Crowd density map">
-      <PlanCanvas ref={canvas} paint={paint} initialFit={framePoints(plan)} cursor="grab" panMode ariaLabel="Peak crowd density, persons per square metre" />
+      <div className="panel-head"><span className="label">Crowd density</span><ViewSwitch mode={view} onChange={setView} testId="results-view" /></div>
+      {view === '3d' ? <View3D plan={plan} ariaLabel="The building in 3-D" fallback={flat} /> : flat}
       <figcaption className="label">
         Peak density, persons/m² (mean over {result.runs} trials). Isolines at {CONTOUR.densityLevels.join(', ')}.
       </figcaption>

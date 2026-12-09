@@ -383,6 +383,7 @@ table.data td.n { text-align: right; font-family: var(--font-mono); font-variant
 [data-touch='large'] .toolbar .btn { min-height: 52px; padding: 10px 12px; }
 [data-touch='large'] .field input, [data-touch='large'] .field select { min-height: 52px; }
 [data-touch='large'] .zoom-ctl .btn { width: 52px; min-width: 52px; height: 52px; }
+[data-touch='large'] .view-switch-float { right: 72px; }
 [data-touch='large'] .switch { width: 4rem; height: 2.2rem; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 
@@ -466,6 +467,15 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 label.inline { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 0.9rem; }
 .replay-canvas { height: 320px; border: var(--hairline); margin: 8px 0; display: flex; }
 .replay-canvas > * { flex: 1; }
+/* RES-17: the 2-D | 3-D switch and the 3-D view */
+.view-switch .btn { min-width: 2.6rem; }
+.view-switch-float { position: absolute; top: 8px; right: 60px; z-index: 16; background: var(--paper); border: var(--hairline); border-radius: var(--radius); padding: 3px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); }
+.view3d-host { position: relative; flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; }
+.contour-box .view3d-host { height: 360px; flex: none; border: var(--hairline); border-radius: var(--radius); overflow: hidden; }
+.view3d-notice { margin: 4px 0; font-size: 0.85rem; }
+/* in 3-D the editor is for looking: its 2-D drawing aids are hidden */
+.canvas-area:has(.view3d-host) :is(.floating-actions, .issues, .outline-panel) { display: none; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 details.why { display: inline-block; position: relative; margin-left: 4px; font-size: 0.8rem; font-weight: 400; vertical-align: middle; }
 details.why > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ink-faint); color: var(--ink-soft); text-align: center; line-height: 19px; font-family: var(--font-sans); }

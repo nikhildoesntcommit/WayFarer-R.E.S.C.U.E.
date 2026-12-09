@@ -8,6 +8,7 @@ import { COLOURS } from '../theme';
 import { KIND_NAMES } from './tables';
 import { exitNames } from '../analysis/analyse';
 import { SERIES_COLORS } from './charts';
+import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
 
 type Colour = 'status' | 'kind' | 'exit' | 'delay';
 const STATUS_WORDS = ['waiting to move', 'walking', 'queueing', 'out', 'overcome', 'stuck'];
@@ -42,6 +43,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   const palette = useMemo(exitPalette, []);
   const names = useMemo(() => exitNames(plan), [plan]);
   const canvas = useRef<PlanCanvasHandle>(null);
+  const [view, setView] = useViewMode();
   const clock = useRef<{ t0: number; f0: number } | null>(null);
 
   useEffect(() => {
@@ -139,6 +141,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     scaleBar(g);
   };
 
+  const flatReplay = <PlanCanvas ref={canvas} paint={paint} handlers={{ onDown: pickAt }} initialFit={plan.buildingPerimeterWorld} cursor="pointer" ariaLabel={`Replay of trial ${row + 1}. Tap a person to follow them.`} />;
   const f = replay?.trace[frame];
   let out = 0;
   if (f) for (const s of f.status) if (s === 3) out++;
@@ -160,9 +163,12 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
         <button className={`btn small ${row === picks.best ? 'active' : ''}`} onClick={() => setRow(picks.best)}>Quickest</button>
         <button className={`btn small ${row === picks.worst ? 'active' : ''}`} onClick={() => setRow(picks.worst)} data-testid="replay-worst">Slowest</button>
         <label className="inline">Trial <input type="number" min={1} max={result.runs} value={row + 1} onChange={(e) => setRow(Math.max(0, Math.min(result.runs - 1, Number(e.target.value) - 1 || 0)))} style={{ width: '4.5em' }} /> of {result.runs}</label>
+        <ViewSwitch mode={view} onChange={setView} testId="replay-view" />
       </div>
       <div className="replay-canvas">
-        <PlanCanvas ref={canvas} paint={paint} handlers={{ onDown: pickAt }} initialFit={plan.buildingPerimeterWorld} cursor="pointer" ariaLabel={`Replay of trial ${row + 1}. Tap a person to follow them.`} />
+        {view === '3d'
+          ? <View3D plan={plan} ariaLabel={`Replay of trial ${row + 1} in 3-D`} fallback={flatReplay} />
+          : flatReplay}
       </div>
       {error ? <p className="danger" role="alert">{error}</p> : !replay ? <p className="muted" role="status">Re-running trial {row + 1} from its seed…</p> : (
         <div className="replay-controls">
