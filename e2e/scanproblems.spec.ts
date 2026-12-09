@@ -38,3 +38,22 @@ test('the phone ends the AR session part way: what was measured is kept and it s
   await expect(page.getByTestId('room-review')).toContainText(/4 corners/);
   await expect(page.getByTestId('room-use')).toBeEnabled();
 });
+
+test('in AR the prompts are said aloud, and the Speak box turns them off', async ({ page }) => {
+  await standInDepthCamera(page);
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    (window as unknown as { __said: string[] }).__said = said;
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { speaking: false, cancel: () => undefined, speak: (u: { text: string }) => said.push(u.text) } });
+  });
+  await page.goto('/scan/room');
+  test.skip(!(await hasWebGL(page)), NEEDS_WEBGL);
+  await page.getByTestId('room-start').click();
+  await expect(page.getByTestId('room-speak')).toBeChecked();
+  // the stand-in phone spins on the spot far faster than anyone should turn
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' | ')), { timeout: 20_000 }).toContain('Turn more slowly');
+  await page.getByTestId('room-speak').uncheck();
+  const n = await page.evaluate(() => (window as unknown as { __said: string[] }).__said.length);
+  await page.waitForTimeout(3000);
+  expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said.length)).toBe(n);
+});

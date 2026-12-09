@@ -14,6 +14,7 @@ import { EV, Ingest, keyX, keyY, type Evidence } from './evidence';
 import { reconstructRoom, type ScanResult } from './reconstruct';
 import { practiceRoom, simulateScan } from './simulate';
 import { guide, warning, type Guide } from './guide';
+import { browserSpeaker } from './speak';
 import { maxRecordedFrames, noArHere, noArText, startProblem } from './problems';
 import { DEPTH_GRID, startXrCapture, type ScanFrame, type XrCapture } from './xr';
 import { APP } from '../../constants';
@@ -146,6 +147,14 @@ export function RoomScan({ source }: { source: ScanSource }) {
   const [guidance, setGuidance] = useState<Guide | null>(null);
   // the phone ended the AR session before Finish (the app went to the background, or another app took the camera)
   const [cutShort, setCutShort] = useState(false);
+  // the prompts said aloud (on by default in AR, where the eyes are on the room)
+  const [speak, setSpeak] = useState(() => { try { const v = localStorage.getItem('wayfarer.scan.speak'); return v === null ? source === 'ar' : v === '1'; } catch { return source === 'ar'; } });
+  const voice = useMemo(browserSpeaker, []);
+  useEffect(() => {
+    if (stage !== 'capture' || !speak || !guidance) return;
+    voice.say(guidance.text, guidance.tone !== 'info');
+  }, [guidance, speak, stage, voice]);
+  useEffect(() => { if (stage !== 'capture' || !speak) voice.stop(); }, [stage, speak, voice]);
   const phoneH = Number(heightStr);
   const heightOk = Number.isFinite(phoneH) && phoneH >= 0.5 && phoneH <= 2.5;
 
@@ -425,6 +434,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
                   {holding ? 'Tracing…' : 'Hold to trace'}
                 </button>
               ) : null}
+              <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={speak} onChange={(e) => { setSpeak(e.target.checked); try { localStorage.setItem('wayfarer.scan.speak', e.target.checked ? '1' : '0'); } catch { /* private mode */ } }} data-testid="room-speak" /> Speak</label>
               <button className="btn small" onClick={() => { stopAll(); setStage('intro'); }}>Cancel</button>
               <button className={`btn primary${done ? ' ready' : ''}`} onClick={finish} data-testid="room-finish">{done ? 'Finish ✓' : 'Finish'}</button>
             </div>
