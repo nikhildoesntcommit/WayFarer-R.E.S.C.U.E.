@@ -91,6 +91,18 @@ describe('field comparison of a scan with hand measurements (SCAN-01)', () => {
     expect(judge(c, 'depth').met).toBe(false);
   });
 
+  it('measures how far the angle at each corner is from the measured one', () => {
+    const Lref = ref([{ lengthM: 6 }, { lengthM: 2 }, { lengthM: 3, cornerDeg: 270 }, { lengthM: 2 }, { lengthM: 3 }, { lengthM: 4 }]);
+    const truth = referenceOutline(Lref).corners;
+    const exact = compareScan({ outline: move(truth, 33, 1, 2), doors: [] }, Lref);
+    for (const c of exact.corners) expect(Math.abs(c.angleErrorDeg)).toBeLessThan(1e-6);
+    // corner B pushed 10 cm out along the first wall: angles at A, B and C change
+    const bent = truth.map((p, i) => (i === 1 ? { x: p.x + 0.1, y: p.y - 0.1 } : p));
+    const c = compareScan({ outline: bent, doors: [] }, Lref);
+    expect(Math.abs(c.corners.find((x) => x.corner === 'B')!.angleErrorDeg)).toBeGreaterThan(1);
+    expect(c.corners.find((x) => x.corner === 'E')!.angleErrorDeg).toBeCloseTo(0, 6);
+  });
+
   it('a mirror image is not mistaken for the room', () => {
     const Lref = ref([{ lengthM: 6 }, { lengthM: 2 }, { lengthM: 3, cornerDeg: 270 }, { lengthM: 2 }, { lengthM: 3 }, { lengthM: 4 }]);
     const truth = referenceOutline(Lref).corners;

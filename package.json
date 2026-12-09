@@ -21,6 +21,7 @@
     "docshots": "DOCSHOTS=1 playwright test e2e/docshots.spec.ts --project=desktop",
     "validate:check": "vite-node scripts/check-locks.ts",
     "field:results": "vite-node scripts/field-results.ts",
+    "scan:bench": "vite-node scripts/scan-bench.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json && npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md src/engine/vv/summary.json && npm run validate:check && npm run field:results && git diff --exit-code docs/scan/field-results.md && npm run licences && git diff --exit-code docs/licences/third-party.md"
   },
   "dependencies": {

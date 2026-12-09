@@ -48,7 +48,7 @@ export interface Comparison {
   scannedCorners: number;
   referenceCorners: number;
   /** after the best rigid fit, per reference corner: distance to the scanned corner it was matched to (m) */
-  corners: { corner: string; errorM: number }[];
+  corners: { corner: string; errorM: number; /** scanned inside angle minus measured, degrees (NaN when a neighbour is missing) */ angleErrorDeg: number }[];
   /** per reference wall that has a scanned counterpart */
   walls: { wall: string; referenceM: number; scannedM: number; errorM: number; relative: number; inferred: boolean }[];
   missingWalls: string[];
@@ -201,7 +201,22 @@ export function compareScan(scan: ScannedRoom, ref: FieldReference): Comparison 
   });
 
   // results in the reference's own lettering
-  const corners = R.map((q, k) => ({ corner: letter(refIdx[k]!), errorM: pair[k]! >= 0 ? Math.hypot(moved[pair[k]!]!.x - q.x, moved[pair[k]!]!.y - q.y) : NaN }));
+  // inside angle at corner i of a counter-clockwise outline, degrees
+  const inside = (P: WorldPoint[], i: number): number => {
+    const a = P[(i - 1 + P.length) % P.length]!, b = P[i]!, c = P[(i + 1) % P.length]!;
+    const t1 = Math.atan2(a.y - b.y, a.x - b.x), t2 = Math.atan2(c.y - b.y, c.x - b.x);
+    let d = ((t1 - t2) * 180) / Math.PI;
+    while (d < 0) d += 360;
+    while (d >= 360) d -= 360;
+    return d;
+  };
+  const corners = R.map((q, k) => {
+    const j = pair[k]!;
+    const prev = pair[(k - 1 + n) % n]!, next = pair[(k + 1) % n]!;
+    // the angle is comparable only when the scanned corner's neighbours are the measured corner's neighbours
+    const sameNeighbours = j >= 0 && prev === (j - 1 + m) % m && next === (j + 1) % m;
+    return { corner: letter(refIdx[k]!), errorM: j >= 0 ? Math.hypot(moved[j]!.x - q.x, moved[j]!.y - q.y) : NaN, angleErrorDeg: sameNeighbours ? inside(scanCcw, j) - inside(R, k) : NaN };
+  });
   corners.sort((a, b) => a.corner.localeCompare(b.corner));
   const scanOf = new Map<number, number>(); // reference corner (clockwise index) -> scanned corner (ccw index)
   R.forEach((_, k) => scanOf.set(refIdx[k]!, pair[k]!));
