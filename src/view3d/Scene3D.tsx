@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildModel, type LevelInput, type Part } from './geometry';
 import { dollhouseFaded, glide, levelLift, levelShown } from './camera';
 import { areaRoutes, smokeAt } from './overlays';
+import { inspect, type PickKind } from './inspect';
 import type { Plan, SimulationResult, WorldPoint } from '../types';
 import { COLOURS } from '../theme';
 
@@ -56,7 +57,7 @@ export interface Scene3DProps {
   onReady?: () => void;
 }
 
-/** below this many frames a second over the first seconds, the 3-D view gives way to 2-D */
+/** if the building takes longer to draw than this many frames a second allow (median of the first frames), 3-D gives way to 2-D */
 export const MIN_FPS = 12;
 const GLIDE_MS = 450;
 const FADED = 0.12;
@@ -104,9 +105,12 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   slowRef.current = onSlow;
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
+  const pickRef = useRef<(p: { kind: PickKind; id: string; level: number } | null) => void>(() => {});
   const [dollhouse, setDollhouse] = useState(true);
   const [floor, setFloor] = useState<number | 'all'>('all');
   const [explode, setExplode] = useState(0);
+  const [picked, setPicked] = useState<{ kind: PickKind; id: string; level: number } | null>(null);
+  pickRef.current = setPicked;
   const settings = useRef({ dollhouse, floor, explode });
   settings.current = { dollhouse, floor, explode };
   useImperativeHandle(ref, () => ({ setPeople: (f) => { lastPeople.current = f; live.current?.setPeople(f); }, top: () => live.current?.top(), redraw: () => live.current?.markDirty() }), []);
@@ -152,6 +156,21 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         const n = p.positions.length / 3;
         walls.push({ mesh, at: { x: sx / n, y: sy / n }, edges });
       }
+    }
+
+    // A7: a thin pane in each opening, so that a door or window can be tapped (exits in the exit colour)
+    for (const o of model.openings) {
+      const len = Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y);
+      if (len < 1e-3 || !levels[o.level]) continue;
+      const pane = new THREE.Mesh(
+        new THREE.BoxGeometry(len, o.headM - o.sillM, 0.04),
+        new THREE.MeshBasicMaterial({ color: o.kind === 'window' ? '#8fb9ec' : o.isExit ? COLOURS.brass : COLOURS.inkSoft, transparent: true, opacity: o.kind === 'window' ? 0.3 : 0.12, depthWrite: false }),
+      );
+      const zl = model.levels[o.level]!.elevationM;
+      pane.position.copy(toView((o.a.x + o.b.x) / 2, (o.a.y + o.b.y) / 2, zl + (o.sillM + o.headM) / 2));
+      pane.rotation.y = Math.atan2(o.b.y - o.a.y, o.b.x - o.a.x);
+      pane.userData = { kind: o.kind, id: o.id, level: o.level, pane: true };
+      levels[o.level]!.add(pane);
     }
 
     // camera: framed on the building from the south-west, above it
@@ -207,9 +226,12 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     let dirty = true;
     let raf = 0;
     let lastDraw = 0, drawGap = 0;
-    const frames: number[] = [];
+    // the frame-rate check times the drawing itself (finished on the GPU: one pixel is read back), so that a page busy
+    // with other work does not count against 3-D; the median of 30 frames after 5 to warm up
+    const drawMs: number[] = [];
     let measuring = true;
-    const t0 = performance.now();
+    const gl = renderer.getContext();
+    const px = new Uint8Array(4);
     const loop = () => {
       raf = requestAnimationFrame(loop);
       if (move) {
@@ -220,14 +242,6 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         dirty = true;
       }
       const moved = controls.update();
-      if (measuring) {
-        frames.push(performance.now());
-        if (performance.now() - t0 > 2500) {
-          measuring = false;
-          const fps = (frames.length - 1) / ((frames[frames.length - 1]! - frames[0]!) / 1000);
-          if (fps < MIN_FPS) slowRef.current?.(fps);
-        }
-      }
       if (!dirty && !moved && !measuring) return;
       dirty = false;
       const tr = performance.now();
@@ -235,11 +249,64 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       lastDraw = tr;
       size();
       fadeWalls();
+      const td = performance.now();
       renderer.render(scene, camera);
+      if (measuring && document.visibilityState === 'visible') {
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        drawMs.push(performance.now() - td);
+        if (drawMs.length >= 35) {
+          measuring = false;
+          const kept = drawMs.slice(5).sort((a, b) => a - b);
+          const fps = 1000 / Math.max(1e-3, kept[Math.floor(kept.length / 2)]!);
+          el.dataset.drawFps = fps.toFixed(0);
+          if (fps < MIN_FPS) slowRef.current?.(fps);
+        }
+      }
       // what the view shows, for tests and assistive tools: the camera's angle from straight down, in degrees
       el.dataset.polar = (controls.getPolarAngle() * 180 / Math.PI).toFixed(1);
     };
     raf = requestAnimationFrame(loop);
+    // A7: a tap (not a drag) picks what is under it; walls faded by the dollhouse are looked through
+    const ray = new THREE.Raycaster();
+    let down: { x: number; y: number; t: number } | null = null;
+    let lit: { mesh: THREE.Mesh; colour: THREE.Color; opacity: number } | null = null;
+    const highlight = (mesh: THREE.Mesh | null) => {
+      if (lit) { const mt = lit.mesh.material as THREE.MeshLambertMaterial; mt.color.copy(lit.colour); if (lit.mesh.userData.pane) mt.opacity = lit.opacity; lit = null; }
+      if (mesh) {
+        const mt = mesh.material as THREE.MeshLambertMaterial;
+        lit = { mesh, colour: mt.color.clone(), opacity: mt.opacity };
+        mt.color.set(COLOURS.signal);
+        if (mesh.userData.pane) mt.opacity = 0.6;
+      }
+      dirty = true;
+    };
+    const pickAt = (cx: number, cy: number) => {
+      size(); // the camera must match the canvas as it is now
+      const r = canvas.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+      const targets: THREE.Object3D[] = [];
+      levels.forEach((g) => { if (g.visible) g.children.forEach((o) => { const k = o.userData.kind; if ((o as THREE.Mesh).isMesh && k && k !== 'smoke') targets.push(o); }); });
+      const hit = ray.intersectObjects(targets, false).find((h) => {
+        const mt = (h.object as THREE.Mesh).material as THREE.Material;
+        return h.object.userData.kind !== 'wall' || mt.opacity >= 1 || h.object === lit?.mesh;
+      });
+      const o = hit?.object as THREE.Mesh | undefined;
+      highlight(o ?? null);
+      pickRef.current(o ? { kind: o.userData.kind as PickKind, id: o.userData.id as string, level: o.userData.level as number } : null);
+    };
+    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    canvas.addEventListener('pointerup', (e) => {
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 600) pickAt(e.clientX, e.clientY);
+      down = null;
+    });
+    // for tests: where a plan point appears on the screen (CSS pixels from the canvas's top left)
+    (el as HTMLElement & { project?: (x: number, y: number, z: number) => { x: number; y: number } }).project = (x, y, z) => {
+      size();
+      camera.updateMatrixWorld();
+      const v = toView(x, y, z).project(camera);
+      const r = canvas.getBoundingClientRect();
+      return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height };
+    };
     const ro = new ResizeObserver(() => { dirty = true; });
     ro.observe(el);
     controls.addEventListener('change', () => { dirty = true; });
@@ -338,6 +405,8 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   useEffect(() => { live.current?.setLevels(floor, explode); }, [floor, explode]);
 
   const many = model.levels.length > 1;
+  const planOne = Array.isArray(plan) ? plan[picked?.level ?? 0]?.plan : plan;
+  const about = picked && planOne ? inspect(planOne, model, picked.kind, picked.id, picked.level) : null;
   return (
     <div ref={host} className="view3d-host" data-testid="view3d">
       <div className="view3d-tools seg" role="group" aria-label="3-D view">
@@ -353,6 +422,15 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
             <label className="inline">Exploded <input type="range" min={0} max={1} step={0.05} value={explode} onChange={(e) => setExplode(Number(e.target.value))} data-testid="view3d-explode" /></label>
           </>
         ) : null}
+      </div>
+      <div className="view3d-inspect" role="status" aria-live="polite" data-testid="view3d-inspect">
+        {about ? (
+          <>
+            <div className="view3d-inspect-head"><strong>{about.title}</strong><button className="btn small" aria-label="Close" onClick={() => { setPicked(null); live.current?.markDirty(); }}>×</button></div>
+            <table><tbody>{about.rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table>
+            <p className="muted">To change it, switch to 2D: editing is done on the plan.</p>
+          </>
+        ) : <p className="muted">Tap a wall, door, window or piece of furniture to see it. Editing is done in 2D.</p>}
       </div>
     </div>
   );

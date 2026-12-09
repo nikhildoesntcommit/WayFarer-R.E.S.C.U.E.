@@ -67,7 +67,7 @@ export function View3D({ fallback, sceneRef, still = motionReduced(), ...props }
   return (
     <Guard onFail={() => setProblem('The 3-D view could not be loaded (it is fetched the first time it is used, so it needs the network once): showing 2-D.')}>
       <Suspense fallback={<p className="muted" role="status">Loading the 3-D view…</p>}>
-        <LazyScene {...props} still={still} ref={sceneRef} onSlow={(fps) => setProblem(`3-D ran at ${Math.round(fps)} frames a second on this device, too slow to use: showing 2-D.`)} />
+        <LazyScene {...props} still={still} ref={sceneRef} onSlow={(fps) => setProblem(`This device draws the 3-D view at about ${Math.round(fps)} frames a second, too slow to use: showing 2-D.`)} />
       </Suspense>
     </Guard>
   );

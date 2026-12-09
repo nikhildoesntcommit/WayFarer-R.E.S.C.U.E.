@@ -82,6 +82,37 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     await expect.poll(polar).not.toBe(before);
   });
 
+  test('tapping a door or a wall in 3-D shows what it is; editing stays in 2-D', async ({ page }) => {
+    await openTemplate(page);
+    test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL2: the fallback is tested below');
+    await page.getByTestId('editor-view-3d').click();
+    const host = page.getByTestId('view3d');
+    await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
+    const panel = page.getByTestId('view3d-inspect');
+    await expect(panel).toContainText('Editing is done in 2D');
+    const canvas = page.getByTestId('view3d-canvas');
+    // a tap where a plan point appears; on a busy machine a frame may land between projecting and tapping, so it is tried again
+    const tapUntil = async (x: number, y: number, z: number, want: RegExp | string) => {
+      await expect.poll(async () => {
+        const at = await host.evaluate((el, p) => (el as HTMLElement & { project: (x: number, y: number, z: number) => { x: number; y: number } }).project(p[0]!, p[1]!, p[2]!), [x, y, z]);
+        await canvas.click({ position: at });
+        return (await panel.textContent()) ?? '';
+      }, { timeout: 30_000, intervals: [300, 600, 1000] }).toMatch(want);
+    };
+    // the west exit of the classroom block: 1.2 m wide, centred at (0, 8.2)
+    await tapUntil(0, 8.2, 1.0, /Exit [A-Z]/);
+    await expect(panel).toContainText('Clear width1.20 m');
+    await expect(panel).toContainText('editing is done on the plan');
+    // the top of the corridor wall, seen from above
+    await page.getByTestId('view3d-top').click();
+    await expect.poll(async () => Number(await host.getAttribute('data-polar'))).toBeLessThan(1);
+    await tapUntil(11, 7, 2.7, 'Solid wall');
+    await expect(panel).toContainText('Length30.00 m');
+    await expect(panel).toContainText('Height2.70 m (drawn: the plan records no height');
+    // the plan is unchanged and can be undone no further than before
+    await expect(page.getByTestId('undo')).toBeDisabled();
+  });
+
   test('with reduced motion, Top jumps straight down instead of gliding', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openTemplate(page);

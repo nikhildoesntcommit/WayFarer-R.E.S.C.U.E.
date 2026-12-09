@@ -475,8 +475,16 @@ label.inline { display: inline-flex; align-items: center; gap: 4px; margin-left:
 .view3d-notice { margin: 4px 0; font-size: 0.85rem; }
 .view3d-tools { position: absolute; top: 8px; left: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; background: var(--paper); border: var(--hairline); border-radius: var(--radius); padding: 3px 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); max-width: calc(100% - 140px); }
 .view3d-tools label.inline { font-size: 0.8rem; }
+.view3d-inspect { position: absolute; left: 8px; bottom: 8px; z-index: 5; max-width: min(340px, calc(100% - 16px)); background: var(--paper); border: var(--hairline); border-radius: var(--radius); padding: 4px 8px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); font-size: 0.8rem; }
+.view3d-inspect p { margin: 2px 0; }
+.view3d-inspect table { border-collapse: collapse; }
+.view3d-inspect th { text-align: left; font-weight: 500; padding-right: 8px; vertical-align: top; }
+.view3d-inspect-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 /* in 3-D the editor is for looking: its 2-D drawing aids are hidden */
 .canvas-area:has(.view3d-host) :is(.floating-actions, .issues, .outline-panel) { display: none; }
+.editor:has(.view3d-host) > .toolbar, .editor:has(.view3d-host) .editor-col > .toolbar { opacity: 0.35; pointer-events: none; }
+.editor:has(.view3d-host) .hintbar > * { visibility: hidden; }
+.editor:has(.view3d-host) .hintbar::before { content: '3D is for looking: tap something to see it. Drawing and editing are done in 2D.'; color: var(--ink-faint); }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 details.why { display: inline-block; position: relative; margin-left: 4px; font-size: 0.8rem; font-weight: 400; vertical-align: middle; }
