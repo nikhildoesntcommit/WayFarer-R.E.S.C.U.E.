@@ -47,6 +47,9 @@ export const TOO_FAST = { linearMps: 1.0, angularRadps: 1.6 } as const;
 /** A wall counts as seen when this share of it is backed by measurements; the room is done at this coverage. */
 export const SEEN_SUPPORT = 0.6;
 export const DONE_COVERAGE = 0.9;
+/** A wall longer than this, not yet seen, is to be walked along rather than looked at. */
+export const LONG_WALL_M = 5;
+
 /** A wall measured, along most of its length, only from farther than this was seen only from far off. */
 export const FAR_M = 3;
 
@@ -76,20 +79,59 @@ export function warning(g: Pick<GuideInput, 'tracking' | 'speed' | 'paused' | 'l
   return null;
 }
 
+/**
+ * The middle of the widest arc of directions, seen from where the phone is, with no wall measured within 6 m (12
+ * sectors of 30 degrees; at least two in a row), or null when every way has walls.
+ */
+function emptiest(ev: Evidence, pose: { x: number; y: number } | null): number | null {
+  if (!pose) return null;
+  const S = 12, hit = new Array<boolean>(S).fill(false);
+  for (const m of [ev.wall, ev.high]) for (const c of m.values()) {
+    const x = c.sx / c.n - pose.x, y = c.sy / c.n - pose.y;
+    if (x * x + y * y > 36) continue;
+    let a = Math.atan2(y, x);
+    if (a < 0) a += 2 * Math.PI;
+    hit[Math.floor((a / (2 * Math.PI)) * S) % S] = true;
+  }
+  let best = -1, bestLen = 0;
+  for (let i = 0; i < S; i++) {
+    if (hit[i] || !hit[(i + S - 1) % S]) continue; // the start of an empty run
+    let n = 0;
+    while (n < S && !hit[(i + n) % S]) n++;
+    if (n > bestLen) { bestLen = n; best = i; }
+  }
+  if (bestLen < 2) return null;
+  return ((best + bestLen / 2) / S) * 2 * Math.PI;
+}
+
 export function guide(g: GuideInput): Guide {
   const coverage = g.live?.ok ? g.live.quality.measuredShare : 0;
   const w = warning(g, coverage);
   if (w) return w;
-  if (!g.live?.ok) return { tone: 'info', coverage, text: g.live?.problem ?? 'Point the camera at the walls and move slowly round the room.' };
+  if (!g.live?.ok) {
+    // not enough for a room yet: which way has nothing been measured? (the walls may be beyond the camera's reach)
+    const open = emptiest(g.ev, g.pose);
+    if (open && g.pose) {
+      const at = { x: g.pose.x + Math.cos(open) * 4.5, y: g.pose.y + Math.sin(open) * 4.5 };
+      const d = direction(g.pose, at);
+      if (d) return { tone: 'info', coverage, target: at, text: `Nothing has been measured ${d === 'ahead' ? 'ahead of you' : d} yet. ${d === 'ahead' ? 'Walk' : 'Turn that way and walk'} towards it until the camera reaches a wall: it measures up to about 5 metres.` };
+    }
+    return { tone: 'info', coverage, text: g.live?.problem ?? 'Point the camera at the walls and move slowly round the room.' };
+  }
 
   const where = (at: WorldPoint, fallback: string) => { const d = direction(g.pose, at); return d ? `the wall ${d}` : fallback; };
   // 1. the wall with the most still unseen
-  let worst: { at: WorldPoint; unseenM: number } | null = null;
+  let worst: { at: WorldPoint; unseenM: number; e: { a: WorldPoint; b: WorldPoint }; len: number } | null = null;
   for (const e of g.live.edges) {
     const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
     if (!(e.inferred || e.support < SEEN_SUPPORT)) continue;
     const unseenM = len * (1 - (e.inferred ? 0 : e.support));
-    if (unseenM >= 0.5 && (!worst || unseenM > worst.unseenM)) worst = { at: { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }, unseenM };
+    if (unseenM >= 0.5 && (!worst || unseenM > worst.unseenM)) worst = { at: { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }, unseenM, e, len };
+  }
+  if (worst && worst.len > LONG_WALL_M) {
+    // one look takes in a few metres of wall: a long one is walked along
+    const w = where(worst.at, 'the red dashed wall');
+    return { tone: 'info', coverage, target: worst.at, along: [worst.e.a, worst.e.b], text: `Walk along ${w}, about 2 metres from it, camera on it, from one end to the other: most of it has not been seen yet.` };
   }
   if (worst) {
     const w = where(worst.at, 'the red dashed wall');

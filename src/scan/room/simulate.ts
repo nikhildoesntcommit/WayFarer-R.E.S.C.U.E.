@@ -98,6 +98,19 @@ export function walkLoop(polygon: WorldPolygon, inset: number): WorldPoint[] {
 
 const H = 1.4;
 
+/** Is (x, y) inside the room and at least `clear` from its walls? */
+function inside(room: SimRoom, x: number, y: number, clear: number): boolean {
+  if (!pointInPolygon({ x, y }, room.polygon)) return false;
+  const P = room.polygon;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]!, b = P[(i + 1) % P.length]!;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot(x - a.x - t * dx, y - a.y - t * dy) < clear) return false;
+  }
+  return true;
+}
+
 /** One frame of the simulated phone at (px, py), camera turned to `head`: a fan of depth rays, with noise. */
 function shoot(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point'>, rng: SeededRandom, noise: number, rays: number, px: number, py: number, head: number): void {
   ingest.pose(px, -py);
@@ -121,13 +134,21 @@ function shoot(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point'>, rng: Seede
 export function simulateLook(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point'>, from: WorldPoint, at: WorldPoint, opts: { seed?: number; noise?: number; frames?: number } = {}): WorldPoint {
   const rng = new SeededRandom(opts.seed ?? 7);
   const frames = opts.frames ?? 30;
-  const d = Math.hypot(at.x - from.x, at.y - from.y);
-  const go = Math.max(0, d - 1.5);
+  // where to look from: about 1.8 m in front of the spot, towards the middle of the room (a person steps back from
+  // a wall to look at it, rather than sidle along it); failing that, 1.5 m short of it on the way there
+  const cx = room.polygon.reduce((s, p) => s + p.x, 0) / room.polygon.length, cy = room.polygon.reduce((s, p) => s + p.y, 0) / room.polygon.length;
+  const cl = Math.hypot(cx - at.x, cy - at.y) || 1;
+  let to = { x: at.x + ((cx - at.x) / cl) * 1.8, y: at.y + ((cy - at.y) / cl) * 1.8 };
+  if (!inside(room, to.x, to.y, 0.3)) {
+    const d0 = Math.hypot(at.x - from.x, at.y - from.y) || 1, go0 = Math.max(0, d0 - 1.5);
+    to = { x: from.x + ((at.x - from.x) / d0) * go0, y: from.y + ((at.y - from.y) / d0) * go0 };
+  }
   let px = from.x, py = from.y;
   for (let k = 0; k < frames; k++) {
     const u = Math.min(1, k / (frames * 0.6));
-    px = from.x + ((at.x - from.x) / (d || 1)) * go * u;
-    py = from.y + ((at.y - from.y) / (d || 1)) * go * u;
+    const nx = from.x + (to.x - from.x) * u, ny = from.y + (to.y - from.y) * u;
+    // nobody walks through a wall: they stop short of it (30 cm in)
+    if (inside(room, nx, ny, 0.3)) { px = nx; py = ny; }
     const head = Math.atan2(at.y - py, at.x - px) + Math.sin(k * 0.5) * 0.35;
     shoot(room, ingest, rng, opts.noise ?? 0.004, 90, px, py, head);
   }
@@ -148,8 +169,10 @@ export function simulateAlong(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'poin
   let px = a.x, py = a.y;
   for (let k = 0; k <= frames; k++) {
     const t = 0.3 + ((len - 0.6) * k) / frames;
-    px = a.x + ux * t + inx * away;
-    py = a.y + uy * t + iny * away;
+    const nx = a.x + ux * t + inx * away, ny = a.y + uy * t + iny * away;
+    // nobody walks through a wall: where the line they are told to walk is outside the room, they stay put
+    if (!inside(room, nx, ny, 0.3)) continue;
+    px = nx; py = ny;
     const head = Math.atan2(-iny, -inx) + Math.sin(k * 0.4) * 0.5;
     shoot(room, ingest, rng, opts.noise ?? 0.004, 90, px, py, head);
   }

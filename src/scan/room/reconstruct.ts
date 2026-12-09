@@ -118,7 +118,7 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 9;
+export const RECONSTRUCTION_VERSION = 10;
 
 /**
  * Each 10 cm along a wall of the outline (counter-clockwise, so outward is to the right): a surface was seen there at
@@ -153,7 +153,12 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
     const w = cells.get(k);
     if (w) { w.n += c.n; w.sx += c.sx; w.sy += c.sy; } else cells.set(k, { ...c });
   }
-  const minN = cells.size > 1500 ? 1.2 : 0.3;
+  // a cell measured once is noise in a densely measured room, but most of a big room seen from a few metres away is
+  // measured only once or twice: thin out singletons only where the walls were measured densely (by cell count alone,
+  // a 16 x 9 m hall lost the walls it had been walked along, and fell back to "only one wall")
+  const counts = [...cells.values()].map((c) => c.n).sort((a, b) => a - b);
+  const medianN = counts.length ? counts[Math.floor(counts.length / 2)]! : 0;
+  const minN = cells.size > 1500 && medianN >= 3 ? 1.2 : 0.3;
   const xs: number[] = [];
   const ys: number[] = [];
   const ws: number[] = [];

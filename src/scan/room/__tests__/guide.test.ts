@@ -32,7 +32,7 @@ describe('guidance while scanning (SCAN-08)', () => {
     const { ev, live, pose } = walk(practiceRoom(), 0.4);
     const g = guide({ live, ev, pose, tracking: true });
     expect(g.tone).toBe('info');
-    expect(g.text).toMatch(/^The wall (ahead|on your left|on your right|behind you) has not been seen yet/);
+    expect(g.text).toMatch(/^(The wall (ahead|on your left|on your right|behind you) has not been seen yet|Walk along the wall (ahead|on your left|on your right|behind you), about 2 metres from it, .* most of it has not been seen yet)/);
     expect(g.target).toBeDefined();
     expect(g.coverage).toBeLessThan(0.9);
   });
@@ -124,5 +124,24 @@ describe('guidance while scanning (SCAN-08)', () => {
     const doors = reconstructRoom(ing.evidence, { squareUp: true }).openings;
     expect(doors).toHaveLength(2);
     for (const d of doors) expect(Math.abs(d.widthM - 1)).toBeLessThanOrEqual(0.1);
+  });
+
+  it('in a hall too big to see from the middle, it says which way nothing has been measured, and following it maps the hall', () => {
+    const room: SimRoom = { polygon: rect(16, 9), wallHeightM: 4.5, doors: [{ edge: 0, from: 2, to: 3.8 }, { edge: 2, from: 2, to: 3.8 }], boxes: [] };
+    const ing = new Ingest();
+    let at: { x: number; y: number } = simulateTurn(room, ing, { x: 8, y: 4.5 }, { seed: 1 });
+    const first = guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: { ...at, heading: 0 }, tracking: true });
+    expect(first.text).toMatch(/^Nothing has been measured (ahead of you|on your left|on your right|behind you) yet\./);
+    expect(first.text).toMatch(/it measures up to about 5 metres/);
+    let g = first;
+    for (let k = 0; k < 12 && g.tone !== 'done'; k++) {
+      at = g.along ? simulateAlong(room, ing, g.along[0], g.along[1], { seed: 10 + k }) : simulateLook(room, ing, at, g.target!, { seed: 10 + k });
+      g = guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: { ...at, heading: 0 }, tracking: true });
+    }
+    expect(g.tone).toBe('done');
+    const r = reconstructRoom(ing.evidence, { squareUp: true });
+    expect(r.polygon).toHaveLength(4);
+    expect(Math.abs(r.quality.areaM2 - 144) / 144).toBeLessThan(0.01);
+    expect(r.openings).toHaveLength(2);
   });
 });
