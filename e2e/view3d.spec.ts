@@ -54,6 +54,47 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     await expect(page.getByLabel('Floor plan editor')).toBeVisible();
   });
 
+  test('Top looks straight down; Dollhouse fades the walls in the way; a drag orbits', async ({ page }) => {
+    await openTemplate(page);
+    test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL2: the fallback is tested below');
+    await page.getByTestId('editor-view-3d').click();
+    const host = page.getByTestId('view3d');
+    await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
+    const polar = async () => Number(await host.getAttribute('data-polar'));
+    expect(await polar()).toBeGreaterThan(20);
+    // dollhouse is on at first: the walls on the camera's side are faded
+    await expect.poll(async () => Number(await host.getAttribute('data-faded'))).toBeGreaterThan(0);
+    await page.getByTestId('view3d-dollhouse').click();
+    await expect(page.getByTestId('view3d-dollhouse')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(async () => Number(await host.getAttribute('data-faded'))).toBe(0);
+    await page.getByTestId('view3d-top').click();
+    await expect.poll(polar, { timeout: 5_000 }).toBeLessThan(1);
+    await page.getByTestId('view3d-home').click();
+    await expect.poll(polar, { timeout: 5_000 }).toBeGreaterThan(20);
+    // orbit by dragging
+    const box = (await page.getByTestId('view3d-canvas').boundingBox())!;
+    const before = await polar();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 80, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(polar).not.toBe(before);
+  });
+
+  test('with reduced motion, Top jumps straight down instead of gliding', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openTemplate(page);
+    test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL2: the fallback is tested below');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+    await page.getByTestId('editor-view-3d').click();
+    const host = page.getByTestId('view3d');
+    await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
+    await page.getByTestId('view3d-top').click();
+    // a glide takes 450 ms; a jump is drawn at the next frame
+    await page.waitForTimeout(120);
+    expect(Number(await host.getAttribute('data-polar'))).toBeLessThan(1);
+  });
+
   test('without WebGL2 the 3-D view gives way to 2-D with a one-line notice', async ({ page }) => {
     await page.addInitScript(() => {
       const get = HTMLCanvasElement.prototype.getContext;
