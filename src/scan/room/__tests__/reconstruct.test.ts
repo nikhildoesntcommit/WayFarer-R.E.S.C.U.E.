@@ -55,6 +55,17 @@ describe('room reconstruction from simulated scans (true shape known)', () => {
     expect(cornerError(P, result.polygon)).toBeLessThan(0.1);
   });
 
+  it('a wall only 10 degrees off square is kept at its angle, and the short wall it meets is not swallowed', () => {
+    const P: WorldPolygon = [{ x: 0, y: 0 }, { x: 7, y: 0 }, { x: 7, y: 5 }, { x: 1.5, y: 6 }, { x: 0, y: 6 }];
+    for (const seed of [1, 2, 3]) {
+      const { result } = scan(room(P), { seed });
+      expect(result.polygon.length).toBe(5);
+      expect(Math.abs(result.quality.areaM2 - polygonArea(P)) / polygonArea(P)).toBeLessThan(0.01);
+      // the corner where the slant meets the short wall is poorly fixed by nature (a 1 cm offset moves it 6 cm): the others
+      for (const c of [P[0]!, P[1]!, P[2]!, P[4]!]) expect(Math.min(...result.polygon.map((g) => Math.hypot(g.x - c.x, g.y - c.y)))).toBeLessThan(0.08);
+    }
+  });
+
   it('a room that is not lined up with the device axes comes out the same shape', () => {
     const a = 0.4;
     const rot = rect(7, 5).map((p) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) }));

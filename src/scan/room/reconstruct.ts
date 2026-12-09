@@ -68,6 +68,8 @@ export interface ReconstructOptions {
 const TOL = 0.06;
 const MIN_SUPPORT_M = 0.6;
 const SQUARE_TOL_DEG = 12;
+/** ... but a wall measured well enough is squared only within this (the real angle is kept beyond it) */
+const SQUARE_MIN_DEG = 2;
 /** Points this close to a wall line belong to it (depth noise grows with distance, so a wall has a fringe). */
 const FRINGE = 0.22;
 /** Does the point (x, y) project inside the stretch of line `o` that carries evidence (with 0.5 m to spare)? */
@@ -114,7 +116,7 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 2;
+export const RECONSTRUCTION_VERSION = 3;
 
 export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): ScanResult {
   const squareUp = opts.squareUp !== false;
@@ -195,7 +197,13 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
     const mx = l.nx * l.c - l.ny * tm;
     const my = l.ny * l.c + l.nx * tm;
     const echo = lines.some((o) => Math.abs(o.nx * l.ny - o.ny * l.nx) < 0.12 && Math.abs(o.nx * mx + o.ny * my - o.c) < FRINGE && o.supportM >= d.supportM && tm0(o, mx, my));
-    for (const p of rem) if (Math.abs(l.nx * X[p]! + l.ny * Y[p]! - l.c) <= (echo ? TOL : FRINGE)) alive[p] = 0;
+    // retire the line's points and its noisy fringe, but only along the stretch where the wall was seen: beyond its
+    // ends the same line may run close to another wall meeting it at a shallow angle
+    for (const p of rem) {
+      if (Math.abs(l.nx * X[p]! + l.ny * Y[p]! - l.c) > (echo ? TOL : FRINGE)) continue;
+      const t = -l.ny * X[p]! + l.nx * Y[p]!;
+      if (t >= d.t0 - 0.1 && t <= d.t1 + 0.1) alive[p] = 0;
+    }
     if (echo) continue;
     fails = 0;
     lines.push({ ...l, ...d, inferred: false, idx });
@@ -242,7 +250,11 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
       const th = Math.atan2(l.nx, -l.ny); // direction angle
       const k = Math.round((th - theta0) / (Math.PI / 2));
       const snapped = theta0 + (k * Math.PI) / 2;
-      if (Math.abs(th - snapped) <= (SQUARE_TOL_DEG * Math.PI) / 180) {
+      // how sure the wall's direction is: a long, well-measured wall at a real angle keeps it; a short or scattered one
+      // within a few degrees of square is squared (rooms are built square to about 2 degrees, and drift bends walls)
+      const sigma = (Math.max(l.rms, 0.01) * Math.sqrt(12)) / (Math.max(l.supportM, 0.3) * Math.sqrt(Math.max(l.idx.length, 1)));
+      const tol = Math.min((SQUARE_TOL_DEG * Math.PI) / 180, Math.max((SQUARE_MIN_DEG * Math.PI) / 180, 3 * sigma));
+      if (Math.abs(th - snapped) <= tol) {
         const f = fitLine(X, Y, Wt, l.idx, { nx: -Math.sin(snapped), ny: Math.cos(snapped) });
         Object.assign(l, f, describe(X, Y, f, l.idx));
       }
