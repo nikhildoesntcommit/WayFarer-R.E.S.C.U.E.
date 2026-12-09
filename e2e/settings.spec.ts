@@ -44,7 +44,8 @@ test('the trained estimator gives an instant estimate while marking and a cross-
   await page.getByTestId('load-demo').click();
   await expect(page.getByTestId('quick-estimate')).toContainText(/Quick estimate: last person out in about/, { timeout: 15000 });
   await page.goto('/simulate');
-  await page.waitForURL('**/results', { timeout: 120000 });
+  // the example plan is 545 people x 200 trials: 50-80 s in Firefox on a CI runner, once 126 s; the test's own limit (240 s on CI) bounds it, as for every other run to results
+  await page.waitForURL('**/results', { timeout: 0 });
   await expect(page.getByTestId('summary')).toContainText('What happened');
   await expect(page.getByTestId('estimate-check')).toContainText(/neural network/i);
   // the optional language-model button is offered exactly where the browser has a usable WebGPU adapter, and nowhere else

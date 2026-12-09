@@ -113,11 +113,12 @@ table.data th {
   padding: 4px 6px;
 }
 table.data td { padding: 4px 6px; border-bottom: var(--hairline); }
-table.data td.n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+table.data td.n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .field input,
-.field select {
+.field select,
+.field textarea {
   font: inherit;
   background: var(--paper);
   color: var(--ink);
@@ -549,3 +550,9 @@ details.why.info .why-body .btn { margin-top: 2px; }
 .report-pdf-note { margin: 0 16px 8px; }
 .report-pdf-note.danger { color: var(--vermillion); font-weight: 600; }
 @media print { .report-sections, .report-pdf-note { display: none; } }
+
+/* SCAN-01: the field test page */
+.field-page section { margin-bottom: 16px; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 14px; }
+.field-grid .wide { grid-column: span 2; }
+@media (max-width: 520px) { .field-grid .wide { grid-column: auto; } }

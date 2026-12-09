@@ -1,4 +1,4 @@
-import { SEEDS } from '../constants';
+import { SEEDS, SIM } from '../constants';
 import { deriveGeometry, emptyPlan, placeDoor, polygonToSegments, rebuildPlan, scalePlan } from '../draw/tools';
 import { EvidenceFormatError, parseEvidence } from './room/evidenceFile';
 import { reconstructRoom, RECONSTRUCTION_VERSION } from './room/reconstruct';
@@ -7,12 +7,70 @@ import type { Plan, ScanInfo, WorldPoint, WorldPolygon } from '../types';
 import { scanInfoFromRoom, thisDevice } from './scanInfo';
 import { polygonArea } from '../utils/geo';
 
-/** Scan result -> plan. Every polygon edge is a wall; doors/exits are placed on the marking screen. */
+/**
+ * The outline moved outwards by `d` metres, each wall parallel to itself, corners mitred (a corner sharper than about
+ * 30 degrees is capped so that it cannot shoot off). Works for either winding.
+ */
+export function offsetOutline(corners: WorldPolygon, d: number): WorldPolygon {
+  const n = corners.length;
+  if (n < 3 || d === 0) return corners.map((p) => ({ ...p }));
+  let twice = 0;
+  for (let i = 0; i < n; i++) { const p = corners[i]!; const q = corners[(i + 1) % n]!; twice += p.x * q.y - q.x * p.y; }
+  const sign = twice >= 0 ? 1 : -1; // counter-clockwise: outward is to the right of each edge
+  const normal = (a: WorldPoint, b: WorldPoint) => { const L = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (sign * (b.y - a.y)) / L, y: (sign * -(b.x - a.x)) / L }; };
+  return corners.map((p, i) => {
+    const prev = corners[(i - 1 + n) % n]!;
+    const next = corners[(i + 1) % n]!;
+    const n1 = normal(prev, p);
+    const n2 = normal(p, next);
+    const bx = n1.x + n2.x;
+    const by = n1.y + n2.y;
+    const dot = bx * n1.x + by * n1.y; // = 1 + cos(turn)
+    const k = dot > 0.27 ? d / dot : d / 0.27;
+    return { x: p.x + bx * k, y: p.y + by * k };
+  });
+}
+
+/**
+ * Measured room outline -> plan. The corners are where the room's INNER wall faces meet (every capture method measures
+ * the surfaces it sees, and a typed size is the size of the room), so each wall's centre line is drawn half a wall
+ * thickness outside them: the floor people walk on is the room that was measured. Doors and exits are placed on the
+ * marking screen.
+ */
 export function buildCameraPlan(corners: WorldPolygon, name = 'Scanned room', scanInfo?: ScanInfo): Plan {
   const base = emptyPlan(name, 'camera');
-  const withWalls: Plan = { ...base, wallSegments: polygonToSegments(corners), masterSeed: SEEDS.master, ...(scanInfo ? { scanInfo } : {}) };
-  return deriveGeometry(withWalls, { perimeter: corners });
+  const centre = offsetOutline(corners, SIM.wallThicknessM / 2);
+  const withWalls: Plan = { ...base, wallSegments: polygonToSegments(centre), masterSeed: SEEDS.master, ...(scanInfo ? { scanInfo: { ...scanInfo, measuredFace: 'inner' as const } } : {}) };
+  return deriveGeometry(withWalls, { fallback: offsetOutline(corners, SIM.wallThicknessM) });
 }
+
+/**
+ * A measured plan rescaled after a tape check: the measured room (the walls' inner faces) is scaled and the walls are
+ * drawn round it again, so the room comes out at the measured size whatever the wall thickness. Everything marked on
+ * the plan is scaled with it.
+ */
+export function scaleMeasuredPlan(plan: Plan, factor: number): Plan {
+  const segs = plan.wallSegments ?? [];
+  const scaled = scalePlan(plan, factor);
+  if (segs.length < 3 || centredOnMeasured(plan)) return scaled;
+  const t = segs[0]!.thicknessM ?? SIM.wallThicknessM;
+  const centre = offsetOutline(innerOutline(plan).map((p) => ({ x: p.x * factor, y: p.y * factor })), t / 2);
+  return deriveGeometry({ ...scaled, wallSegments: segs.map((s, i) => ({ ...s, a: centre[i]!, b: centre[(i + 1) % centre.length]! })) });
+}
+
+/**
+ * The room as measured: the inner faces of a measured plan's walls (the inverse of `buildCameraPlan`). A plan saved by
+ * a version that centred the walls on the measured outline gives the centre lines, which is what was measured then.
+ */
+export function innerOutline(plan: Plan): WorldPolygon {
+  const segs = plan.wallSegments ?? [];
+  const t = segs[0]?.thicknessM ?? SIM.wallThicknessM;
+  const centres = segs.map((s) => s.a);
+  return centredOnMeasured(plan) ? centres : offsetOutline(centres, -t / 2);
+}
+
+/** A scanned plan saved before version 4.5.0: its walls are centred on the measured outline. */
+const centredOnMeasured = (plan: Plan): boolean => !!plan.scanInfo && plan.scanInfo.measuredFace !== 'inner';
 
 export function scanArea(corners: WorldPolygon): number {
   return corners.length >= 3 ? polygonArea(corners) : 0;
@@ -47,7 +105,7 @@ export function buildScannedPlan(scan: ScanResult, o: { doors: boolean[]; furnit
     obstaclesWorld: obstacles,
     obstacleLabels: obstacles.map(() => 'Scanned'),
     obstacleIds: obstacles.map((_, k) => `scan-obstacle-${k + 1}`),
-    scanInfo: { ...scanInfoFromRoom(scan, { method: o.method, sensor: o.sensor, samples: o.samples, device: o.sensor === 'simulated' ? undefined : thisDevice() }), reconstruction: RECONSTRUCTION_VERSION },
+    scanInfo: { ...scanInfoFromRoom(scan, { method: o.method, sensor: o.sensor, samples: o.samples, device: o.sensor === 'simulated' ? undefined : thisDevice() }), reconstruction: RECONSTRUCTION_VERSION, measuredFace: 'inner' },
     ...(o.evidence ? { scanEvidence: o.evidence } : {}),
   });
   return plan;
@@ -68,10 +126,15 @@ export function reprocessScan(plan: Plan): { plan: Plan } | { problem: string } 
     return { problem: e instanceof EvidenceFormatError ? e.message : 'The stored scan evidence could not be read.' };
   }
   if (!scan.ok) return { problem: scan.problem ?? 'The stored scan evidence no longer gives a room.' };
-  // doorways as the reconstruction finds them (the review's choices about doorways were not stored)
-  let fresh = buildScannedPlan(scan, { doors: scan.openings.map(() => true), furniture: true, method: plan.scanInfo.method, sensor: plan.scanInfo.sensor, samples: plan.scanInfo.samples, evidence: plan.scanEvidence });
+  // a tape calibration scales the measured room (its inner faces), not the wall centre lines
   const cal = plan.scanInfo.calibration;
-  if (cal) fresh = scalePlan(fresh, cal.scale);
+  if (cal) {
+    const k = cal.scale;
+    const sp = (p: WorldPoint): WorldPoint => ({ x: p.x * k, y: p.y * k });
+    scan = { ...scan, polygon: scan.polygon.map(sp), openings: scan.openings.map((o) => ({ ...o, a: sp(o.a), b: sp(o.b), widthM: o.widthM * k })), obstacles: scan.obstacles.map((b) => b.map(sp)) };
+  }
+  // doorways as the reconstruction finds them (the review's choices about doorways were not stored)
+  const fresh = buildScannedPlan(scan, { doors: scan.openings.map(() => true), furniture: true, method: plan.scanInfo.method, sensor: plan.scanInfo.sensor, samples: plan.scanInfo.samples, evidence: plan.scanEvidence });
   const info: ScanInfo = {
     ...fresh.scanInfo!,
     capturedAt: plan.scanInfo.capturedAt,

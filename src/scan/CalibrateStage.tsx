@@ -4,11 +4,13 @@ import { useNavigate } from 'react-router-dom';
 import { DistanceDialog } from '../components/Dialogs';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { COLOURS, label, renderPlan, scaleBar } from '../draw/render';
-import { scalePlan } from '../draw/tools';
 import { useApp } from '../store';
 import type { WorldPoint } from '../types';
 import { dist, polygonArea } from '../utils/geo';
-import { buildCameraPlan } from './planBuilder';
+import { buildCameraPlan, innerOutline, scaleMeasuredPlan } from './planBuilder';
+
+/** A tap this close to an inside corner of the room lands on the corner. */
+const SNAP_M = 0.25;
 
 /**
  * Scan -> plan hand-off (spec: "On Done, route to /calibrate with the corner polygon").
@@ -77,7 +79,16 @@ export function CalibrateStage() {
   };
 
   if (!plan) return <div className="page"><p className="muted">Loading…</p></div>;
-  const area = polygonArea(plan.buildingPerimeterWorld);
+  // a tap near an inside corner of the room is that corner, so "the length of this wall" is measured exactly
+  const corners = innerOutline(plan);
+  const snapCorner = (w: WorldPoint): WorldPoint => {
+    let best: WorldPoint | null = null;
+    let bd = SNAP_M;
+    for (const c of corners) { const d = dist(c, w); if (d < bd) { bd = d; best = c; } }
+    return best ? { x: best.x, y: best.y } : w;
+  };
+  // the room that was measured: inside the walls, which are drawn round it
+  const area = polygonArea(innerOutline(plan));
 
   return (
     <div className="screen">
@@ -96,11 +107,13 @@ export function CalibrateStage() {
             initialFit={plan.buildingPerimeterWorld}
             ariaLabel="Scanned floor plan"
             handlers={{
-              onMove: (w) => {
+              onMove: (w0) => {
+                const w = snapCorner(w0);
                 hover.current = w;
                 canvas.current?.redraw();
               },
-              onUp: (w) => {
+              onUp: (w0) => {
+                const w = snapCorner(w0);
                 const next = [...pts, w];
                 if (next.length === 2) {
                   const d = dist(next[0]!, next[1]!);
@@ -113,7 +126,7 @@ export function CalibrateStage() {
           />
           <div className="subbar">
             <span className="muted">
-              Phone-sensor distances can be off by 10–20%. Tap two points whose real distance you know (a wall, a door), then type it in.
+              Phone-sensor distances can be off by 10–20%. Tap two points whose real distance you know (the inside corners at the ends of a wall snap into place), then type it in.
             </span>
             <span className="num">area <strong>{area.toFixed(1)}</strong><span className="unit">m²</span></span>
           </div>
@@ -125,7 +138,7 @@ export function CalibrateStage() {
           onCancel={() => { setDlg(null); setPts([]); }}
           onOk={(real) => {
             const f = real / dlg;
-            const scaled = scalePlan(plan, f);
+            const scaled = scaleMeasuredPlan(plan, f);
             setPlan(plan.scanInfo ? { ...scaled, scanInfo: withCalibration(plan.scanInfo, dlg, real) } : scaled);
             setCalibrated(true);
             setDlg(null);

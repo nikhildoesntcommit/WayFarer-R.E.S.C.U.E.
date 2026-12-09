@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadPlan, parsePlanFile, planFileText } from '../../../model/load';
 import { validatePlan } from '../../../marking/validation';
 import { polygonArea } from '../../../utils/geo';
-import { buildScannedPlan, reprocessScan } from '../../planBuilder';
+import { buildScannedPlan, innerOutline, reprocessScan } from '../../planBuilder';
 import { withCalibration } from '../../scanInfo';
 import { Ingest } from '../evidence';
 import { EvidenceFormatError, parseEvidence, serializeEvidence } from '../evidenceFile';
@@ -55,7 +55,7 @@ describe('scan evidence kept with the plan (SCAN-02)', () => {
     const ev = practice();
     const text = serializeEvidence(ev);
     let plan = buildScannedPlan(reconstructRoom(ev, { squareUp: true }), { doors: [true], furniture: true, method: 'AR room scan', sensor: 'depth', evidence: text });
-    const area0 = polygonArea(plan.buildingPerimeterWorld);
+    const area0 = polygonArea(innerOutline(plan));
     const people = { id: 'area-1', label: 'Class', polygonWorld: [{ x: 1, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 3 }, { x: 1, y: 3 }], people: 30, groupMix: { adult: 1 } } as unknown as typeof plan.clusters[number];
     plan = { ...plan, name: 'Room 12', clusters: [people], alarmTimeSeconds: 45, scanInfo: { ...withCalibration(plan.scanInfo!, 5, 5.5), device: 'Android phone, Chrome 131' } };
     const r = reprocessScan(plan);
@@ -64,7 +64,8 @@ describe('scan evidence kept with the plan (SCAN-02)', () => {
     expect(r.plan.name).toBe('Room 12');
     expect(r.plan.clusters).toEqual([people]);
     expect(r.plan.alarmTimeSeconds).toBe(45);
-    expect(polygonArea(r.plan.buildingPerimeterWorld) / area0).toBeCloseTo(1.1 ** 2, 2);
+    // the measured room is scaled, not the wall centre lines
+    expect(polygonArea(innerOutline(r.plan)) / area0).toBeCloseTo(1.1 ** 2, 2);
     expect(r.plan.scanInfo!.calibration!.scale).toBeCloseTo(1.1, 9);
     expect(r.plan.scanInfo!.device).toBe('Android phone, Chrome 131');
     expect(r.plan.scanInfo!.reconstruction).toBe(1);

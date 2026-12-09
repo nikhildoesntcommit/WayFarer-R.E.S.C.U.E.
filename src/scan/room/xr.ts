@@ -30,6 +30,11 @@ interface XrSession {
 }
 interface XrSystem { requestSession(mode: string, opts: unknown): Promise<XrSession> }
 
+/** The grid of depth readings taken from each frame (recorded scans carry the same grid). */
+export const DEPTH_GRID = { cols: 28, rows: 21 } as const;
+const DEPTH_COLS = DEPTH_GRID.cols;
+const DEPTH_ROWS = DEPTH_GRID.rows;
+
 export interface XrStatus {
   /** 'depth' = depth images; 'rays' = hit-test rays only */
   source: 'depth' | 'rays';
@@ -42,8 +47,6 @@ export interface XrCapture {
   status: () => XrStatus;
 }
 
-const DEPTH_COLS = 28;
-const DEPTH_ROWS = 21;
 const FRAME_GAP_MS = 120;
 
 /**
@@ -63,7 +66,42 @@ export function unproject(u: number, v: number, d: number, P: ArrayLike<number>,
   };
 }
 
-export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: () => void): Promise<XrCapture> {
+/**
+ * One frame of what the phone measured: where the camera was and what it saw (a grid of depths, or hit points). This
+ * is exactly what goes into the evidence, so a recorded scan can be replayed through any later reconstruction (SCAN-01,
+ * SCAN-03). Depth 0 means no reading at that point.
+ */
+export interface ScanFrame {
+  t: number;
+  cam: [number, number, number];
+  /** view transform and projection (column-major), with a depth grid of DEPTH_COLS x DEPTH_ROWS, row by row */
+  M?: ArrayLike<number>;
+  P?: ArrayLike<number>;
+  depth?: Float32Array;
+  /** hit-test points, x y z ... */
+  hits?: number[];
+}
+
+
+/** File one frame's measurements: the same code for a live scan and for a replayed recording. */
+export function ingestFrame(f: ScanFrame, ingest: Ingest): void {
+  const [cx, cy, cz] = f.cam;
+  ingest.pose(cx, cz);
+  if (f.depth && f.M && f.P) {
+    const { cols, rows } = DEPTH_GRID;
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const d = f.depth[r * cols + c]!;
+        if (!(d > 0)) continue;
+        const p = unproject((c + 0.5) / cols, (r + 0.5) / rows, d, f.P, f.M);
+        ingest.point(cx, cy, cz, p.x, p.y, p.z);
+      }
+  } else if (f.hits) {
+    for (let i = 0; i + 2 < f.hits.length; i += 3) ingest.point(cx, cy, cz, f.hits[i]!, f.hits[i + 1]!, f.hits[i + 2]!);
+  }
+}
+
+export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: () => void, record?: (f: ScanFrame) => void): Promise<XrCapture> {
   const xr = (navigator as unknown as { xr?: XrSystem }).xr;
   if (!xr) throw new Error('This browser has no AR support.');
   const base = { requiredFeatures: ['local'], domOverlay: { root } };
@@ -120,30 +158,32 @@ export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: (
     if (now - last < FRAME_GAP_MS) return;
     last = now;
     const cam = view.transform.position;
-    ingest.pose(cam.x, cam.z);
+    const f: ScanFrame = { t: now, cam: [cam.x, cam.y, cam.z] };
     let depth: XrDepth | null | undefined;
     try { depth = frame.getDepthInformation?.(view); } catch { depth = null; }
     if (depth) {
       st.source = 'depth';
-      const P = view.projectionMatrix;
-      const M = view.transform.matrix;
+      const grid = new Float32Array(DEPTH_COLS * DEPTH_ROWS);
       for (let r = 0; r < DEPTH_ROWS; r++)
         for (let c = 0; c < DEPTH_COLS; c++) {
-          const u = (c + 0.5) / DEPTH_COLS;
-          const v = (r + 0.5) / DEPTH_ROWS;
           let d = 0;
-          try { d = depth.getDepthInMeters(u, v); } catch { d = 0; }
-          if (!(d > 0)) continue;
-          const p = unproject(u, v, d, P, M);
-          ingest.point(cam.x, cam.y, cam.z, p.x, p.y, p.z);
+          try { d = depth.getDepthInMeters((c + 0.5) / DEPTH_COLS, (r + 0.5) / DEPTH_ROWS); } catch { d = 0; }
+          grid[r * DEPTH_COLS + c] = d > 0 ? d : 0;
         }
+      f.M = Array.from(view.transform.matrix);
+      f.P = Array.from(view.projectionMatrix);
+      f.depth = grid;
     } else if (frame.getHitTestResults) {
+      const hits: number[] = [];
       for (const s of sources) {
         let p: Vec3 | undefined;
         try { p = frame.getHitTestResults(s)[0]?.getPose(ref)?.transform.position; } catch { p = undefined; }
-        if (p) ingest.point(cam.x, cam.y, cam.z, p.x, p.y, p.z);
+        if (p) hits.push(p.x, p.y, p.z);
       }
+      f.hits = hits;
     }
+    ingestFrame(f, ingest);
+    record?.(f);
     st.frames++;
   };
   session.requestAnimationFrame(onFrame);

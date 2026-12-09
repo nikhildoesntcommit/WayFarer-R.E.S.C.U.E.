@@ -95,7 +95,8 @@ const scan = obj({
   samples: int(0, 1e9), squared: bool('Corners squared to right angles at review.'),
   calibration: obj({ measuredM: num(0, 2 * LIMITS.coordM), trueM: num(0, 2 * LIMITS.coordM), scale: num(0.01, 100) }, [], 'One tape measurement that rescaled the plan.'),
   reconstruction: int(1, 1000, 'SCAN-02: version of the room reconstruction that drew the walls from the evidence.'),
-}, ['wallSupport', 'rmsM', 'note', 'device', 'sensor', 'walls', 'inferredWalls', 'samples', 'squared', 'calibration', 'reconstruction'], 'SCAN-09: how a scanned level was captured and how well the walls were supported by the data.');
+  measuredFace: oneOf(['inner'], 'The measured outline is the inside face of the walls (absent: the walls are centred on it, as before version 4.5.0).'),
+}, ['wallSupport', 'rmsM', 'note', 'device', 'sensor', 'walls', 'inferredWalls', 'samples', 'squared', 'calibration', 'reconstruction', 'measuredFace'], 'SCAN-09: how a scanned level was captured and how well the walls were supported by the data.');
 
 export const levelSchema: Desc = obj({
   id: id(),

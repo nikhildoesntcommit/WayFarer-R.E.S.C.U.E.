@@ -13,9 +13,17 @@ import { useSensors } from '../sensors';
 import { EV, Ingest, keyX, keyY, type Evidence } from './evidence';
 import { reconstructRoom, type ScanResult } from './reconstruct';
 import { practiceRoom, simulateScan } from './simulate';
-import { startXrCapture, type XrCapture } from './xr';
+import { DEPTH_GRID, startXrCapture, type ScanFrame, type XrCapture } from './xr';
+import { APP } from '../../constants';
+import { downloadText } from '../../utils/download';
+import { thisDevice } from '../scanInfo';
+import { encodeRecording, RECORDING_FORMAT } from '../field/recording';
+import { readFieldNames, writeFieldNames, fieldFileName } from '../field/names';
 
 export type ScanSource = 'ar' | 'practice' | 'sweep';
+
+/** About 40 minutes of scanning at the capture's frame rate: a recording longer than that is not a room scan. */
+const MAX_RECORDED_FRAMES = 20_000;
 type Stage = 'intro' | 'capture' | 'review';
 
 const SOURCE_NAME: Record<ScanSource, string> = { ar: 'AR room scan', practice: 'Practice scan (simulated room)', sweep: 'Trace from one spot' };
@@ -114,6 +122,12 @@ export function RoomScan({ source }: { source: ScanSource }) {
   const [furniture, setFurniture] = useState(true);
   const [heightStr, setHeightStr] = useState(String(DEFAULT_PHONE_HEIGHT_M));
   const [holding, setHolding] = useState(false);
+  // SCAN-01: a raw recording of the walk-round scan, for field tests of the scanner
+  const frames = useRef<ScanFrame[]>([]);
+  const startedAt = useRef('');
+  const [record, setRecord] = useState(false);
+  const [names, setNames] = useState(readFieldNames);
+  const [recStatus, setRecStatus] = useState('');
   const phoneH = Number(heightStr);
   const heightOk = Number.isFinite(phoneH) && phoneH >= 0.5 && phoneH <= 2.5;
 
@@ -141,7 +155,11 @@ export function RoomScan({ source }: { source: ScanSource }) {
     setLive(null);
     try {
       if (source === 'ar') {
-        capture.current = await startXrCapture(root.current!, ingest.current, () => setStage((s) => (s === 'capture' ? 'review' : s)));
+        frames.current = [];
+        startedAt.current = new Date().toISOString();
+        setRecStatus('');
+        const keep = record ? (f: ScanFrame) => { if (frames.current.length < MAX_RECORDED_FRAMES) frames.current.push(f); } : undefined;
+        capture.current = await startXrCapture(root.current!, ingest.current, () => setStage((s) => (s === 'capture' ? 'review' : s)), keep);
       } else if (source === 'practice') {
         sim.current = simulateScan(practiceRoom(), ingest.current, { seed: 11 });
       } else {
@@ -224,6 +242,18 @@ export function RoomScan({ source }: { source: ScanSource }) {
     setStage('review');
   };
 
+  const saveRecording = async () => {
+    setRecStatus('Packing the recording…');
+    try {
+      const text = await encodeRecording({ format: RECORDING_FORMAT, version: 1, app: APP.version, method: SOURCE_NAME.ar, device: thisDevice() ?? 'unknown', phone: names.phone || undefined, startedAt: startedAt.current, grid: DEPTH_GRID, frames: frames.current });
+      const file = `${fieldFileName(names.room, 'arscan', names.phone, startedAt.current)}.wfscan.json`;
+      downloadText(file, text);
+      setRecStatus(`Saved ${file} (${(text.length / 1e6).toFixed(1)} MB, ${frames.current.length} frames).`);
+    } catch (e) {
+      setRecStatus(`The recording could not be saved: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   // ---- review ----
   const result = useMemo(() => (stage === 'review' ? reconstructRoom(ingest.current.evidence, { squareUp }) : null), [stage, squareUp]);
   useEffect(() => {
@@ -293,6 +323,19 @@ export function RoomScan({ source }: { source: ScanSource }) {
               <li>The small plan fills in as you go: dark dots are walls, green lines are walls it is sure of, red dashes are guesses. Go back to anything red.</li>
               <li>Look through each doorway for a moment so it is recognised as a door. Then press Finish.</li>
             </ol>
+          ) : null}
+          {source === 'ar' && supported ? (
+            <details className="panel" data-testid="room-record-panel">
+              <summary>Field test of the scanner</summary>
+              <label className="row"><input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} data-testid="room-record" /> Keep a raw recording of this scan</label>
+              <p className="muted" style={{ margin: '6px 0' }}>For measuring how accurate the scan is (the field protocol in the repository). The recording holds where the phone was and how far away the surfaces were, not the camera picture. It stays on this phone until you save it.</p>
+              {record ? (
+                <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+                  <label className="field"><span className="label">Room</span><input value={names.room} onChange={(e) => { const n = { ...names, room: e.target.value }; setNames(n); writeFieldNames(n); }} data-testid="room-record-room" /></label>
+                  <label className="field"><span className="label">Phone model</span><input value={names.phone} onChange={(e) => { const n = { ...names, phone: e.target.value }; setNames(n); writeFieldNames(n); }} data-testid="room-record-phone" /></label>
+                </div>
+              ) : null}
+            </details>
           ) : null}
           {source === 'practice' ? (
             <p>A simulated phone is carried round a simulated L-shaped classroom (9 × 7 m, one door, a cupboard and two tables). Everything after the sensor is the real thing: the same evidence, the same reconstruction, the same review. Use it to learn the screen, or to show how scanning works where there is no AR phone. <strong>The room and its measurement errors are made up; this says nothing about any real device.</strong></p>
@@ -392,6 +435,12 @@ export function RoomScan({ source }: { source: ScanSource }) {
                     <input type="checkbox" checked={doorOn[i] !== false} onChange={(e) => setDoorOn((d) => result.openings.map((_, k) => (k === i ? e.target.checked : d[k] !== false)))} data-testid={`room-door-${i}`} /> Doorway {i + 1}: {o.widthM.toFixed(2)} m
                   </label>
                 ))}
+                {frames.current.length > 0 ? (
+                  <span className="row" style={{ flexBasis: '100%' }}>
+                    <button className="btn small" onClick={() => void saveRecording()} data-testid="room-save-recording">Save the raw recording</button>
+                    <span className="muted" aria-live="polite" data-testid="room-recording-status">{recStatus || `${frames.current.length} frames recorded`}</span>
+                  </span>
+                ) : null}
                 <span className="muted" style={{ flexBasis: '100%' }}>
                   Green walls are backed by measurements; red dashed walls (marked “?”) were not seen and are guesses. Lengths are in metres. You can correct everything on the next screen{source === 'sweep' ? ', after fixing the scale with one tape measurement' : ''}.
                   {source === 'practice' ? ' This room and its errors are simulated.' : ' How accurate a real phone is has not been measured: check one wall with a tape.'}

@@ -9,6 +9,7 @@ import { WalkScan } from './scan/WalkScan';
 import { ArScan } from './scan/ArScan';
 import { RoomScan } from './scan/room/RoomScan';
 import { CalibrateStage } from './scan/CalibrateStage';
+import { FieldPage } from './scan/field/FieldPage';
 import { EditorRoute } from './editor/EditorRoute';
 import { DisasterSetup } from './map/DisasterSetup';
 import { MapSimulateStage } from './map/MapSimulateStage';
@@ -34,6 +35,7 @@ export function AppRoutes() {
       <Route path="/scan/walk" element={<WalkScan />} />
       <Route path="/scan/size" element={<SizeScan />} />
       <Route path="/calibrate" element={<CalibrateStage />} />
+      <Route path="/field" element={<FieldPage />} />
       <Route path="/draw" element={<EditorRoute />} />
       <Route path="/map" element={<DisasterSetup />} />
       <Route path="/map-simulate" element={<MapSimulateStage />} />

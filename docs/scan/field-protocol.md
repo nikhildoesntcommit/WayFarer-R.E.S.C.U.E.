@@ -26,14 +26,23 @@ Nothing about scan accuracy may be claimed until this protocol has been run on r
 3. Measure both diagonals (or enough of them to fix the shape of a room that is not a rectangle).
 4. Measure the clear width of every door and its distance from the nearest corner.
 5. Measure the ceiling height at two places.
-6. Compute the floor area from these measurements.
+6. Type them into the app's field page (Scan → *Field test of the scanner*, or `/field`): wall lengths in order,
+   inside angles that are not 90° (for example `D=270` for the inside corner of an L), diagonals, doors (wall,
+   distance from its first corner, clear width) and ceiling heights. The page builds the outline from them and says
+   whether it closes and agrees with the diagonals; a gap of more than 5 cm means a reading or an angle is wrong.
+   It works out the floor area. Save the sheet (*Save the reference sheet*): it becomes the room's `reference.json`.
 
 ## Scans (three repeats per room, per phone, per method)
 
-1. Start the scan at the door, walk the room once clockwise at a normal pace, finish where you started.
-2. On the review screen do **not** correct anything. Save the plan and export it (More → Save plan file).
-3. Name the file `room-method-phone-repeat.json`, for example `classroom-arscan-pixel7-2.json`.
+1. Walk-round AR scan: on its start screen open *Field test of the scanner*, tick *Keep a raw recording* and type
+   the room and the phone model (both are remembered for the next scan). Every frame's camera position and depth
+   readings are kept (no picture).
+2. Start the scan at the door, walk the room once clockwise at a normal pace, finish where you started.
+3. On the review screen do **not** correct anything. For the AR scan press *Save the raw recording*: the file is
+   named `room-arscan-phone-time.wfscan.json`. For every method, also use the plan and save the plan file (More →
+   Save plan file), named `room-method-phone-repeat.json`, for example `classroom-sweep-iphone13-2.json`.
 4. Note the lighting, anything unusual (mirrors, glass walls, people moving) and how long the scan took.
+5. Add the files to the field page to see each scan against the targets at once, on site.
 
 ## What is recorded for each scan
 
@@ -59,5 +68,13 @@ These targets were set before any measurement. If a target is missed it is the c
 
 ## Keeping the recordings
 
-Every exported plan file and the reference sheet for its room go into `docs/scan/field/` (one folder per room). They
-become the regression set of SCAN-03: every later change to the reconstruction is re-run against them.
+Every recording, exported plan file and the reference sheet for its room go into `docs/scan/field/<room>/` (the
+sheet as `reference.json`). `npm run field:results` compares them all and writes `field-results.md`; recordings are
+replayed through the current reconstruction, so the results change when the scanner does. CI regenerates the file
+and fails when it differs from the one committed: they are the regression set of SCAN-03, and every change to the
+reconstruction shows its effect on the real rooms in the same commit.
+
+The comparison (`src/scan/field/compare.ts`) needs no matching by hand: the scanned outline is fitted onto the
+measured one (a rigid fit, never a mirror image; for a symmetric room the doors decide which way round it stands).
+The room as measured is the floor inside the walls: from version 4.5.0 a scanned plan draws its walls outside the
+measured outline, and a plan file from an earlier version is read the way it was drawn.

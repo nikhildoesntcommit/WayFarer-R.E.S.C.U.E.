@@ -196,6 +196,11 @@ export interface ScanInfo {
   calibration?: { measuredM: number; trueM: number; scale: number };
   /** SCAN-02: the version of the room reconstruction that drew the walls from the evidence */
   reconstruction?: number;
+  /**
+   * Where the walls stand against what was measured: 'inner', the measured outline is the inside face of the walls
+   * (from version 4.5.0). Absent: the walls are centred on it, as earlier versions drew them.
+   */
+  measuredFace?: 'inner';
 }
 
 export interface Plan {

@@ -1322,6 +1322,12 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 1000
+                    },
+                    "measuredFace": {
+                      "description": "The measured outline is the inside face of the walls (absent: the walls are centred on it, as before version 4.5.0).",
+                      "enum": [
+                        "inner"
+                      ]
                     }
                   },
                   "required": [

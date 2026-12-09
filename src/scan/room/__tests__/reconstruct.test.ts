@@ -5,7 +5,7 @@ import { Ingest } from '../evidence';
 import { reconstructRoom } from '../reconstruct';
 import { practiceRoom, rect, simulateScan, type SimOptions, type SimRoom } from '../simulate';
 import { unproject } from '../xr';
-import { buildScannedPlan } from '../../planBuilder';
+import { buildScannedPlan, innerOutline } from '../../planBuilder';
 import { validatePlan } from '../../../marking/validation';
 import { computeCornerPosition } from '../../geometry';
 import { SeededRandom } from '../../../utils/seeds';
@@ -142,7 +142,9 @@ describe('the other ends of the scan', () => {
     expect(plan.doors.length).toBe(1);
     expect(plan.doors[0]!.isExit).toBe(true);
     expect(plan.obstaclesWorld.length).toBe(2);
-    expect(Math.min(...plan.wallSegments!.flatMap((w) => [w.a.x, w.a.y]))).toBeCloseTo(0, 6);
+    // the room's inner faces start at the origin; the walls' centre lines are half a wall thickness outside them
+    expect(Math.min(...innerOutline(plan).flatMap((p) => [p.x, p.y]))).toBeCloseTo(0, 6);
+    expect(Math.min(...plan.wallSegments!.flatMap((w) => [w.a.x, w.a.y]))).toBeCloseTo(-0.1, 6);
     expect(plan.scanInfo?.wallSupport).toBeGreaterThan(0.8);
     expect(buildScannedPlan(result, { doors: [false], furniture: false, method: 'test' }).doors.length).toBe(0);
   });

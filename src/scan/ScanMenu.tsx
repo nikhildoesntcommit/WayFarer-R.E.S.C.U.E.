@@ -57,6 +57,7 @@ export function ScanMenu() {
           <div className="ctl"><Link className={ar === false ? 'btn primary' : 'btn'} to="/scan/camera" data-testid="scan-opt-camera">Open the camera</Link></div>
           <p>The quick option for any phone, including iPhones. Stand in one place, put the crosshair on each floor corner and tap; the lens does not matter, only the phone’s tilt and compass. Every corner must be visible from where you stand. Each corner shows its likely error in centimetres.</p>
         </div>
+        <p className="muted">How accurate is each method? <Link to="/field" data-testid="scan-field">Field test of the scanner</Link>: compare scans of a room with its tape measurements.</p>
       </main>
     </div>
   );

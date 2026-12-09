@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CHROMIUM_ONLY, expectOrientation, hasWebGL, NEEDS_WEBGL, watchOrientation } from './helpers';
+import { CHROMIUM_ONLY, expectOrientation, hasWebGL, NEEDS_WEBGL, standInDepthCamera, watchOrientation } from './helpers';
 
 test('practice scan: a simulated room is scanned, reviewed and becomes an editable plan', async ({ page }) => {
   await page.goto('/scan');
@@ -24,45 +24,7 @@ test('practice scan: a simulated room is scanned, reviewed and becomes an editab
 });
 
 test('AR room scan: a stand-in depth camera turning in a 6 x 4 m room gives that room', async ({ page }) => {
-  await page.addInitScript(() => {
-    // a camera 1.4 m above the floor at the middle of a 6 m (x) by 4 m (z) room, turning steadily; 60 degree field of view
-    const f = 1 / Math.tan(Math.PI / 6);
-    const P = new Float32Array([f / 0.75, 0, 0, 0, 0, f, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0]);
-    let yaw = 0;
-    const view = () => {
-      const c = Math.cos(yaw), s = Math.sin(yaw);
-      // rotation about +y by yaw; columns are the camera's right, up and backward axes
-      const M = new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 1.4, 0, 1]);
-      return { transform: { position: { x: 0, y: 1.4, z: 0 }, matrix: M }, projectionMatrix: P };
-    };
-    const depthAt = (u: number, v: number, tilt: number) => {
-      // ray in camera space for this pixel, tilted down by `tilt`, then turned by yaw
-      const dx = (2 * u - 1) / P[0]!, dy0 = (1 - 2 * v) / P[5]!;
-      const dy = dy0 * Math.cos(tilt) - Math.sin(tilt), dz = -(Math.cos(tilt) + dy0 * Math.sin(tilt));
-      const c = Math.cos(yaw), s = Math.sin(yaw);
-      const wx = c * dx + s * dz, wy = dy, wz = -s * dx + c * dz;
-      let t = Infinity;
-      if (wx > 1e-9) t = Math.min(t, 3 / wx); else if (wx < -1e-9) t = Math.min(t, -3 / wx);
-      if (wz > 1e-9) t = Math.min(t, 2 / wz); else if (wz < -1e-9) t = Math.min(t, -2 / wz);
-      if (wy < -1e-9) t = Math.min(t, -1.4 / wy);
-      if (1.4 + wy * t > 2.8) return 0; // the ceiling is not reported
-      return t * -dz; // distance along the camera's forward axis... of the un-tilted view (see below)
-    };
-    const session = {
-      renderState: { baseLayer: { framebuffer: null } },
-      updateRenderState: () => undefined,
-      requestReferenceSpace: async () => ({}),
-      addEventListener: () => undefined,
-      requestAnimationFrame: (cb: (t: number, fr: unknown) => void) => window.setTimeout(() => {
-        yaw += 0.09;
-        const v = view();
-        cb(performance.now(), { getViewerPose: () => ({ views: [v] }), getDepthInformation: () => ({ getDepthInMeters: (x: number, y: number) => depthAt(x, y, 0) }) });
-      }, 16),
-      end: async () => undefined,
-    };
-    Object.defineProperty(navigator, 'xr', { configurable: true, value: { isSessionSupported: async () => true, requestSession: async () => session } });
-    (window as unknown as { XRWebGLLayer: unknown }).XRWebGLLayer = class {};
-  });
+  await standInDepthCamera(page);
   await page.goto('/scan');
   test.skip(!(await hasWebGL(page)), NEEDS_WEBGL);
   await page.getByTestId('scan-opt-room').click();
