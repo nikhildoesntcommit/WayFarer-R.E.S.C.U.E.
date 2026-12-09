@@ -118,7 +118,7 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 7;
+export const RECONSTRUCTION_VERSION = 8;
 
 /**
  * Each 10 cm along a wall of the outline (counter-clockwise, so outward is to the right): a surface was seen there at
@@ -207,6 +207,25 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
       idx = rem.filter((p) => Math.abs(l.nx * X[p]! + l.ny * Y[p]! - l.c) <= TOL);
       if (idx.length < 8) break;
       l = fitLine(X, Y, Wt, idx);
+    }
+    if (idx.length >= 24) {
+      // trim the ends where the points run off steadily to one side: there the band has caught the start of another
+      // wall meeting this one at a shallow angle, which would lengthen this wall and rob the other of its points
+      const tOf = (p: number) => -l.ny * X[p]! + l.nx * Y[p]!;
+      const res = (p: number) => l.nx * X[p]! + l.ny * Y[p]! - l.c;
+      const bins = new Map<number, { s: number; n: number }>();
+      for (const p of idx) { const b = Math.floor(tOf(p) / 0.1); const e = bins.get(b) ?? { s: 0, n: 0 }; e.s += res(p); e.n++; bins.set(b, e); }
+      const keys = [...bins.keys()].sort((a, b) => a - b);
+      const lim = Math.max(0.012, 1.2 * Math.sqrt(idx.reduce((s2, p) => s2 + res(p) ** 2, 0) / idx.length));
+      const off = (k: number) => { const e = bins.get(k)!; return e.s / e.n; };
+      let lo = 0, hi = keys.length - 1;
+      while (hi - lo > 6 && Math.abs(off(keys[lo]!)) > lim && Math.sign(off(keys[lo]!)) === Math.sign(off(keys[lo + 1]!)) && Math.abs(off(keys[lo]!)) >= Math.abs(off(keys[lo + 1]!))) lo++;
+      while (hi - lo > 6 && Math.abs(off(keys[hi]!)) > lim && Math.sign(off(keys[hi]!)) === Math.sign(off(keys[hi - 1]!)) && Math.abs(off(keys[hi]!)) >= Math.abs(off(keys[hi - 1]!))) hi--;
+      if (lo > 0 || hi < keys.length - 1) {
+        const t0 = keys[lo]! * 0.1, t1 = (keys[hi]! + 1) * 0.1;
+        idx = idx.filter((p) => { const t = tOf(p); return t >= t0 && t < t1; });
+        l = fitLine(X, Y, Wt, idx);
+      }
     }
     const d = idx.length >= 8 ? describe(X, Y, l, idx) : null;
     if (!d || d.supportM < MIN_SUPPORT_M || idx.length < 12) {
