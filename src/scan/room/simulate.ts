@@ -96,6 +96,44 @@ export function walkLoop(polygon: WorldPolygon, inset: number): WorldPoint[] {
   });
 }
 
+const H = 1.4;
+
+/** One frame of the simulated phone at (px, py), camera turned to `head`: a fan of depth rays, with noise. */
+function shoot(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point'>, rng: SeededRandom, noise: number, rays: number, px: number, py: number, head: number): void {
+  ingest.pose(px, -py);
+  for (let r = 0; r < rays; r++) {
+    const az = head + (rng.next() - 0.5) * 1.05; // about a 60 degree field of view
+    const el = -0.75 + rng.next() * 1.25; // from well below the horizon to above it
+    const c = Math.cos(el);
+    const dx = Math.cos(az) * c, dy = Math.sin(az) * c, dz = Math.sin(el);
+    const t = cast(room, px, py, H, dx, dy, dz);
+    if (!Number.isFinite(t) || t > 6.5) continue;
+    const tn = t + rng.normal() * noise * t * t;
+    // plan (x, y) with z up  ->  device frame (x, y up, z = -plan y)
+    ingest.point(px, H, -py, px + dx * tn, H + dz * tn, -(py + dy * tn));
+  }
+}
+
+/**
+ * Someone doing what the guidance says: from `from`, walk towards `at` until about 1.5 m from it, camera on it and
+ * sweeping a little, then stand and look for a moment. Returns where they end up.
+ */
+export function simulateLook(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point'>, from: WorldPoint, at: WorldPoint, opts: { seed?: number; noise?: number; frames?: number } = {}): WorldPoint {
+  const rng = new SeededRandom(opts.seed ?? 7);
+  const frames = opts.frames ?? 30;
+  const d = Math.hypot(at.x - from.x, at.y - from.y);
+  const go = Math.max(0, d - 1.5);
+  let px = from.x, py = from.y;
+  for (let k = 0; k < frames; k++) {
+    const u = Math.min(1, k / (frames * 0.6));
+    px = from.x + ((at.x - from.x) / (d || 1)) * go * u;
+    py = from.y + ((at.y - from.y) / (d || 1)) * go * u;
+    const head = Math.atan2(at.y - py, at.x - px) + Math.sin(k * 0.5) * 0.35;
+    shoot(room, ingest, rng, opts.noise ?? 0.004, 90, px, py, head);
+  }
+  return { x: px, y: py };
+}
+
 /**
  * Carry the simulated phone once round the room, feeding every measurement to `sink`, a few frames per call of `step`.
  * Returns a function that advances the walk and says whether it has finished (so the app can animate it).
@@ -112,7 +150,6 @@ export function simulateScan(room: SimRoom, ingest: Ingest, opts: SimOptions = {
   }
   const total = Math.floor(pts.length * (opts.stopAt ?? 1));
   const rays = opts.raysPerFrame ?? 90;
-  const H = 1.4;
   let f = 0;
   let px = pts[0]!.x, py = pts[0]!.y, head = 0;
   const frame = () => {
@@ -123,18 +160,7 @@ export function simulateScan(room: SimRoom, ingest: Ingest, opts: SimOptions = {
     const walk = Math.atan2(nx.y - p.y, nx.x - p.x);
     // ...and every few steps turns to look across the room, as someone checking the furniture would
     head = walk - Math.PI / 2 + Math.sin(f * 0.21) * 1.25 + (f % 36 < 9 ? Math.PI : 0);
-    ingest.pose(px, -py);
-    for (let r = 0; r < rays; r++) {
-      const az = head + (rng.next() - 0.5) * 1.05; // about a 60 degree field of view
-      const el = -0.75 + rng.next() * 1.25; // from well below the horizon to above it
-      const c = Math.cos(el);
-      const dx = Math.cos(az) * c, dy = Math.sin(az) * c, dz = Math.sin(el);
-      const t = cast(room, px, py, H, dx, dy, dz);
-      if (!Number.isFinite(t) || t > 6.5) continue;
-      const tn = t + rng.normal() * noise * t * t;
-      // plan (x, y) with z up  ->  device frame (x, y up, z = -plan y)
-      ingest.point(px, H, -py, px + dx * tn, H + dz * tn, -(py + dy * tn));
-    }
+    shoot(room, ingest, rng, noise, rays, px, py, head);
     f++;
   };
   return {

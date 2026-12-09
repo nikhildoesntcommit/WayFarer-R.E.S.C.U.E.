@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Ingest } from '../evidence';
 import { direction, guide, warning } from '../guide';
 import { reconstructRoom } from '../reconstruct';
-import { practiceRoom, rect, simulateScan, type SimRoom } from '../simulate';
+import { practiceRoom, rect, simulateLook, simulateScan, type SimRoom } from '../simulate';
 
 function walk(room: SimRoom, stopAt = 1, seed = 1) {
   const ing = new Ingest();
@@ -73,5 +73,20 @@ describe('guidance while scanning (SCAN-08)', () => {
       expect(g.target!.x).toBeGreaterThan(0.3);
       expect(g.target!.x).toBeLessThan(1.15);
     }
+  });
+
+  it('doing what it says finds the doorway the walk missed', () => {
+    const room: SimRoom = { polygon: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 3.5 }, { x: 4.5, y: 3.5 }, { x: 4.5, y: 8 }, { x: 0, y: 8 }], wallHeightM: 2.7, doors: [{ edge: 1, from: 1.2, to: 2.2 }], boxes: [] };
+    const ing = new Ingest();
+    const s = simulateScan(room, ing, { seed: 1 });
+    while (!s.step(50)) { /* walk */ }
+    expect(reconstructRoom(ing.evidence, { squareUp: true }).openings).toHaveLength(0);
+    const g = guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: s.pose(), tracking: true });
+    simulateLook(room, ing, s.pose(), g.target!, { seed: 1 });
+    const after = reconstructRoom(ing.evidence, { squareUp: true });
+    expect(after.openings).toHaveLength(1);
+    expect(after.openings[0]!.widthM).toBeGreaterThan(0.9);
+    expect(after.openings[0]!.widthM).toBeLessThan(1.1);
+    expect(guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: s.pose(), tracking: true }).tone).toBe('done');
   });
 });
