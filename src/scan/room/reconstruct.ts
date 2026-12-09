@@ -116,7 +116,7 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 4;
+export const RECONSTRUCTION_VERSION = 5;
 
 /**
  * Each 10 cm along a wall of the outline (counter-clockwise, so outward is to the right): a surface was seen there at
@@ -232,7 +232,7 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
   // ---- 1b. furniture fronts ----
   // A line just inside a parallel wall that was seen right behind it along most of the line's length (above the
   // furniture, or round its ends) is the front of a cupboard or shelf standing against that wall, not a wall. An
-  // alcove is not: its back wall is seen only where the main wall has its opening.
+  // alcove is not: its back wall is seen only where the main wall has its opening, never beyond both its ends.
   if (ev.path.length) {
     const binsOf = (l: WorkLine, ux: number, uy: number) => new Set(l.idx.map((p) => Math.floor((ux * X[p]! + uy * Y[p]!) / 0.1)));
     const drop = new Set<WorkLine>();
@@ -255,7 +255,10 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
         const a = binsOf(inner, ux, uy), b = binsOf(outer, ux, uy);
         let covered = 0;
         for (const k of a) if (b.has(k) || b.has(k - 1) || b.has(k + 1)) covered++;
-        if (covered >= 0.6 * a.size) { drop.add(inner); break; }
+        // or, where little is seen above it, the wall behind is seen on both sides of it, beyond each end
+        const ia = [...a], ib = [...b];
+        const round = Math.min(...ib) <= Math.min(...ia) - 3 && Math.max(...ib) >= Math.max(...ia) + 3;
+        if (covered >= 0.6 * a.size || (round && covered >= 0.35 * a.size)) { drop.add(inner); break; }
       }
     }
     for (let i = lines.length - 1; i >= 0; i--) if (drop.has(lines[i]!)) lines.splice(i, 1);
