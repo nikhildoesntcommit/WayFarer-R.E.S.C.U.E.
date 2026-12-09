@@ -61,8 +61,9 @@ describe('room reconstruction from simulated scans (true shape known)', () => {
       const { result } = scan(room(P), { seed });
       expect(result.polygon.length).toBe(5);
       expect(Math.abs(result.quality.areaM2 - polygonArea(P)) / polygonArea(P)).toBeLessThan(0.01);
-      // the corner where the slant meets the short wall is poorly fixed by nature (a 1 cm offset moves it 6 cm): the others
+      // the corner where the slant meets the short wall is the least sure by nature (a 1 cm offset moves it 6 cm)
       for (const c of [P[0]!, P[1]!, P[2]!, P[4]!]) expect(Math.min(...result.polygon.map((g) => Math.hypot(g.x - c.x, g.y - c.y)))).toBeLessThan(0.08);
+      expect(Math.min(...result.polygon.map((g) => Math.hypot(g.x - P[3]!.x, g.y - P[3]!.y)))).toBeLessThan(0.1);
     }
   });
 

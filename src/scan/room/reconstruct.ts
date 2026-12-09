@@ -111,12 +111,14 @@ function describe(X: Float64Array, Y: Float64Array, l: { nx: number; ny: number;
 
 function intersect(a: FitLine, b: FitLine): WorldPoint | null {
   const det = a.nx * b.ny - a.ny * b.nx;
-  if (Math.abs(det) < 0.2) return null; // nearly parallel (under about 12 degrees)
+  // nearly parallel (under about 4 degrees): the meeting point is too unsure to use. Callers check it is near the
+  // corner they expect, so a wall meeting another at 10 degrees still gets its true corner (it was refused under 12)
+  if (Math.abs(det) < 0.07) return null;
   return { x: (a.c * b.ny - b.c * a.ny) / det, y: (a.nx * b.c - b.nx * a.c) / det };
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 6;
+export const RECONSTRUCTION_VERSION = 7;
 
 /**
  * Each 10 cm along a wall of the outline (counter-clockwise, so outward is to the right): a surface was seen there at
