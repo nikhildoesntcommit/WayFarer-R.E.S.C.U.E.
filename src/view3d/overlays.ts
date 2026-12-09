@@ -89,13 +89,29 @@ export function areaRoutes(plan: Plan, result: SimulationResult): Route[] {
 
 export interface SmokeSheet { frame: GridFrame; reached: Uint8Array; cells: number }
 
+/** Per plan: the grid and the earliest time any fire's smoke reaches each cell (Infinity = never), computed once. */
+const firstSmoke = new WeakMap<Plan, { frame: GridFrame; at: Float32Array } | null>();
+function smokeTimes(plan: Plan): { frame: GridFrame; at: Float32Array } | null {
+  if (firstSmoke.has(plan)) return firstSmoke.get(plan)!;
+  let out: { frame: GridFrame; at: Float32Array } | null = null;
+  if (plan.hazards.some((h) => h.kind === 'fire_origin')) {
+    try {
+      const ctx = buildSimContext(plan);
+      const at = new Float32Array(ctx.grid.rows * ctx.grid.cols).fill(Infinity);
+      for (const f of ctx.hazards.fires) for (let i = 0; i < at.length; i++) at[i] = Math.min(at[i]!, f.smokeAt[i]!);
+      out = { frame: ctx.grid, at };
+    } catch { out = null; }
+  }
+  firstSmoke.set(plan, out);
+  return out;
+}
+
 /** The cells the modelled smoke has reached `tS` seconds after the alarm, or null when the plan has no fire. */
 export function smokeAt(plan: Plan, tS: number): SmokeSheet | null {
-  if (!plan.hazards.some((h) => h.kind === 'fire_origin')) return null;
-  let ctx;
-  try { ctx = buildSimContext(plan); } catch { return null; }
-  const reached = new Uint8Array(ctx.grid.rows * ctx.grid.cols);
+  const st = smokeTimes(plan);
+  if (!st) return null;
+  const reached = new Uint8Array(st.at.length);
   let cells = 0;
-  for (const f of ctx.hazards.fires) for (let i = 0; i < reached.length; i++) if (!reached[i] && f.smokeAt[i]! <= tS) { reached[i] = 1; cells++; }
-  return { frame: ctx.grid, reached, cells };
+  for (let i = 0; i < reached.length; i++) if (st.at[i]! <= tS) { reached[i] = 1; cells++; }
+  return { frame: st.frame, reached, cells };
 }

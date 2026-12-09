@@ -120,6 +120,16 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     await expect(page.getByTestId('maps-view-3d')).toHaveAttribute('aria-pressed', 'true');
     const maps = page.getByTestId('maps').getByTestId('view3d');
     await expect(maps).toHaveAttribute('data-overlay', /[1-9]/, { timeout: 20_000 });
+    // A6: the replay in 3-D draws the people of the same frames as 2-D
+    await page.getByTestId('tab-replay').click();
+    await expect(page.getByTestId('replay-view-3d')).toHaveAttribute('aria-pressed', 'true');
+    const replay = page.getByTestId('replay').getByTestId('view3d');
+    await expect(replay).toHaveAttribute('data-people', /[1-9]/, { timeout: 60_000 });
+    const clock = await page.getByTestId('replay-clock').textContent();
+    const inside = Number(clock!.match(/(\d+)\/(\d+) out/)![2]) - Number(clock!.match(/(\d+)\/(\d+) out/)![1]);
+    expect(Number(await replay.getAttribute('data-people'))).toBeLessThanOrEqual(inside);
+    await page.getByTestId('replay-scrub').fill('40');
+    await expect.poll(async () => Number(await replay.getAttribute('data-people'))).toBeGreaterThan(0);
   });
 
   test('without WebGL2 the 3-D view gives way to 2-D with a one-line notice', async ({ page }) => {

@@ -9,6 +9,7 @@ import { KIND_NAMES } from './tables';
 import { exitNames } from '../analysis/analyse';
 import { SERIES_COLORS } from './charts';
 import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
+import type { Scene3DHandle } from '../view3d/Scene3D';
 
 type Colour = 'status' | 'kind' | 'exit' | 'delay';
 const STATUS_WORDS = ['waiting to move', 'walking', 'queueing', 'out', 'overcome', 'stuck'];
@@ -44,6 +45,8 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   const names = useMemo(() => exitNames(plan), [plan]);
   const canvas = useRef<PlanCanvasHandle>(null);
   const [view, setView] = useViewMode();
+  const scene3d = useRef<Scene3DHandle>(null);
+  const [, setSceneReady] = useState(0);
   const clock = useRef<{ t0: number; f0: number } | null>(null);
 
   useEffect(() => {
@@ -80,6 +83,15 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, speed, replay]);
 
+  // A6: the same frame, the same colours, in 3-D (no re-simulation: the frames are the 2-D replay's)
+  useEffect(() => {
+    if (view !== '3d') return;
+    const f = replay?.trace[frame];
+    scene3d.current?.setPeople(f ? { pos: f.pos, status: f.status, colour: (i) => fillOf(i, f.status[i]!), follow } : null);
+  });
+  const smokeStep = plan.hazards.some((h) => h.kind === 'fire_origin') ? Math.floor((replay?.trace[frame]?.t ?? 0) / 5) * 5 : null;
+  const overlay3d = useMemo(() => (smokeStep === null ? undefined : { smokeAtS: smokeStep }), [smokeStep]);
+
   useEffect(() => {
     const p = follow !== null ? replay?.trace[frame] : undefined;
     if (p && keepInView && p.status[follow!] !== 3) canvas.current?.centre({ x: p.pos[2 * follow!]!, y: p.pos[2 * follow! + 1]! });
@@ -99,21 +111,26 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     setFollow(best >= 0 ? best : null);
   };
 
+  /** a person's colour in this frame: the same in 2-D and 3-D */
+  const fillOf = (i: number, st: number): string => {
+    const d = delays?.[frame];
+    let fill: string = st === 4 ? COLOURS.vermillion : st === 2 ? COLOURS.brass : st === 0 ? COLOURS.inkFaint : COLOURS.ink;
+    if (st !== 4 && colour === 'kind') fill = KIND_COLOURS[replay!.kinds[i] ?? 0]!;
+    if (st !== 4 && colour === 'exit') { const e = replay!.exits[i] ?? -1; fill = e >= 0 ? palette[e % palette.length]! : COLOURS.inkFaint; }
+    if (st !== 4 && colour === 'delay' && d) { const v = Math.min(1, d[i]! / 60); fill = `rgb(${Math.round(40 + 200 * v)}, ${Math.round(110 - 70 * v)}, ${Math.round(200 - 170 * v)})`; }
+    return fill;
+  };
+
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: false, labels: false });
     const f = replay?.trace[frame];
     if (f) {
       const r = Math.max(1.5, Math.min(4, 0.22 * g.scale));
-      const d = delays?.[frame];
       for (let i = 0; i < f.status.length; i++) {
         const st = f.status[i]!;
         if (st === 3) continue;
         const s = g.w2s({ x: f.pos[2 * i]!, y: f.pos[2 * i + 1]! });
-        let fill: string = st === 4 ? COLOURS.vermillion : st === 2 ? COLOURS.brass : st === 0 ? COLOURS.inkFaint : COLOURS.ink;
-        if (st !== 4 && colour === 'kind') fill = KIND_COLOURS[replay!.kinds[i] ?? 0]!;
-        if (st !== 4 && colour === 'exit') { const e = replay!.exits[i] ?? -1; fill = e >= 0 ? palette[e % palette.length]! : COLOURS.inkFaint; }
-        if (st !== 4 && colour === 'delay' && d) { const v = Math.min(1, d[i]! / 60); fill = `rgb(${Math.round(40 + 200 * v)}, ${Math.round(110 - 70 * v)}, ${Math.round(200 - 170 * v)})`; }
-        g.ctx.fillStyle = fill;
+        g.ctx.fillStyle = fillOf(i, st);
         g.ctx.beginPath();
         g.ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
         g.ctx.fill();
@@ -167,7 +184,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
       </div>
       <div className="replay-canvas">
         {view === '3d'
-          ? <View3D plan={plan} ariaLabel={`Replay of trial ${row + 1} in 3-D`} fallback={flatReplay} />
+          ? <View3D plan={plan} sceneRef={scene3d} overlay={overlay3d} onReady={() => setSceneReady((k) => k + 1)} ariaLabel={`Replay of trial ${row + 1} in 3-D`} fallback={flatReplay} />
           : flatReplay}
       </div>
       {error ? <p className="danger" role="alert">{error}</p> : !replay ? <p className="muted" role="status">Re-running trial {row + 1} from its seed…</p> : (

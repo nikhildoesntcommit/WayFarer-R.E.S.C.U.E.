@@ -12,7 +12,19 @@ import { areaRoutes, smokeAt } from './overlays';
 import type { Plan, SimulationResult, WorldPoint } from '../types';
 import { COLOURS } from '../theme';
 
+/** One replay frame (A6): positions (x, y pairs, plan metres) and status per person, as the 2-D replay draws them. */
+export interface PeopleFrame {
+  pos: Float32Array;
+  status: Uint8Array;
+  /** each person's colour, as in the 2-D replay */
+  colour: (i: number) => string;
+  /** the person being followed, drawn taller and ringed */
+  follow?: number | null;
+}
+
 export interface Scene3DHandle {
+  /** draw the people of one replay frame (null: none) */
+  setPeople: (f: PeopleFrame | null) => void;
   /** look straight down on the plan, as in 2-D */
   top: () => void;
   /** draw again (after an overlay changed) */
@@ -40,6 +52,8 @@ export interface Scene3DProps {
   onSlow?: (fps: number) => void;
   /** reduced motion: camera moves jump instead of gliding, and the view does not drift after a drag */
   still?: boolean;
+  /** called when the scene is ready to take people and overlays */
+  onReady?: () => void;
 }
 
 /** below this many frames a second over the first seconds, the 3-D view gives way to 2-D */
@@ -66,12 +80,14 @@ function geometryOf(p: Part): THREE.BufferGeometry {
 const MATERIAL: Record<Part['kind'], () => THREE.Material> = {
   floor: () => new THREE.MeshLambertMaterial({ color: COLOURS.paperEdge, side: THREE.DoubleSide }),
   wall: () => new THREE.MeshLambertMaterial({ color: COLOURS.paper, transparent: true, opacity: 1 }),
-  furniture: () => new THREE.MeshLambertMaterial({ color: COLOURS.inkFaint }),
-  stairs: () => new THREE.MeshLambertMaterial({ color: COLOURS.rule }),
-  ramp: () => new THREE.MeshLambertMaterial({ color: COLOURS.rule }),
+  // furniture light, so that people (grey while waiting, black walking) stand out against it
+  furniture: () => new THREE.MeshLambertMaterial({ color: COLOURS.rule, transparent: true, opacity: 0.75 }),
+  stairs: () => new THREE.MeshLambertMaterial({ color: COLOURS.paperEdge }),
+  ramp: () => new THREE.MeshLambertMaterial({ color: COLOURS.paperEdge }),
 };
 
 interface Live {
+  setPeople: (f: PeopleFrame | null) => void;
   setOverlay: (g: THREE.Group | null) => void;
   markDirty: () => void;
   top: () => void;
@@ -80,18 +96,21 @@ interface Live {
   setLevels: (chosen: number | 'all', explode: number) => void;
 }
 
-export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, overlay, ariaLabel, onSlow, still = false }, ref) {
+export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, overlay, ariaLabel, onSlow, still = false, onReady }, ref) {
   const model = useMemo(() => buildModel(plan), [plan]);
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
   const slowRef = useRef(onSlow);
   slowRef.current = onSlow;
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
   const [dollhouse, setDollhouse] = useState(true);
   const [floor, setFloor] = useState<number | 'all'>('all');
   const [explode, setExplode] = useState(0);
   const settings = useRef({ dollhouse, floor, explode });
   settings.current = { dollhouse, floor, explode };
-  useImperativeHandle(ref, () => ({ top: () => live.current?.top(), redraw: () => live.current?.markDirty() }), []);
+  useImperativeHandle(ref, () => ({ setPeople: (f) => { lastPeople.current = f; live.current?.setPeople(f); }, top: () => live.current?.top(), redraw: () => live.current?.markDirty() }), []);
+  const lastPeople = useRef<PeopleFrame | null>(null);
 
   useEffect(() => {
     const el = host.current!;
@@ -187,6 +206,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     // draw on demand: only while something moves
     let dirty = true;
     let raf = 0;
+    let lastDraw = 0, drawGap = 0;
     const frames: number[] = [];
     let measuring = true;
     const t0 = performance.now();
@@ -210,6 +230,9 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       }
       if (!dirty && !moved && !measuring) return;
       dirty = false;
+      const tr = performance.now();
+      if (lastDraw > 0 && tr - lastDraw < 250) { drawGap = drawGap ? drawGap * 0.9 + (tr - lastDraw) * 0.1 : tr - lastDraw; el.dataset.fps = (1000 / drawGap).toFixed(1); }
+      lastDraw = tr;
       size();
       fadeWalls();
       renderer.render(scene, camera);
@@ -223,7 +246,49 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
 
     const storey = Math.max(...model.levels.map((l) => l.heightM), 2.7) + 0.3;
     let overlayGroup: THREE.Group | null = null;
+    // A6: everyone in one instanced mesh (one draw call), a simple upright figure 1.6 m tall
+    let crowd: THREE.InstancedMesh | null = null;
+    const figure = new THREE.CapsuleGeometry(0.2, 1.2, 2, 8);
+    const crowdMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), at = new THREE.Vector3();
+    const colours = new Map<string, THREE.Color>();
+    const colourOf = (c: string) => { let x = colours.get(c); if (!x) { x = new THREE.Color(c); colours.set(c, x); } return x; };
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: COLOURS.vermillion }));
+    ring.rotation.x = Math.PI / 2;
+    ring.visible = false;
+    levels[0]?.add(ring);
+    const z0 = model.levels[0]?.elevationM ?? 0;
     live.current = {
+      setPeople: (f) => {
+        const n = f ? f.status.length : 0;
+        if (!crowd || crowd.count < n) {
+          if (crowd) { levels[0]?.remove(crowd); crowd.dispose(); }
+          crowd = n > 0 ? new THREE.InstancedMesh(figure, crowdMat, n) : null;
+          if (crowd) { crowd.frustumCulled = false; levels[0]?.add(crowd); }
+        }
+        ring.visible = false;
+        if (crowd && f) {
+          crowd.count = n;
+          let shown = 0;
+          for (let i = 0; i < n; i++) {
+            const st = f.status[i]!;
+            const x = f.pos[2 * i]!, y = f.pos[2 * i + 1]!;
+            if (st === 3) sc.set(0, 0, 0); // out of the building
+            else if (st === 4) sc.set(1, 0.35, 1); // overcome: low
+            else { sc.set(1, 1, 1); shown++; }
+            const tall = f.follow === i ? 1.25 : 1;
+            at.copy(toView(x, y, z0 + 0.8 * sc.y * tall));
+            mtx.compose(at, q, sc.y ? sc.set(sc.x, sc.y * tall, sc.z) : sc);
+            crowd.setMatrixAt(i, mtx);
+            crowd.setColorAt(i, colourOf(f.colour(i)));
+            if (f.follow === i && st !== 3) { ring.visible = true; ring.position.copy(toView(x, y, z0 + 0.03)); }
+          }
+          crowd.instanceMatrix.needsUpdate = true;
+          if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
+          el.dataset.people = String(shown);
+        } else el.dataset.people = '0';
+        dirty = true;
+      },
       setOverlay: (g) => {
         if (overlayGroup) { levels[0]?.remove(overlayGroup); disposeTree(overlayGroup); }
         overlayGroup = g;
@@ -243,6 +308,8 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       },
     };
     live.current.setLevels(settings.current.floor, settings.current.explode);
+    if (lastPeople.current) live.current.setPeople(lastPeople.current);
+    readyRef.current?.();
 
     return () => {
       cancelAnimationFrame(raf);
