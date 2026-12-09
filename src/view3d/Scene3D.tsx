@@ -10,6 +10,7 @@ import { buildModel, type LevelInput, type Part } from './geometry';
 import { dollhouseFaded, glide, levelLift, levelShown } from './camera';
 import { areaRoutes, smokeAt } from './overlays';
 import { inspect, type PickKind } from './inspect';
+import { deliver, toGlb, toUsdz } from './export3d';
 import type { Plan, SimulationResult, WorldPoint } from '../types';
 import { COLOURS } from '../theme';
 
@@ -111,6 +112,18 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   const [explode, setExplode] = useState(0);
   const [picked, setPicked] = useState<{ kind: PickKind; id: string; level: number } | null>(null);
   pickRef.current = setPicked;
+  const [saving, setSaving] = useState<string | null>(null);
+  const save = async (kind: 'glb' | 'usdz') => {
+    const one = Array.isArray(plan) ? plan[0]?.plan : plan;
+    const base = (one?.name ?? 'building').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'building';
+    setSaving(kind === 'glb' ? 'Making the glTF file…' : 'Making the USDZ file…');
+    try {
+      const how = kind === 'glb' ? deliver(await toGlb(model), `${base}.glb`) : deliver(await toUsdz(model), `${base}-1to50.usdz`);
+      setSaving(how === 'ar' ? 'Opened in AR: place it on a flat surface.' : null);
+    } catch (e) {
+      setSaving(`The file could not be made: ${(e as Error).message}`);
+    }
+  };
   const settings = useRef({ dollhouse, floor, explode });
   settings.current = { dollhouse, floor, explode };
   useImperativeHandle(ref, () => ({ setPeople: (f) => { lastPeople.current = f; live.current?.setPeople(f); }, top: () => live.current?.top(), redraw: () => live.current?.markDirty() }), []);
@@ -413,6 +426,9 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         <button className="btn small" onClick={() => live.current?.top()} data-testid="view3d-top" title="Look straight down, as on the plan">Top</button>
         <button className="btn small" onClick={() => live.current?.home()} data-testid="view3d-home" title="Back to the first view">Reset</button>
         <button className={`btn small ${dollhouse ? 'active' : ''}`} aria-pressed={dollhouse} onClick={() => setDollhouse((d) => !d)} data-testid="view3d-dollhouse" title="Fade the walls between you and the rooms">Dollhouse</button>
+        <button className="btn small" onClick={() => void save('glb')} data-testid="view3d-save-glb" title="The building as a glTF file (.glb), in metres, for 3-D tools">glTF</button>
+        <button className="btn small" onClick={() => void save('usdz')} data-testid="view3d-save-usdz" title="The building as a USDZ file at 1:50; on an iPhone it opens in AR so you can place it on a table">USDZ (AR)</button>
+        {saving ? <span className="muted" role="status" data-testid="view3d-saving">{saving}</span> : null}
         {many ? (
           <>
             <label className="inline">Floor <select value={String(floor)} onChange={(e) => setFloor(e.target.value === 'all' ? 'all' : Number(e.target.value))} data-testid="view3d-floor">

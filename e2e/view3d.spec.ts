@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { buildRoom, toResults } from './helpers';
 
@@ -111,6 +112,26 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     await expect(panel).toContainText('Height2.70 m (drawn: the plan records no height');
     // the plan is unchanged and can be undone no further than before
     await expect(page.getByTestId('undo')).toBeDisabled();
+  });
+
+  test('the building is saved as glTF and as USDZ (RES-18)', async ({ page }) => {
+    await openTemplate(page);
+    test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL2: the fallback is tested below');
+    await page.getByTestId('editor-view-3d').click();
+    await expect(page.getByTestId('view3d')).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
+    const [glb] = await Promise.all([page.waitForEvent('download'), page.getByTestId('view3d-save-glb').click()]);
+    expect(glb.suggestedFilename()).toBe('classroom-block.glb');
+    const g = readFileSync((await glb.path())!);
+    expect(g.subarray(0, 4).toString('latin1')).toBe('glTF'); // binary glTF magic
+    expect(g.readUInt32LE(4)).toBe(2); // version 2
+    expect(g.readUInt32LE(8)).toBe(g.length); // the header's length is the file's
+    const json = JSON.parse(g.subarray(20, 20 + g.readUInt32LE(12)).toString('utf8'));
+    expect(json.meshes.length).toBeGreaterThanOrEqual(9); // floor and eight walls
+    const [usdz] = await Promise.all([page.waitForEvent('download'), page.getByTestId('view3d-save-usdz').click()]);
+    expect(usdz.suggestedFilename()).toBe('classroom-block-1to50.usdz');
+    const u = readFileSync((await usdz.path())!);
+    expect(u.subarray(0, 2).toString('latin1')).toBe('PK'); // a zip, as USDZ is
+    expect(u.toString('latin1')).toContain('metersPerUnit = 1');
   });
 
   test('with reduced motion, Top jumps straight down instead of gliding', async ({ page }) => {
