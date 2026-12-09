@@ -106,7 +106,9 @@ export function guide(g: GuideInput): Guide {
     let run = 0, unseen = 0;
     for (let k = 0; k <= st.length; k++) {
       if (k < st.length && st[k] !== '#' && !hidden(k)) { run++; if (st[k] === '?') unseen++; continue; }
-      if (unseen >= GAP_STEPS) {
+      // ...or a doorway half seen: some of it seen through, too much of it not seen for it to count as a doorway yet
+      const halfDoor = run >= 5 && unseen >= 3 && run - unseen >= 2 && (run - unseen) / run < 0.6;
+      if (unseen >= GAP_STEPS || halfDoor) {
         const mid = ((k - run / 2) * 0.1) / len;
         if (!gap || unseen > gap.n) gap = { at: { x: e.a.x + (e.b.x - e.a.x) * mid, y: e.a.y + (e.b.y - e.a.y) * mid }, n: unseen };
       }

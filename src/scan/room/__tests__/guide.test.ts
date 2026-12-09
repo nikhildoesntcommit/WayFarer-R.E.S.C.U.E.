@@ -89,4 +89,18 @@ describe('guidance while scanning (SCAN-08)', () => {
     expect(after.openings[0]!.widthM).toBeLessThan(1.1);
     expect(guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: s.pose(), tracking: true }).tone).toBe('done');
   });
+
+  it('a doorway half seen through (too little of it seen to count yet) is asked for again, and then found', () => {
+    const room: SimRoom = { polygon: [{ x: 0, y: 0 }, { x: 7, y: 0 }, { x: 7, y: 5 }, { x: 1.5, y: 6 }, { x: 0, y: 6 }], wallHeightM: 2.8, doors: [{ edge: 0, from: 1, to: 1.9 }], boxes: [] };
+    const ing = new Ingest();
+    const s = simulateScan(room, ing, { seed: 3 });
+    while (!s.step(50)) { /* walk */ }
+    expect(reconstructRoom(ing.evidence, { squareUp: true }).openings).toHaveLength(0);
+    const g = guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: s.pose(), tracking: true });
+    expect(g.text).toMatch(/if it is a doorway, look through it/);
+    expect(g.target!.x).toBeGreaterThan(1);
+    expect(g.target!.x).toBeLessThan(1.9);
+    simulateLook(room, ing, s.pose(), g.target!, { seed: 30 });
+    expect(reconstructRoom(ing.evidence, { squareUp: true }).openings).toHaveLength(1);
+  });
 });
