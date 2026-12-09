@@ -56,20 +56,21 @@ export function traceFootprint(segments: WallSegment[]): Footprint {
       }
   }
   // flood fill the outside (4-connected) from the padded corner
+  // (no closure per cell: this runs over the whole grid after every edit, ENG-17; the cells are visited as before)
   const outside = new Uint8Array(W * H);
-  const stack: number[] = [0];
+  const stack = new Int32Array(W * H);
+  let top = 0;
+  stack[top++] = 0;
   outside[0] = 1;
-  while (stack.length) {
-    const i = stack.pop()!;
+  while (top > 0) {
+    const i = stack[--top]!;
     const r = (i / W) | 0;
     const c = i - r * W;
-    const push = (j: number) => {
-      if (!outside[j] && !wall[j]) { outside[j] = 1; stack.push(j); }
-    };
-    if (r > 0) push(i - W);
-    if (r < H - 1) push(i + W);
-    if (c > 0) push(i - 1);
-    if (c < W - 1) push(i + 1);
+    let j: number;
+    if (r > 0 && !outside[(j = i - W)] && !wall[j]) { outside[j] = 1; stack[top++] = j; }
+    if (r < H - 1 && !outside[(j = i + W)] && !wall[j]) { outside[j] = 1; stack[top++] = j; }
+    if (c > 0 && !outside[(j = i - 1)] && !wall[j]) { outside[j] = 1; stack[top++] = j; }
+    if (c < W - 1 && !outside[(j = i + 1)] && !wall[j]) { outside[j] = 1; stack[top++] = j; }
   }
   let interior = 0;
   const enclosed = new Float32Array(W * H);

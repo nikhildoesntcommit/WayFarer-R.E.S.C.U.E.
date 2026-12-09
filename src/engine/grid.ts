@@ -76,17 +76,25 @@ export function cellCentre(g: Pick<Grid, 'originX' | 'originY' | 'metresPerCell'
 
 /** Does the polygon overlap the axis-aligned square [x0,x1]x[y0,y1]? (Conservative: touching counts.) */
 export function polygonTouchesRect(poly: WorldPolygon, x0: number, y0: number, x1: number, y1: number): boolean {
+  // allocates nothing: it runs for every cell under every wall when an outline is traced after each edit (ENG-17).
+  // The same three tests as ever (a vertex in the rectangle, its centre in the polygon, an edge crossing a side).
   for (const p of poly) if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) return true;
-  if (pointInPolygon({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, poly)) return true;
-  const corners: [number, number][] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const px = (x0 + x1) / 2, py = (y0 + y1) / 2;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!, b = poly[j]!;
+    if (a.y > py !== b.y > py && px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  if (inside) return true;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i]!;
     const b = poly[(i + 1) % poly.length]!;
-    for (let k = 0; k < 4; k++) {
-      const c = corners[k]!;
-      const d = corners[(k + 1) % 4]!;
-      if (segmentsCrossProperly(a.x, a.y, b.x, b.y, c[0], c[1], d[0], d[1])) return true;
-    }
+    if (
+      segmentsCrossProperly(a.x, a.y, b.x, b.y, x0, y0, x1, y0) ||
+      segmentsCrossProperly(a.x, a.y, b.x, b.y, x1, y0, x1, y1) ||
+      segmentsCrossProperly(a.x, a.y, b.x, b.y, x1, y1, x0, y1) ||
+      segmentsCrossProperly(a.x, a.y, b.x, b.y, x0, y1, x0, y0)
+    ) return true;
   }
   return false;
 }
