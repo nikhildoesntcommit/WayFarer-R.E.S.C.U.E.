@@ -5,7 +5,7 @@ import { buildCameraPlan, buildScannedPlan } from '../planBuilder';
 import { Ingest } from '../room/evidence';
 import { reconstructRoom } from '../room/reconstruct';
 import { practiceRoom, simulateScan } from '../room/simulate';
-import { describeDevice, scanInfoFromCorners, scanQualityRows, withCalibration } from '../scanInfo';
+import { describeDevice, scanInfoFromCorners, scanQualityRows, scanVerdict, withCalibration } from '../scanInfo';
 
 function practiceScan() {
   const ing = new Ingest();
@@ -82,7 +82,19 @@ describe('scan quality report (SCAN-09)', () => {
     expect(weak.Calibration!.warn).toBe(true); // a one-spot trace is only as true to scale as the typed phone height
     expect(rows({ method: 'Practice', capturedAt: 0, sensor: 'simulated' })['Measured by']!.warn).toBe(true);
     const typed = rows(scanInfoFromCorners('Type the size', 'typed', 4));
-    expect(Object.keys(typed)).toEqual(['Method', 'Measured by', 'Captured', 'Walls', 'Calibration']);
+    expect(Object.keys(typed)).toEqual(['In short', 'Method', 'Measured by', 'Captured', 'Walls', 'Calibration']);
     expect(typed.Calibration!.value).toMatch(/not needed/);
+  });
+
+  it('opens with one plain sentence on how far to trust the plan', () => {
+    const base = { method: 'AR room scan', capturedAt: 0, sensor: 'depth' as const, walls: 6 };
+    expect(scanVerdict({ ...base, wallSupport: 0.95, rmsM: 0.02, inferredWalls: [] })).toEqual({ trust: 'good', text: 'Good: all 6 walls were measured. Check one wall with a tape: the scanner has not yet been tried against a tape on real phones.' });
+    expect(scanVerdict({ ...base, wallSupport: 0.9, inferredWalls: [3] }).text).toBe('Usable with a check: wall 3 was guessed, not measured. Check that wall with a tape on site.');
+    expect(scanVerdict({ ...base, wallSupport: 0.9, rmsM: 0.08, inferredWalls: [] }).text).toMatch(/^Usable with a check: the wall measurements were scattered \(8 cm\)/);
+    expect(scanVerdict({ ...base, wallSupport: 0.7, inferredWalls: [2, 5] }).text).toBe('Rough: walls 2 and 5 were guessed, not measured. Measure them with a tape, or scan again, before relying on this plan.');
+    expect(scanVerdict({ ...base, sensor: 'orientation' }).trust).toBe('rough');
+    expect(scanVerdict({ ...base, sensor: 'orientation', calibration: { measuredM: 4, trueM: 4.1, scale: 1.025 }, wallSupport: 0.95, inferredWalls: [] }).text).toMatch(/^Good: .*checked with a tape\. Spot-check a doorway/);
+    expect(scanVerdict({ ...base, sensor: 'simulated' }).trust).toBe('practice');
+    expect(scanVerdict({ method: 'Type the size', capturedAt: 0, sensor: 'typed' }).trust).toBe('good');
   });
 });

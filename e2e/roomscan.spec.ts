@@ -18,6 +18,8 @@ test('practice scan: a simulated room is scanned, reviewed and becomes an editab
   await expect(review).toContainText('6 corners');
   await expect(review).toContainText(/Doorway 1: (0\.9|1\.0|1\.1)/);
   await expect(review).toContainText(/Keep 2 pieces of furniture/);
+  // SCAN-09: one plain sentence on how far to trust it
+  await expect(page.getByTestId('room-verdict')).toHaveText('A practice scan of a made-up room: it measures nothing real.');
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/roomscan-review.png' });
   await page.getByTestId('room-use').click();

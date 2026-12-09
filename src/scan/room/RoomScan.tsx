@@ -18,7 +18,7 @@ import { maxRecordedFrames, noArHere, noArText, startProblem } from './problems'
 import { DEPTH_GRID, startXrCapture, type ScanFrame, type XrCapture } from './xr';
 import { APP } from '../../constants';
 import { downloadText } from '../../utils/download';
-import { thisDevice } from '../scanInfo';
+import { scanInfoFromRoom, scanVerdict, thisDevice } from '../scanInfo';
 import { encodeRecording, RECORDING_FORMAT } from '../field/recording';
 import { readFieldNames, writeFieldNames, fieldFileName } from '../field/names';
 
@@ -286,6 +286,9 @@ export function RoomScan({ source }: { source: ScanSource }) {
     }
   }, [result]);
 
+  const sensorNow = source === 'practice' ? 'simulated' : source === 'sweep' ? 'orientation' : stats.source === 'depth' ? 'depth' : 'rays';
+  const verdict = useMemo(() => (result?.ok ? scanVerdict(scanInfoFromRoom(result, { method: SOURCE_NAME[source], sensor: sensorNow })) : null), [result, source, sensorNow]);
+
   const usePlan = () => {
     if (!result?.ok) return;
     setSource('camera');
@@ -446,6 +449,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
           <div className="validation" data-testid="room-review" aria-live="polite">
             {result?.ok ? (
               <>
+                {verdict ? <span className={`row ${verdict.trust === 'good' ? '' : 'warn-text'}`} style={{ flexBasis: '100%' }} data-testid="room-verdict"><strong>{verdict.text}</strong></span> : null}
                 <span className="row"><span className="ok">✓</span> {result.polygon.length} corners · {result.quality.areaM2.toFixed(1)} m²</span>
                 <span className="row">
                   <span className={result.quality.measuredShare > 0.8 ? 'ok' : 'warn-text'}>{result.quality.measuredShare > 0.8 ? '✓' : '!'}</span> {Math.round(result.quality.measuredShare * 100)}% of the outline measured

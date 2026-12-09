@@ -73,9 +73,35 @@ const SENSOR: Record<NonNullable<ScanInfo['sensor']>, string> = {
 
 const list = (n: number[]): string => (n.length === 1 ? `${n[0]}` : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
 
+export type ScanTrust = 'good' | 'check' | 'rough' | 'practice';
+
+/**
+ * How far to trust the plan, in one plain sentence, for someone who will not read the rows below it: what was
+ * measured, what was guessed, and what to check. A scanner that has not been tried against a tape on real phones
+ * cannot claim more than "check one wall".
+ */
+export function scanVerdict(info: ScanInfo): { trust: ScanTrust; text: string } {
+  if (info.sensor === 'simulated') return { trust: 'practice', text: 'A practice scan of a made-up room: it measures nothing real.' };
+  if (info.sensor === 'typed') return { trust: 'good', text: 'Drawn from sizes typed in by hand: it is as right as the sizes typed.' };
+  const guessed = info.inferredWalls?.length ?? 0;
+  const cover = info.wallSupport;
+  const unscaled = (info.sensor === 'orientation' || info.sensor === 'motion') && !info.calibration;
+  const walls = (n: number[]) => `${n.length === 1 ? 'wall' : 'walls'} ${list(n)}`;
+  if (unscaled) return { trust: 'rough', text: 'Rough: the size comes from the phone height that was typed and was not checked with a tape. Measure one wall and calibrate before relying on it.' };
+  if ((cover !== undefined && cover < 0.6) || guessed >= 2) {
+    return { trust: 'rough', text: `Rough: ${guessed > 0 ? `${walls(info.inferredWalls!)} ${guessed === 1 ? 'was' : 'were'} guessed, not measured` : 'much of the outline was not measured'}. Measure ${guessed === 1 ? 'it' : 'them'} with a tape, or scan again, before relying on this plan.` };
+  }
+  if (guessed === 1 || (cover !== undefined && cover < 0.85) || (info.rmsM !== undefined && info.rmsM > 0.05)) {
+    const why = guessed === 1 ? `${walls(info.inferredWalls!)} was guessed, not measured` : info.rmsM !== undefined && info.rmsM > 0.05 ? `the wall measurements were scattered (${(info.rmsM * 100).toFixed(0)} cm)` : 'part of the outline was not measured';
+    return { trust: 'check', text: `Usable with a check: ${why}. Check ${guessed === 1 ? 'that wall' : 'the walls'} with a tape on site.` };
+  }
+  return { trust: 'good', text: `Good: ${info.walls ? `all ${info.walls} walls` : 'the walls'} were measured${info.calibration ? ' and the scale was checked with a tape' : ''}. ${info.calibration ? 'Spot-check a doorway on site.' : 'Check one wall with a tape: the scanner has not yet been tried against a tape on real phones.'}` };
+}
+
 /** The report's rows, in words. Rows for which nothing was recorded are left out rather than shown as blank. */
 export function scanQualityRows(info: ScanInfo): { label: string; value: string; warn?: boolean }[] {
-  const rows: { label: string; value: string; warn?: boolean }[] = [{ label: 'Method', value: info.method }];
+  const v = scanVerdict(info);
+  const rows: { label: string; value: string; warn?: boolean }[] = [{ label: 'In short', value: v.text, warn: v.trust !== 'good' }, { label: 'Method', value: info.method }];
   if (info.sensor) rows.push({ label: 'Measured by', value: SENSOR[info.sensor], warn: info.sensor === 'simulated' });
   if (info.device) rows.push({ label: 'Device', value: info.device });
   rows.push({ label: 'Captured', value: new Date(info.capturedAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
