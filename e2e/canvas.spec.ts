@@ -76,7 +76,7 @@ test('the simulation preview can be panned with a plain drag', async ({ page }) 
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2, { steps: 4 });
   await page.mouse.up();
-  const after = await view(canvas);
-  expect(after.cx).toBeLessThan(before.cx);
+  // the view is published on the next animation frame, which a busy test machine can delay past a fixed wait
+  await expect.poll(async () => (await view(canvas)).cx).toBeLessThan(before.cx);
   void dragWall;
 });
