@@ -103,6 +103,25 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
 
   const visibleLevels = Math.ceil((reveal / REVEAL_STEPS) * CONTOUR.densityLevels.length);
 
+  // RES-17 (A5): in 3-D the same bands lie on the floor, with the routes, the exits and (with a fire) the smoke
+  const overlay = useMemo(() => {
+    if (view !== '3d') return undefined;
+    const c = document.createElement('canvas');
+    c.width = model.W; c.height = model.H;
+    const x = c.getContext('2d');
+    if (x) {
+      const img = x.createImageData(model.W, model.H);
+      for (let i = 0; i < model.bandAt.length; i++) { const v = bandRgba(model.bandAt[i]!); img.data.set(v, 4 * i); }
+      x.putImageData(img, 0, 0);
+    }
+    const { bb, m, rows, cols } = model;
+    const fire = plan.hazards.some((h) => h.kind === 'fire_origin');
+    return {
+      floor: { image: c, x0: bb.minX + 0.5 * m, y0: bb.minY + 0.5 * m, x1: bb.minX + (cols - 0.5) * m, y1: bb.minY + (rows - 0.5) * m },
+      result, routes: true, ...(fire ? { smokeAtS: result.p95 } : {}),
+    };
+  }, [view, model, plan, result]);
+
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: true, labels: true, faint: true });
     const { ctx } = g;
@@ -178,9 +197,11 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
   return (
     <figure className="contour-box" aria-label="Crowd density map">
       <div className="panel-head"><span className="label">Crowd density</span><ViewSwitch mode={view} onChange={setView} testId="results-view" /></div>
-      {view === '3d' ? <View3D plan={plan} ariaLabel="The building in 3-D" fallback={flat} /> : flat}
+      {view === '3d' ? <View3D plan={plan} overlay={overlay} ariaLabel="The building in 3-D with the crowd density on the floor" fallback={flat} /> : flat}
       <figcaption className="label">
         Peak density, persons/m² (mean over {result.runs} trials). Isolines at {CONTOUR.densityLevels.join(', ')}.
+        {view === '3d' ? <span data-testid="view3d-key"> In 3-D the bands lie on the floor. Brass bands mark the exits; brass lines run from each people area to the exit most of its people used, down the routing field (the way, not anyone's path).
+          {plan.hazards.some((h) => h.kind === 'fire_origin') ? ` The grey sheet under the ceiling is where the modelled smoke had spread by T+${Math.round(result.p95)} s (the 95th-percentile clearance time); the model follows how far smoke spreads, not how deep the layer is, so its depth is not drawn.` : ''}</span> : null}
       </figcaption>
     </figure>
   );

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { buildRoom, toResults } from './helpers';
 
 /**
  * RES-17: the 2-D | 3-D switch. Where the browser offers WebGL2 the 3-D view draws the building (a canvas that is not
@@ -93,6 +94,32 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     // a glide takes 450 ms; a jump is drawn at the next frame
     await page.waitForTimeout(120);
     expect(Number(await host.getAttribute('data-polar'))).toBeLessThan(1);
+  });
+
+  test('results in 3-D: density on the floor, exits and routes, the smoke under the ceiling; maps too', async ({ page }) => {
+    const mark = await buildRoom(page);
+    await page.getByTestId('tool-fire').click();
+    const box = (await mark.boundingBox())!;
+    const [cx, cy, scale, w, h] = (await mark.getAttribute('data-view'))!.split(',').map(Number) as [number, number, number, number, number];
+    await page.mouse.click(box.x + w / 2 + (6 - cx) * scale, box.y + h / 2 - (5 - cy) * scale);
+    await page.getByRole('button', { name: 'OK' }).click().catch(() => undefined);
+    await page.getByTestId('next').click();
+    await page.waitForURL('**/simulate');
+    await toResults(page, 120_000);
+    const gl2 = await hasWebGL2(page);
+    await page.getByTestId('results-view-3d').click();
+    if (!gl2) { await expect(page.getByTestId('view3d-notice').first()).toContainText('WebGL2'); return; }
+    const host = page.getByTestId('view3d').first();
+    await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
+    await expect.poll(() => colours(page), { timeout: 15_000 }).toBeGreaterThan(4);
+    // the floor picture, two exit bands, one route, the smoke sheet
+    await expect.poll(async () => Number(await host.getAttribute('data-overlay'))).toBeGreaterThanOrEqual(5);
+    expect(Number(await host.getAttribute('data-smoke'))).toBeGreaterThan(0);
+    await expect(page.getByTestId('view3d-key')).toContainText('grey sheet under the ceiling');
+    await page.getByTestId('tab-maps').click();
+    await expect(page.getByTestId('maps-view-3d')).toHaveAttribute('aria-pressed', 'true');
+    const maps = page.getByTestId('maps').getByTestId('view3d');
+    await expect(maps).toHaveAttribute('data-overlay', /[1-9]/, { timeout: 20_000 });
   });
 
   test('without WebGL2 the 3-D view gives way to 2-D with a one-line notice', async ({ page }) => {

@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildModel, type LevelInput, type Part } from './geometry';
 import { dollhouseFaded, glide, levelLift, levelShown } from './camera';
-import type { Plan } from '../types';
+import { areaRoutes, smokeAt } from './overlays';
+import type { Plan, SimulationResult, WorldPoint } from '../types';
 import { COLOURS } from '../theme';
 
 export interface Scene3DHandle {
@@ -18,7 +19,20 @@ export interface Scene3DHandle {
   redraw: () => void;
 }
 
+/** What a result adds to the building (A5). Drawn on the ground floor. */
+export interface Overlay3D {
+  /** a picture on the floor covering x0..x1, y0..y1 (plan metres), north at the top of the picture */
+  floor?: { image: HTMLCanvasElement; x0: number; y0: number; x1: number; y1: number; nearest?: boolean };
+  /** the result the routes and the exits used come from */
+  result?: SimulationResult;
+  /** draw each people area's route to the exit most of its people used */
+  routes?: boolean;
+  /** draw the smoke the model has spread by this time (s after the alarm), as a sheet under the ceiling */
+  smokeAtS?: number;
+}
+
 export interface Scene3DProps {
+  overlay?: Overlay3D;
   /** the plan drawn, or several levels (its 3-D model is built here, in the chunk loaded on demand) */
   plan: Plan | LevelInput[];
   ariaLabel: string;
@@ -58,6 +72,7 @@ const MATERIAL: Record<Part['kind'], () => THREE.Material> = {
 };
 
 interface Live {
+  setOverlay: (g: THREE.Group | null) => void;
   markDirty: () => void;
   top: () => void;
   home: () => void;
@@ -65,7 +80,7 @@ interface Live {
   setLevels: (chosen: number | 'all', explode: number) => void;
 }
 
-export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, ariaLabel, onSlow, still = false }, ref) {
+export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, overlay, ariaLabel, onSlow, still = false }, ref) {
   const model = useMemo(() => buildModel(plan), [plan]);
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
@@ -207,7 +222,17 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     controls.addEventListener('change', () => { dirty = true; });
 
     const storey = Math.max(...model.levels.map((l) => l.heightM), 2.7) + 0.3;
+    let overlayGroup: THREE.Group | null = null;
     live.current = {
+      setOverlay: (g) => {
+        if (overlayGroup) { levels[0]?.remove(overlayGroup); disposeTree(overlayGroup); }
+        overlayGroup = g;
+        if (g) levels[0]?.add(g);
+        // what is drawn over the building, for tests and assistive tools
+        el.dataset.overlay = g ? String(g.children.length) : '0';
+        el.dataset.smoke = String(g?.children.find((x) => x.userData.kind === 'smoke')?.userData.cells ?? 0);
+        dirty = true;
+      },
       markDirty: () => { dirty = true; },
       top: () => moveTo(new THREE.Vector3(c.x, c.y + span * 1.6, c.z + 0.001), c.clone()),
       home: () => moveTo(homePos.clone(), c.clone()),
@@ -235,6 +260,13 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     };
   }, [model, ariaLabel, still]);
 
+  // A5: the result over the building, rebuilt when it changes (the building is not)
+  const planOnly = Array.isArray(plan) ? plan[0]?.plan : plan;
+  useEffect(() => {
+    if (!live.current) return;
+    live.current.setOverlay(overlay && planOnly ? overlayGroupOf(overlay, planOnly, model) : null);
+  }, [overlay, planOnly, model]);
+
   useEffect(() => { live.current?.setDollhouse(dollhouse); }, [dollhouse]);
   useEffect(() => { live.current?.setLevels(floor, explode); }, [floor, explode]);
 
@@ -260,3 +292,78 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
 });
 
 export default Scene3D;
+
+function disposeTree(o: THREE.Object3D): void {
+  o.traverse((x) => {
+    const m = x as THREE.Mesh;
+    m.geometry?.dispose();
+    const mat = m.material as THREE.MeshBasicMaterial | undefined;
+    mat?.map?.dispose();
+    mat?.dispose();
+  });
+}
+
+/** A flat picture lying on (or under the ceiling above) the plan rectangle x0..x1, y0..y1 at height z, facing up. */
+function picture(image: HTMLCanvasElement, x0: number, y0: number, x1: number, y1: number, z: number, opts: { nearest?: boolean; opacity?: number } = {}): THREE.Mesh {
+  const tex = new THREE.CanvasTexture(image);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (opts.nearest) { tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; }
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: opts.opacity ?? 1 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.copy(toView((x0 + x1) / 2, (y0 + y1) / 2, z));
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
+/** A flat band along a polyline, `width` wide, at height z: a line drawn on the floor that keeps its width in 3-D. */
+function ribbon(points: WorldPoint[], width: number, z: number, colour: string): THREE.Mesh {
+  const pos: number[] = [];
+  for (let k = 1; k < points.length; k++) {
+    const a = points[k - 1]!, b = points[k]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l < 1e-6) continue;
+    const nx = (-(b.y - a.y) / l) * (width / 2), ny = ((b.x - a.x) / l) * (width / 2);
+    const q = [toView(a.x - nx, a.y - ny, z), toView(b.x - nx, b.y - ny, z), toView(b.x + nx, b.y + ny, z), toView(a.x + nx, a.y + ny, z)];
+    for (const i of [0, 1, 2, 0, 2, 3]) pos.push(q[i]!.x, q[i]!.y, q[i]!.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: colour, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+  m.renderOrder = 3;
+  return m;
+}
+
+/** Everything a result adds to the building, in one group (ground floor). */
+function overlayGroupOf(o: Overlay3D, plan: Plan, model: ReturnType<typeof buildModel>): THREE.Group {
+  const g = new THREE.Group();
+  const z0 = model.levels[0]?.elevationM ?? 0;
+  const H = model.levels[0]?.heightM ?? 2.7;
+  if (o.floor) g.add(picture(o.floor.image, o.floor.x0, o.floor.y0, o.floor.x1, o.floor.y1, z0 + 0.012, { nearest: o.floor.nearest }));
+  // exits: a band across each exit opening, raised off the floor, in the exit colour of the 2-D plan
+  for (const op of model.openings) if (op.isExit && op.level === 0) g.add(ribbon([op.a, op.b], 0.35, z0 + 0.05, COLOURS.brass));
+  if (o.routes && o.result) for (const r of areaRoutes(plan, o.result)) g.add(ribbon(r.points, 0.12, z0 + 0.04, COLOURS.brass));
+  if (o.smokeAtS !== undefined) {
+    const sm = smokeAt(plan, o.smokeAtS);
+    if (sm && sm.cells > 0) {
+      const { frame: f } = sm;
+      const c = document.createElement('canvas');
+      c.width = f.cols; c.height = f.rows;
+      const x = c.getContext('2d');
+      if (x) {
+        const img = x.createImageData(f.cols, f.rows);
+        for (let i = 0; i < sm.reached.length; i++) {
+          if (!sm.reached[i]) continue;
+          const r = Math.floor(i / f.cols), col = i % f.cols;
+          const p = 4 * ((f.rows - 1 - r) * f.cols + col);
+          img.data[p] = 70; img.data[p + 1] = 74; img.data[p + 2] = 82; img.data[p + 3] = 150;
+        }
+        x.putImageData(img, 0, 0);
+        const m = picture(c, f.originX, f.originY, f.originX + f.cols * f.metresPerCell, f.originY + f.rows * f.metresPerCell, z0 + H - 0.05, { nearest: true });
+        m.userData = { kind: 'smoke', cells: sm.cells };
+        g.add(m);
+      }
+    }
+  }
+  return g;
+}

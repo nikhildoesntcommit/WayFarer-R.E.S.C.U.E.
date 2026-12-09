@@ -8,6 +8,7 @@ import type { Plan, SimulationResult } from '../types';
 import { boundingBox } from '../utils/geo';
 import { downloadText } from '../utils/download';
 import { asciiGrid, gridFrame, MAPS, mapField, type MapId } from './mapGrids';
+import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
 
 /**
  * RES-05. Every map the simulation records, each with its units, a legend and a line saying what it shows.
@@ -21,6 +22,7 @@ const seq = (v: number): string => `rgba(42, 120, 214, ${(0.12 + 0.78 * Math.min
 
 export function MapsPanel({ plan, result }: { plan: Plan; result: SimulationResult }) {
   const [id, setId] = useState<MapId>('mean');
+  const [view, setView] = useViewMode();
   const canvas = useRef<PlanCanvasHandle>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const travel = useMemo(() => {
@@ -38,6 +40,23 @@ export function MapsPanel({ plan, result }: { plan: Plan; result: SimulationResu
   useEffect(() => { canvas.current?.redraw(); }, [field, id]);
   const def = MAPS.find((d) => d.id === id)!;
   const available = MAPS.filter((d) => d.id === 'travel' || d.id === 'peak' || (d.id === 'usage' ? !!result.maps?.usageS : d.id === 'speed' ? !!result.maps?.speed : !!result.maps));
+
+  // RES-17 (A5): in 3-D the same cells, in the same colours, lie on the floor
+  const overlay = useMemo(() => {
+    if (view !== '3d' || !field || !(max > 0)) return view === '3d' ? { result } : undefined;
+    const cols = result.heatmapCols, rows = Math.floor(field.length / cols);
+    const c = document.createElement('canvas');
+    c.width = cols; c.height = rows;
+    const x = c.getContext('2d');
+    if (x) for (let i = 0; i < field.length; i++) {
+      const v = field[i]!;
+      if (!Number.isFinite(v) || v <= 0) continue;
+      x.fillStyle = id === 'los' ? LOS_FILL[levelOfService(v)]! : seq(v / max);
+      x.fillRect(i % cols, rows - 1 - Math.floor(i / cols), 1, 1);
+    }
+    const bb = boundingBox(plan.buildingPerimeterWorld), m = plan.metresPerCell;
+    return { result, floor: { image: c, x0: bb.minX, y0: bb.minY, x1: bb.minX + cols * m, y1: bb.minY + rows * m, nearest: true } };
+  }, [view, field, max, id, plan, result]);
 
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: false, labels: false });
@@ -63,6 +82,7 @@ export function MapsPanel({ plan, result }: { plan: Plan; result: SimulationResu
       <label className="inline">Map <select value={id} onChange={(e) => setId(e.target.value as MapId)} data-testid="map-pick">
         {available.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
       </select></label>
+      <ViewSwitch mode={view} onChange={setView} testId="maps-view" />
       <p className="chart-note" data-testid="map-what">{def.what}</p>
       <div className="seg" role="group" aria-label="Save this map">
         <button className="btn small" disabled={!field} data-testid="map-save-grid"
@@ -73,7 +93,11 @@ export function MapsPanel({ plan, result }: { plan: Plan; result: SimulationResu
           c.toBlob((b) => { if (!b) return; void b.arrayBuffer().then((buf) => downloadText(`${def.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`, new Uint8Array(buf), 'image/png')); }, 'image/png');
         }}>Save as picture (PNG)</button>
       </div>
-      <div className="replay-canvas" ref={wrap}><PlanCanvas ref={canvas} paint={paint} initialFit={plan.buildingPerimeterWorld} cursor="default" ariaLabel={`${def.label} map`} /></div>
+      <div className="replay-canvas" ref={wrap}>
+        {view === '3d'
+          ? <View3D plan={plan} overlay={overlay} ariaLabel={`${def.label} map on the floor of the building in 3-D`} fallback={<PlanCanvas ref={canvas} paint={paint} initialFit={plan.buildingPerimeterWorld} cursor="default" ariaLabel={`${def.label} map`} />} />
+          : <PlanCanvas ref={canvas} paint={paint} initialFit={plan.buildingPerimeterWorld} cursor="default" ariaLabel={`${def.label} map`} />}
+      </div>
       <div className="map-legend" aria-label="Legend">
         {id === 'los'
           ? LOS.map((b, k) => <span key={b} className="legend-item"><span className="swatch-inline" style={{ background: LOS_FILL[k] }} />{b}{k < 5 ? ` < ${CROWD.losUpper[k]}` : ` ≥ ${CROWD.losUpper[4]}`}</span>)
