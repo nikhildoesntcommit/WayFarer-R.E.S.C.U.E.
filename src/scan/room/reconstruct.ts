@@ -116,7 +116,7 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 5;
+export const RECONSTRUCTION_VERSION = 6;
 
 /**
  * Each 10 cm along a wall of the outline (counter-clockwise, so outward is to the right): a surface was seen there at
@@ -266,9 +266,17 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
   if (lines.length < 2) return EMPTY('Only one wall has been seen so far. Keep going round the room.');
 
   // ---- 2. main direction, squaring up ----
-  let s4 = 0, c4 = 0;
-  for (const l of lines) { const th = Math.atan2(l.nx, -l.ny); s4 += l.supportM * Math.sin(4 * th); c4 += l.supportM * Math.cos(4 * th); }
-  const theta0 = Math.atan2(s4, c4) / 4;
+  // the room's square grid, from its walls; then again from only the walls within 5 degrees of that grid, so a long
+  // wall at a real slant does not turn the grid (a 10 degree wall of 6 m turned it 2.6 degrees, and a short wall
+  // squared to the turned grid came out tilted)
+  const grid = (keep: (th: number) => boolean) => {
+    let s4 = 0, c4 = 0;
+    for (const l of lines) { const th = Math.atan2(l.nx, -l.ny); if (keep(th)) { s4 += l.supportM * Math.sin(4 * th); c4 += l.supportM * Math.cos(4 * th); } }
+    return s4 === 0 && c4 === 0 ? null : Math.atan2(s4, c4) / 4;
+  };
+  const offGrid = (th: number, g: number) => { const d = (th - g) / (Math.PI / 2); return Math.abs(d - Math.round(d)) * 90; };
+  let theta0 = grid(() => true) ?? 0;
+  for (let pass = 0; pass < 2; pass++) theta0 = grid((th) => offGrid(th, theta0) <= 5) ?? theta0;
   if (squareUp) {
     for (const l of lines) {
       const th = Math.atan2(l.nx, -l.ny); // direction angle
