@@ -5,7 +5,7 @@
  * it about once a second with the live fit, the evidence and the phone's position.
  */
 import type { WorldPoint } from '../../types';
-import type { Evidence } from './evidence';
+import { cellKey, EV, type Evidence } from './evidence';
 import { wallSteps, type ScanResult } from './reconstruct';
 
 export interface GuideInput {
@@ -31,6 +31,8 @@ export interface Guide {
   coverage: number;
   /** where to look next, plan coordinates */
   target?: WorldPoint;
+  /** a wall to walk along, end to end, camera on it */
+  along?: [WorldPoint, WorldPoint];
 }
 
 /**
@@ -45,6 +47,9 @@ export const TOO_FAST = { linearMps: 1.0, angularRadps: 1.6 } as const;
 /** A wall counts as seen when this share of it is backed by measurements; the room is done at this coverage. */
 export const SEEN_SUPPORT = 0.6;
 export const DONE_COVERAGE = 0.9;
+/** A wall measured, along most of its length, only from farther than this was seen only from far off. */
+export const FAR_M = 3;
+
 /** A stretch of a seen wall where nothing was seen, this long or longer, is worth a look. */
 const GAP_STEPS = 6;
 
@@ -118,6 +123,36 @@ export function guide(g: GuideInput): Guide {
   if (gap) {
     const w = where(gap.at, 'one of the walls');
     return { tone: 'info', coverage, target: gap.at, text: `Part of ${w} has not been seen. Point the camera at it; if it is a doorway, look through it for a moment so it is recognised.` };
+  }
+  // 3. a wall seen only from far off: its measurements are rough (depth error grows with the square of the distance)
+  // and its doorways cannot be told from a wall, as nothing is seen through them at a slant from across the room
+  let far: { at: WorldPoint; d: number; e: { a: WorldPoint; b: WorldPoint } } | null = null;
+  for (const e of g.live.edges) {
+    const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+    if (len < 1.5 || e.inferred) continue;
+    // the share of the wall measured from close enough, from the shortest range each spot of it was measured from
+    const ux = (e.b.x - e.a.x) / len, uy = (e.b.y - e.a.y) / len;
+    let spots = 0, close = 0, known = 0;
+    for (let t = 0.05; t < len; t += 0.1) {
+      const px = e.a.x + ux * t, py = e.a.y + uy * t;
+      let best = Infinity, seen = false;
+      for (let c = -2; c <= 2; c++) {
+        const cell = g.ev.wall.get(cellKey(Math.floor((px - uy * c * 0.05) / EV.cellM), Math.floor((py + ux * c * 0.05) / EV.cellM)));
+        if (cell) { seen = true; if (cell.r !== undefined) best = Math.min(best, cell.r); }
+      }
+      if (!seen) continue;
+      spots++;
+      if (best < Infinity) known++;
+      if (best <= FAR_M) close++;
+    }
+    // (saved evidence has no ranges: say nothing then)
+    if (spots < 5 || known < spots / 2) continue;
+    const d = 1 - close / spots;
+    if (close < 0.5 * spots && (!far || d > far.d)) far = { at: { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }, d, e };
+  }
+  if (far) {
+    const w = where(far.at, 'one of the walls');
+    return { tone: 'info', coverage, target: far.at, along: [far.e.a, far.e.b], text: `Walk along ${w}, about 2 metres from it, camera on it, from one end to the other: from across the room its doorways cannot be seen.` };
   }
   if (coverage >= DONE_COVERAGE) return { tone: 'done', coverage, text: 'The whole room has been measured. Press Finish.' };
   // not done, nothing glaring: the wall least measured

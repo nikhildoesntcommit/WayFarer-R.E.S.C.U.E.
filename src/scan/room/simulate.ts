@@ -135,6 +135,44 @@ export function simulateLook(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point
 }
 
 /**
+ * Someone walking along a wall from end to end, `away` metres in from it on the room's side (to the left of a -> b,
+ * as outlines run anticlockwise), camera on the wall and swinging a little. Returns where they end up.
+ */
+export function simulateAlong(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point'>, a: WorldPoint, b: WorldPoint, opts: { seed?: number; noise?: number; away?: number } = {}): WorldPoint {
+  const rng = new SeededRandom(opts.seed ?? 7);
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+  const away = opts.away ?? 1.8;
+  const inx = -uy, iny = ux; // into the room
+  const frames = Math.max(12, Math.round(len / 0.12));
+  let px = a.x, py = a.y;
+  for (let k = 0; k <= frames; k++) {
+    const t = 0.3 + ((len - 0.6) * k) / frames;
+    px = a.x + ux * t + inx * away;
+    py = a.y + uy * t + iny * away;
+    const head = Math.atan2(-iny, -inx) + Math.sin(k * 0.4) * 0.5;
+    shoot(room, ingest, rng, opts.noise ?? 0.004, 90, px, py, head);
+  }
+  return { x: px, y: py };
+}
+
+/**
+ * Someone who stands in one spot and turns round slowly, camera on the walls, tilting it now and then: "point the
+ * phone round the room". Feeds `frames` frames; returns where they stood.
+ */
+export function simulateTurn(room: SimRoom, ingest: Pick<Ingest, 'pose' | 'point' | 'settleFloor'>, at: WorldPoint, opts: { seed?: number; noise?: number; frames?: number; turns?: number } = {}): WorldPoint {
+  const rng = new SeededRandom(opts.seed ?? 7);
+  const frames = opts.frames ?? 160;
+  const turns = opts.turns ?? 1.15;
+  for (let k = 0; k < frames; k++) {
+    const head = (2 * Math.PI * turns * k) / frames + Math.sin(k * 0.3) * 0.15;
+    shoot(room, ingest, rng, opts.noise ?? 0.004, 90, at.x + Math.sin(k * 0.17) * 0.1, at.y + Math.cos(k * 0.13) * 0.1, head);
+  }
+  ingest.settleFloor();
+  return at;
+}
+
+/**
  * Carry the simulated phone once round the room, feeding every measurement to `sink`, a few frames per call of `step`.
  * Returns a function that advances the walk and says whether it has finished (so the app can animate it).
  */

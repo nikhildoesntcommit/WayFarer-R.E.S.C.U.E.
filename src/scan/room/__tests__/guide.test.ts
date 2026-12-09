@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Ingest } from '../evidence';
 import { direction, guide, warning } from '../guide';
 import { reconstructRoom } from '../reconstruct';
-import { practiceRoom, rect, simulateLook, simulateScan, type SimRoom } from '../simulate';
+import { practiceRoom, rect, simulateAlong, simulateLook, simulateScan, simulateTurn, type SimRoom } from '../simulate';
 
 function walk(room: SimRoom, stopAt = 1, seed = 1) {
   const ing = new Ingest();
@@ -102,5 +102,27 @@ describe('guidance while scanning (SCAN-08)', () => {
     expect(g.target!.x).toBeLessThan(1.9);
     simulateLook(room, ing, s.pose(), g.target!, { seed: 30 });
     expect(reconstructRoom(ing.evidence, { squareUp: true }).openings).toHaveLength(1);
+  });
+
+  it('standing in the middle and turning, a wall seen only from across the room is to be walked along, and its doors are then found', () => {
+    const room: SimRoom = { polygon: rect(8, 6), wallHeightM: 3, doors: [{ edge: 0, from: 0.6, to: 1.6 }, { edge: 0, from: 6.4, to: 7.4 }], boxes: [] };
+    const ing = new Ingest();
+    simulateTurn(room, ing, { x: 4, y: 3 }, { seed: 1 });
+    // from the middle one door is seen in part (65 cm of its 1 m) and the other not at all
+    expect(reconstructRoom(ing.evidence, { squareUp: true }).openings.length).toBeLessThan(2);
+    let walked = 0;
+    for (let k = 0; k < 6; k++) {
+      const g = guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: { x: 4, y: 3, heading: 0 }, tracking: true });
+      if (g.tone === 'done') break;
+      if (g.along) {
+        expect(g.text).toMatch(/^Walk along the wall .*, about 2 metres from it/);
+        simulateAlong(room, ing, g.along[0], g.along[1], { seed: 10 + k });
+        walked++;
+      } else simulateLook(room, ing, { x: 4, y: 3 }, g.target!, { seed: 10 + k });
+    }
+    expect(walked).toBeGreaterThan(0);
+    const doors = reconstructRoom(ing.evidence, { squareUp: true }).openings;
+    expect(doors).toHaveLength(2);
+    for (const d of doors) expect(Math.abs(d.widthM - 1)).toBeLessThanOrEqual(0.1);
   });
 });

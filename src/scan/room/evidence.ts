@@ -31,7 +31,11 @@ export const cellKey = (ix: number, iy: number): number => (ix + OFF) * 65536 + 
 export const keyX = (k: number): number => Math.floor(k / 65536) - OFF;
 export const keyY = (k: number): number => (k % 65536) - OFF;
 
-export interface WallCell { n: number; sx: number; sy: number }
+export interface WallCell {
+  n: number; sx: number; sy: number;
+  /** the shortest distance (seen from above) it was measured from, while scanning (not kept in saved evidence) */
+  r?: number;
+}
 
 export class Evidence {
   wall = new Map<number, WallCell>();
@@ -60,7 +64,8 @@ export class Evidence {
     if (kind === 'wall' || kind === 'high') {
       const m = kind === 'wall' ? this.wall : this.high;
       const c = m.get(k);
-      if (c) { c.n += weight; c.sx += x * weight; c.sy += y * weight; } else m.set(k, { n: weight, sx: x * weight, sy: y * weight });
+      const range = Math.hypot(x - ox, y - oy);
+      if (c) { c.n += weight; c.sx += x * weight; c.sy += y * weight; if (!(c.r! <= range)) c.r = range; } else m.set(k, { n: weight, sx: x * weight, sy: y * weight, r: range });
     } else if (kind === 'low') this.low.set(k, (this.low.get(k) ?? 0) + weight);
     else this.floor.set(k, (this.floor.get(k) ?? 0) + weight);
     // the ray up to a little short of the surface is free space
