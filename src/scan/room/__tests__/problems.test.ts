@@ -33,6 +33,13 @@ describe('what stops a camera scan, in plain words', () => {
     expect(maxRecordedFrames(undefined)).toBe(20_000);
   });
 
+  it('lost tracking in the dark says so; in ordinary light, or with no estimate, it says what it always said', () => {
+    expect(warning({ tracking: false, light: 0.01 })?.text).toMatch(/too dark/);
+    expect(warning({ tracking: false, light: 0.5 })?.text).toMatch(/^Tracking lost\. Hold still/);
+    expect(warning({ tracking: false })?.text).toMatch(/^Tracking lost\. Hold still/);
+    expect(warning({ tracking: true, light: 0.01 })).toBeNull(); // dark but tracking: nothing to say
+  });
+
   it('while the phone has paused the scan, that is the first thing said', () => {
     expect(warning({ tracking: false, paused: true })?.text).toMatch(/^Paused/);
   });

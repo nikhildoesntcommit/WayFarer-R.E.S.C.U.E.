@@ -16,10 +16,12 @@ interface XrFrame {
   getViewerPose(space: unknown): { views: XrView[] } | null | undefined;
   getDepthInformation?: (view: XrView) => XrDepth | null | undefined;
   getHitTestResults?: (source: unknown) => { getPose(space: unknown): { transform: { position: Vec3 } } | null | undefined }[];
+  getLightEstimate?: (probe: unknown) => { primaryLightIntensity?: Vec3 } | null | undefined;
 }
 interface XrSession {
   requestReferenceSpace(kind: string): Promise<unknown>;
   requestHitTestSource?: (opts: Record<string, unknown>) => Promise<unknown>;
+  requestLightProbe?: () => Promise<unknown>;
   requestAnimationFrame(cb: (t: number, frame: XrFrame) => void): number;
   updateRenderState(state: { baseLayer: unknown }): void;
   renderState: { baseLayer?: { framebuffer?: WebGLFramebuffer | null } };
@@ -48,6 +50,8 @@ export interface XrStatus {
   speed?: { linear: number; angular: number };
   /** the phone has paused the session: a system dialog or another app is in front */
   paused?: boolean;
+  /** the room's brightness as the phone estimates it, smoothed (see ScanFrame.light) */
+  light?: number;
 }
 
 export interface XrCapture {
@@ -88,6 +92,8 @@ export interface ScanFrame {
   depth?: Float32Array;
   /** hit-test points, x y z ... */
   hits?: number[];
+  /** the brightness of the room as the phone estimates it (luminance of its main light), where it can */
+  light?: number;
 }
 
 
@@ -117,7 +123,7 @@ export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: (
   try {
     session = await xr.requestSession('immersive-ar', {
       ...base,
-      optionalFeatures: ['local-floor', 'dom-overlay', 'depth-sensing', 'hit-test'],
+      optionalFeatures: ['local-floor', 'dom-overlay', 'depth-sensing', 'hit-test', 'light-estimation'],
       depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
     });
   } catch {
@@ -148,6 +154,9 @@ export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: (
     } catch { /* no hit testing: depth only */ }
   }
 
+  // light estimation: only to word the "tracking lost" message, and kept in recordings to set a threshold from
+  let probe: unknown;
+  try { probe = await session.requestLightProbe?.(); } catch { probe = undefined; }
   const st: XrStatus = { source: 'rays', tracking: false, frames: 0 };
   let ended = false;
   let last = 0;
@@ -169,6 +178,11 @@ export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: (
     last = now;
     const cam = view.transform.position;
     const f: ScanFrame = { t: now, cam: [cam.x, cam.y, cam.z] };
+    if (probe) {
+      let li: Vec3 | undefined;
+      try { li = frame.getLightEstimate?.(probe)?.primaryLightIntensity; } catch { li = undefined; }
+      if (li) { f.light = 0.2126 * li.x + 0.7152 * li.y + 0.0722 * li.z; st.light = st.light === undefined ? f.light : 0.8 * st.light + 0.2 * f.light; }
+    }
     // the camera looks along its -z axis; plan coordinates are (x, -z)
     const Mv = view.transform.matrix;
     const here = { x: cam.x, y: -cam.z, heading: Math.atan2(Mv[10]!, -Mv[8]!) };

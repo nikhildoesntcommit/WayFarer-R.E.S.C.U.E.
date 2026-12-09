@@ -41,7 +41,10 @@ Nothing about scan accuracy may be claimed until this protocol has been run on r
 3. On the review screen do **not** correct anything. For the AR scan press *Save the raw recording*: the file is
    named `room-arscan-phone-time.wfscan.json`. For every method, also use the plan and save the plan file (More →
    Save plan file), named `room-method-phone-repeat.json`, for example `classroom-sweep-iphone13-2.json`.
-4. Note the lighting, anything unusual (mirrors, glass walls, people moving) and how long the scan took.
+4. Note the lighting, anything unusual (mirrors, glass walls, people moving) and how long the scan took. Where the
+   phone gives one, the recording also keeps its own estimate of the light once a second: one scan in a dim room
+   (curtains drawn, one lamp) next to the same room lit sets the "too dark" threshold, which is a placeholder until
+   then (`DARK_LIGHT` in `src/scan/room/guide.ts`).
 5. Add the files to the field page to see each scan against the targets at once, on site.
 
 ## What is recorded for each scan

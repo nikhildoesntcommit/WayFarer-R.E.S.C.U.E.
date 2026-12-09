@@ -33,6 +33,13 @@ export interface ScanRecording {
   frames: ScanFrame[];
 }
 
+/** The light estimates, once a second at most, kept beside the frames as [t, light] pairs (still version 1). */
+function lightTrack(frames: ScanFrame[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const f of frames) if (f.light !== undefined && (!out.length || f.t - out[out.length - 1]![0] >= 1000)) out.push([f.t, Math.round(f.light * 1e4) / 1e4]);
+  return out;
+}
+
 const toB64 = (b: Uint8Array): string => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const fromB64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -57,7 +64,8 @@ export async function encodeRecording(r: ScanRecording): Promise<string> {
   const bytes = new Uint8Array(a.buffer); // float32 is little-endian on every platform the app runs on
   const { frames: _frames, ...head } = r;
   void _frames;
-  return JSON.stringify({ ...head, frameCount: r.frames.length, data: toB64(await deflate(bytes)) });
+  const light = lightTrack(r.frames);
+  return JSON.stringify({ ...head, frameCount: r.frames.length, ...(light.length ? { light } : {}), data: toB64(await deflate(bytes)) });
 }
 
 export class RecordingFormatError extends Error {}
@@ -86,6 +94,14 @@ export async function decodeRecording(text: string): Promise<ScanRecording> {
     frames.push(f);
   }
   if (frames.length !== o.frameCount) throw new RecordingFormatError('The scan recording is damaged (frames missing).');
+  if (Array.isArray(o.light)) {
+    // back onto the frames they were taken from (times are stored as float32 in the frames: match to within 1 ms)
+    let k = 0;
+    for (const [t, v] of o.light as [number, number][]) {
+      while (k < frames.length && frames[k]!.t < t - 1) k++;
+      if (k < frames.length && Math.abs(frames[k]!.t - t) <= 1) frames[k]!.light = v;
+    }
+  }
   return { format: RECORDING_FORMAT, version: 1, app: String(o.app), method: String(o.method), device: String(o.device), phone: o.phone === undefined ? undefined : String(o.phone), startedAt: String(o.startedAt), grid, frames };
 }
 

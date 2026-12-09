@@ -73,6 +73,19 @@ describe('scan recordings (SCAN-01, SCAN-03)', () => {
     expect(judge(c, 'depth').met).toBe(true);
   });
 
+  it('keeps the phone’s light estimate, once a second, for setting the too-dark threshold from real rooms', async () => {
+    const fr = frames().slice(0, 40).map((f, i) => ({ ...f, light: 0.3 + i * 0.001 }));
+    const rec: ScanRecording = { format: RECORDING_FORMAT, version: 1, app: 'test', method: 'AR room scan', device: 'test', startedAt: '2026-12-07T10:00:00Z', grid: DEPTH_GRID, frames: fr };
+    const text = await encodeRecording(rec);
+    expect((JSON.parse(text) as { light: unknown[] }).light).toHaveLength(5); // 40 frames 120 ms apart: 4.8 s
+    const back = await decodeRecording(text);
+    const lit = back.frames.filter((f) => f.light !== undefined);
+    expect(lit.map((f) => f.t)).toEqual([120, 1200, 2280, 3360, 4440]);
+    expect(lit[1]!.light).toBeCloseTo(0.309, 4);
+    // a recording without it reads as before
+    expect((await decodeRecording(await encodeRecording({ ...rec, frames: frames().slice(0, 5) }))).frames.every((f) => f.light === undefined)).toBe(true);
+  });
+
   it('refuses what it cannot read', async () => {
     await expect(decodeRecording('not json')).rejects.toThrow('not a scan recording');
     await expect(decodeRecording(JSON.stringify({ format: RECORDING_FORMAT, version: 9 }))).rejects.toThrow('newer');

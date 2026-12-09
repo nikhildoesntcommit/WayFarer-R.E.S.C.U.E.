@@ -19,6 +19,8 @@ export interface GuideInput {
   speed?: { linear: number; angular: number };
   /** the phone has paused the AR session */
   paused?: boolean;
+  /** the room's brightness as the phone estimates it, where it can */
+  light?: number;
 }
 
 export type GuideTone = 'info' | 'warn' | 'done';
@@ -30,6 +32,13 @@ export interface Guide {
   /** where to look next, plan coordinates */
   target?: WorldPoint;
 }
+
+/**
+ * Below this estimated brightness, lost tracking is put down to the dark. NOT MEASURED: a placeholder well below
+ * ordinary indoor light, to be set from the light values in field recordings. It changes only the words of the
+ * "tracking lost" message, never whether a warning is shown.
+ */
+export const DARK_LIGHT = 0.05;
 
 /** Walking faster than this, or turning faster than this, blurs the walls and loses tracking. */
 export const TOO_FAST = { linearMps: 1.0, angularRadps: 1.6 } as const;
@@ -52,8 +61,9 @@ export function direction(pose: { x: number; y: number; heading?: number } | nul
 }
 
 /** The warnings that cannot wait (cheap: checked on every frame). */
-export function warning(g: Pick<GuideInput, 'tracking' | 'speed' | 'paused'>, coverage = 0): Guide | null {
+export function warning(g: Pick<GuideInput, 'tracking' | 'speed' | 'paused' | 'light'>, coverage = 0): Guide | null {
   if (g.paused) return { tone: 'warn', coverage, text: 'Paused: something is in front of the camera view (a message or another app). Close it to carry on; what was measured is kept.' };
+  if (!g.tracking && g.light !== undefined && g.light < DARK_LIGHT) return { tone: 'warn', coverage, text: 'Tracking lost: the room is too dark for the camera. Turn on the lights or open the curtains, then hold still for a moment.' };
   if (!g.tracking) return { tone: 'warn', coverage, text: 'Tracking lost. Hold still for a moment, then move slowly with the camera on something with detail, in good light.' };
   if (g.speed && (g.speed.linear > TOO_FAST.linearMps || g.speed.angular > TOO_FAST.angularRadps)) {
     return { tone: 'warn', coverage, text: g.speed.angular > TOO_FAST.angularRadps ? 'Turn more slowly: the walls blur when the phone swings fast.' : 'Walk more slowly: the walls blur when the phone moves fast.' };

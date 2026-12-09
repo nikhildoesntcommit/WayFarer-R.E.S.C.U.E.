@@ -246,7 +246,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
         advice.current = guide({ live: liveRef.current, ev: ing.evidence, pose: source === 'sweep' ? null : pose.current, tracking: true });
       }
       const xs = capture.current?.status();
-      const urgent = warning({ tracking: xs ? xs.tracking : true, speed: xs?.speed, paused: xs?.paused || document.visibilityState === 'hidden' }, advice.current?.coverage ?? 0);
+      const urgent = warning({ tracking: xs ? xs.tracking : true, speed: xs?.speed, paused: xs?.paused || document.visibilityState === 'hidden', light: xs?.light }, advice.current?.coverage ?? 0);
       setGuidance(urgent ?? advice.current);
       setStats({ samples: ing.evidence.samples, source: xs ? xs.source : source, tracking: xs ? xs.tracking : true, progress: sim.current ? sim.current.progress() : 0 });
       const c = mini.current;
