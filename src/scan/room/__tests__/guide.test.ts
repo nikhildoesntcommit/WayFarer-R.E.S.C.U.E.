@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { Ingest } from '../evidence';
+import { direction, guide, warning } from '../guide';
+import { reconstructRoom } from '../reconstruct';
+import { practiceRoom, rect, simulateScan, type SimRoom } from '../simulate';
+
+function walk(room: SimRoom, stopAt = 1, seed = 1) {
+  const ing = new Ingest();
+  const s = simulateScan(room, ing, { seed, stopAt });
+  while (!s.step(50)) { /* walk */ }
+  return { ev: ing.evidence, live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), pose: s.pose() };
+}
+
+describe('guidance while scanning (SCAN-08)', () => {
+  it('says which way to turn', () => {
+    const p = { x: 0, y: 0, heading: 0 }; // looking along +x
+    expect(direction(p, { x: 3, y: 0.5 })).toBe('ahead');
+    expect(direction(p, { x: 0, y: 3 })).toBe('on your left');
+    expect(direction(p, { x: 0.2, y: -3 })).toBe('on your right');
+    expect(direction(p, { x: -3, y: 0.3 })).toBe('behind you');
+    expect(direction({ x: 0, y: 0 }, { x: 1, y: 0 })).toBeNull();
+  });
+
+  it('warns first about lost tracking, then about moving too fast', () => {
+    expect(warning({ tracking: false })?.text).toMatch(/Tracking lost/);
+    expect(warning({ tracking: true, speed: { linear: 1.4, angular: 0.2 } })?.text).toMatch(/Walk more slowly/);
+    expect(warning({ tracking: true, speed: { linear: 0.3, angular: 2.5 } })?.text).toMatch(/Turn more slowly/);
+    expect(warning({ tracking: true, speed: { linear: 0.4, angular: 0.6 } })).toBeNull();
+  });
+
+  it('part of the way round, it points at the wall not seen yet', () => {
+    const { ev, live, pose } = walk(practiceRoom(), 0.4);
+    const g = guide({ live, ev, pose, tracking: true });
+    expect(g.tone).toBe('info');
+    expect(g.text).toMatch(/^The wall (ahead|on your left|on your right|behind you) has not been seen yet/);
+    expect(g.target).toBeDefined();
+    expect(g.coverage).toBeLessThan(0.9);
+  });
+
+  it('all the way round a room, it says the room is done', () => {
+    for (const room of [practiceRoom(), { polygon: rect(16, 9), wallHeightM: 4.5, doors: [], boxes: [] }]) {
+      const { ev, live, pose } = walk(room);
+      const g = guide({ live, ev, pose, tracking: true });
+      expect(g.tone).toBe('done');
+      expect(g.text).toBe('The whole room has been measured. Press Finish.');
+    }
+  });
+
+  it('a doorway nothing was seen through is pointed out, so the person looks through it', () => {
+    const room: SimRoom = { polygon: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 3.5 }, { x: 4.5, y: 3.5 }, { x: 4.5, y: 8 }, { x: 0, y: 8 }], wallHeightM: 2.7, doors: [{ edge: 1, from: 1.2, to: 2.2 }], boxes: [] };
+    const { ev, live, pose } = walk(room);
+    const g = guide({ live, ev, pose, tracking: true });
+    expect(g.text).toMatch(/if it is a doorway, look through it/);
+    expect(g.target!.x).toBeCloseTo(10, 0);
+    expect(g.target!.y).toBeGreaterThan(1.1);
+    expect(g.target!.y).toBeLessThan(2.3);
+  });
+
+  it('a wall hidden by tall cupboards is not asked for again and again', () => {
+    const room: SimRoom = { polygon: rect(8, 6), wallHeightM: 3, doors: [], boxes: [{ x0: 0.05, y0: 1.5, x1: 0.6, y1: 4.5, h: 2.0 }] };
+    const { ev, live, pose } = walk(room);
+    expect(guide({ live, ev, pose, tracking: true }).tone).toBe('done');
+  });
+});

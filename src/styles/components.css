@@ -556,3 +556,13 @@ details.why.info .why-body .btn { margin-top: 2px; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 14px; }
 .field-grid .wide { grid-column: span 2; }
 @media (max-width: 520px) { .field-grid .wide { grid-column: auto; } }
+
+/* SCAN-08: how much of the outline is measured, and an obvious "done" */
+.coverage { height: 6px; background: rgba(255, 255, 255, 0.22); border-radius: 3px; overflow: hidden; }
+.coverage > span { display: block; height: 100%; background: var(--signal); transition: width 0.4s; }
+.coverage > span.done { background: var(--olive); }
+.btn.primary.ready { background: var(--olive); border-color: var(--olive); box-shadow: 0 0 0 3px rgba(11, 122, 59, 0.35); }
+@media (prefers-reduced-motion: no-preference) {
+  .btn.primary.ready { animation: ready-pulse 1.6s ease-in-out infinite; }
+  @keyframes ready-pulse { 50% { box-shadow: 0 0 0 7px rgba(11, 122, 59, 0.12); } }
+}

@@ -13,6 +13,7 @@ import { useSensors } from '../sensors';
 import { EV, Ingest, keyX, keyY, type Evidence } from './evidence';
 import { reconstructRoom, type ScanResult } from './reconstruct';
 import { practiceRoom, simulateScan } from './simulate';
+import { guide, warning, type Guide } from './guide';
 import { DEPTH_GRID, startXrCapture, type ScanFrame, type XrCapture } from './xr';
 import { APP } from '../../constants';
 import { downloadText } from '../../utils/download';
@@ -29,7 +30,7 @@ type Stage = 'intro' | 'capture' | 'review';
 const SOURCE_NAME: Record<ScanSource, string> = { ar: 'AR room scan', practice: 'Practice scan (simulated room)', sweep: 'Trace from one spot' };
 
 /** The evidence seen from above: open space pale, walls dark, low things in brass, the path walked, the room found so far. */
-function drawEvidence(ctx: CanvasRenderingContext2D, w2s: (p: WorldPoint) => { x: number; y: number }, scale: number, ev: Evidence, res: ScanResult | null, pose: { x: number; y: number; heading?: number } | null): void {
+function drawEvidence(ctx: CanvasRenderingContext2D, w2s: (p: WorldPoint) => { x: number; y: number }, scale: number, ev: Evidence, res: ScanResult | null, pose: { x: number; y: number; heading?: number } | null, target?: WorldPoint): void {
   const f = Math.max(1, EV.freeCellM * scale);
   ctx.fillStyle = rgba(COLOURS.paperEdge, 0.9);
   for (const [k, n] of ev.free) {
@@ -69,6 +70,17 @@ function drawEvidence(ctx: CanvasRenderingContext2D, w2s: (p: WorldPoint) => { x
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
+  }
+  if (target) {
+    // where to look next (SCAN-08)
+    const t = w2s(target);
+    ctx.strokeStyle = COLOURS.vermillion;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, 14, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.setLineDash([]);
   }
   if (pose) {
@@ -128,6 +140,9 @@ export function RoomScan({ source }: { source: ScanSource }) {
   const [record, setRecord] = useState(false);
   const [names, setNames] = useState(readFieldNames);
   const [recStatus, setRecStatus] = useState('');
+  // SCAN-08: what to do next, from the last live fit; warnings that cannot wait are checked on every tick
+  const advice = useRef<Guide | null>(null);
+  const [guidance, setGuidance] = useState<Guide | null>(null);
   const phoneH = Number(heightStr);
   const heightOk = Number.isFinite(phoneH) && phoneH >= 0.5 && phoneH <= 2.5;
 
@@ -206,16 +221,20 @@ export function RoomScan({ source }: { source: ScanSource }) {
           } catch { /* aimed at or above the horizon: nothing to file */ }
         }
       } else {
+        const xp = capture.current?.status().pose;
         const last = ing.evidence.path[ing.evidence.path.length - 1];
-        pose.current = last ?? null;
+        pose.current = xp ?? last ?? null;
       }
       const now = performance.now();
       if (now - lastFit > 1400 && ing.evidence.wall.size > 30) {
         lastFit = now;
         liveRef.current = reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true });
         setLive(liveRef.current);
+        advice.current = guide({ live: liveRef.current, ev: ing.evidence, pose: source === 'sweep' ? null : pose.current, tracking: true });
       }
       const xs = capture.current?.status();
+      const urgent = warning({ tracking: xs ? xs.tracking : true, speed: xs?.speed }, advice.current?.coverage ?? 0);
+      setGuidance(urgent ?? advice.current);
       setStats({ samples: ing.evidence.samples, source: xs ? xs.source : source, tracking: xs ? xs.tracking : true, progress: sim.current ? sim.current.progress() : 0 });
       const c = mini.current;
       const ctx = c?.getContext('2d');
@@ -230,7 +249,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
           const y0 = Math.min(ev.minY, pose.current?.y ?? ev.minY) - pad, y1 = Math.max(ev.maxY, pose.current?.y ?? ev.maxY) + pad;
           const scale = Math.min(c.width / (x1 - x0), c.height / (y1 - y0));
           const ox = (c.width - (x1 - x0) * scale) / 2, oy = (c.height - (y1 - y0) * scale) / 2;
-          drawEvidence(ctx, (p) => ({ x: ox + (p.x - x0) * scale, y: c.height - oy - (p.y - y0) * scale }), scale, ev, liveRef.current, pose.current);
+          drawEvidence(ctx, (p) => ({ x: ox + (p.x - x0) * scale, y: c.height - oy - (p.y - y0) * scale }), scale, ev, liveRef.current, pose.current, advice.current?.target);
         }
       }
     }, 100);
@@ -361,13 +380,11 @@ export function RoomScan({ source }: { source: ScanSource }) {
   }
 
   if (stage === 'capture') {
-    const hint = !stats.tracking
-      ? 'Tracking lost. Move the phone slowly and point it at something with detail.'
-      : live?.ok
-        ? live.quality.measuredShare > 0.85
-          ? 'Most of the outline is measured. Check the doorways, then press Finish.'
-          : 'Go back to the red dashed walls: they are guesses until the camera has seen them.'
-        : live?.problem ?? (source === 'sweep' ? 'Hold Trace and run the crosshair along the foot of the walls.' : 'Point the camera at the walls and walk round the room.');
+    const hint = guidance && (live?.ok || guidance.tone === 'warn')
+      ? guidance.text
+      : live?.problem ?? (source === 'sweep' ? 'Hold Trace and run the crosshair along the foot of the walls.' : 'Point the camera at the walls and walk round the room.');
+    const done = guidance?.tone === 'done';
+    const coverage = Math.round((live?.ok ? live.quality.measuredShare : 0) * 100);
     return (
       <div className={`screen ${source === 'ar' ? 'ar-root' : 'scan'}`} ref={root} data-testid="room-capture">
         {source === 'sweep' ? (
@@ -384,7 +401,10 @@ export function RoomScan({ source }: { source: ScanSource }) {
               {stats.samples.toLocaleString('en-IN')} measurements
               {live?.ok ? <> · {live.polygon.length} corners · {live.quality.areaM2.toFixed(1)} m² · {Math.round(live.quality.measuredShare * 100)}% of the outline measured</> : null}
             </p>
-            <p className="scan-help" style={{ margin: 0 }}>{hint}</p>
+            <div className="coverage" data-testid="room-coverage" role="progressbar" aria-label="Share of the room's outline measured" aria-valuemin={0} aria-valuemax={100} aria-valuenow={coverage}>
+              <span style={{ width: `${coverage}%` }} className={done ? 'done' : ''} />
+            </div>
+            <p className={`scan-help${guidance?.tone === 'warn' ? ' warn-text' : ''}`} style={{ margin: 0 }} aria-live="polite" data-testid="room-hint">{hint}</p>
             {source === 'sweep' && !orientLive ? <p className="warn-text" style={{ margin: 0 }}>Waiting for the motion sensors…</p> : null}
             <div className="scan-actions">
               {source === 'sweep' ? (
@@ -399,7 +419,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
                 </button>
               ) : null}
               <button className="btn small" onClick={() => { stopAll(); setStage('intro'); }}>Cancel</button>
-              <button className="btn primary" onClick={finish} data-testid="room-finish">Finish</button>
+              <button className={`btn primary${done ? ' ready' : ''}`} onClick={finish} data-testid="room-finish">{done ? 'Finish ✓' : 'Finish'}</button>
             </div>
           </div>
         </div>

@@ -40,6 +40,10 @@ export interface XrStatus {
   source: 'depth' | 'rays';
   tracking: boolean;
   frames: number;
+  /** where the phone is and where its camera looks (plan coordinates, radians anticlockwise from +x) */
+  pose?: { x: number; y: number; heading: number };
+  /** recent movement, smoothed: metres a second and radians a second */
+  speed?: { linear: number; angular: number };
 }
 
 export interface XrCapture {
@@ -143,6 +147,7 @@ export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: (
   const st: XrStatus = { source: 'rays', tracking: false, frames: 0 };
   let ended = false;
   let last = 0;
+  let lastT = 0;
   session.addEventListener('end', () => { if (!ended) { ended = true; onEnd(); } });
   const onFrame = (time: number, frame: XrFrame) => {
     if (ended) return;
@@ -159,6 +164,19 @@ export async function startXrCapture(root: HTMLElement, ingest: Ingest, onEnd: (
     last = now;
     const cam = view.transform.position;
     const f: ScanFrame = { t: now, cam: [cam.x, cam.y, cam.z] };
+    // the camera looks along its -z axis; plan coordinates are (x, -z)
+    const Mv = view.transform.matrix;
+    const here = { x: cam.x, y: -cam.z, heading: Math.atan2(Mv[10]!, -Mv[8]!) };
+    if (st.pose) {
+      const dt = Math.max(0.03, (now - lastT) / 1000);
+      let dh = here.heading - st.pose.heading;
+      while (dh > Math.PI) dh -= 2 * Math.PI;
+      while (dh < -Math.PI) dh += 2 * Math.PI;
+      const lin = Math.hypot(here.x - st.pose.x, here.y - st.pose.y) / dt, ang = Math.abs(dh) / dt;
+      st.speed = st.speed ? { linear: 0.7 * st.speed.linear + 0.3 * lin, angular: 0.7 * st.speed.angular + 0.3 * ang } : { linear: lin, angular: ang };
+    }
+    st.pose = here;
+    lastT = now;
     let depth: XrDepth | null | undefined;
     try { depth = frame.getDepthInformation?.(view); } catch { depth = null; }
     if (depth) {

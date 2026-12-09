@@ -8,6 +8,10 @@ test('practice scan: a simulated room is scanned, reviewed and becomes an editab
   await expect(page.getByTestId('room-capture')).toBeVisible();
   await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
   await expect(page.getByTestId('room-stats')).toContainText(/6 corners/);
+  // SCAN-08: when the whole outline is measured it says so, and Finish says it is ready
+  await expect(page.getByTestId('room-hint')).toHaveText('The whole room has been measured. Press Finish.', { timeout: 10_000 });
+  await expect(page.getByTestId('room-finish')).toHaveText('Finish ✓');
+  expect(Number(await page.getByTestId('room-coverage').getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(90);
   await page.screenshot({ path: 'test-results/screens/roomscan-capture.png' });
   await page.getByTestId('room-finish').click();
   const review = page.getByTestId('room-review');

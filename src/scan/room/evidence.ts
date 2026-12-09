@@ -97,14 +97,14 @@ export class Evidence {
     return (this.wall.get(k)?.n ?? 0) >= 0.3 || (this.low.get(k) ?? 0) >= 0.6;
   }
 
-  /** Is there wall-band or low evidence within `r` cells of (x, y)? */
-  hasSurface(x: number, y: number, r = 2, includeLow = true): boolean {
+  /** Is there wall-band (or, if asked, low or above-door) evidence within `r` cells of (x, y)? */
+  hasSurface(x: number, y: number, r = 2, includeLow = true, includeHigh = false): boolean {
     const ix = Math.floor(x / EV.cellM);
     const iy = Math.floor(y / EV.cellM);
     for (let a = -r; a <= r; a++)
       for (let b = -r; b <= r; b++) {
         const k = cellKey(ix + a, iy + b);
-        if (this.wall.has(k) || (includeLow && (this.low.get(k) ?? 0) >= 1)) return true;
+        if (this.wall.has(k) || (includeLow && (this.low.get(k) ?? 0) >= 1) || (includeHigh && this.high.has(k))) return true;
       }
     return false;
   }

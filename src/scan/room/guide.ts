@@ -1,0 +1,107 @@
+/**
+ * SCAN-08. What to tell the person scanning, one thing at a time, in order of what matters: tracking lost, moving too
+ * fast, a wall not seen yet (and which way to turn for it), part of a wall where nothing was seen (a doorway is
+ * recognised only by looking through it), and when the room is complete, that it is. Pure: the capture screen calls
+ * it about once a second with the live fit, the evidence and the phone's position.
+ */
+import type { WorldPoint } from '../../types';
+import type { Evidence } from './evidence';
+import { wallSteps, type ScanResult } from './reconstruct';
+
+export interface GuideInput {
+  /** the live fit of the outline (null before there is one) */
+  live: ScanResult | null;
+  ev: Evidence;
+  /** where the phone is, plan coordinates; heading = direction the camera looks, radians anticlockwise from +x */
+  pose: { x: number; y: number; heading?: number } | null;
+  tracking: boolean;
+  /** recent movement of the phone: metres a second, and radians a second of turning */
+  speed?: { linear: number; angular: number };
+}
+
+export type GuideTone = 'info' | 'warn' | 'done';
+export interface Guide {
+  tone: GuideTone;
+  text: string;
+  /** share of the outline backed by measurements, 0..1 */
+  coverage: number;
+  /** where to look next, plan coordinates */
+  target?: WorldPoint;
+}
+
+/** Walking faster than this, or turning faster than this, blurs the walls and loses tracking. */
+export const TOO_FAST = { linearMps: 1.0, angularRadps: 1.6 } as const;
+/** A wall counts as seen when this share of it is backed by measurements; the room is done at this coverage. */
+export const SEEN_SUPPORT = 0.6;
+export const DONE_COVERAGE = 0.9;
+/** A stretch of a seen wall where nothing was seen, this long or longer, is worth a look. */
+const GAP_STEPS = 6;
+
+/** "ahead", "on your left", "on your right" or "behind you", from where the camera looks to where the target is. */
+export function direction(pose: { x: number; y: number; heading?: number } | null, at: WorldPoint): string | null {
+  if (!pose || pose.heading === undefined) return null;
+  let d = Math.atan2(at.y - pose.y, at.x - pose.x) - pose.heading;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  const deg = (Math.abs(d) * 180) / Math.PI;
+  if (deg <= 35) return 'ahead';
+  if (deg >= 145) return 'behind you';
+  return d > 0 ? 'on your left' : 'on your right';
+}
+
+/** The warnings that cannot wait (cheap: checked on every frame). */
+export function warning(g: Pick<GuideInput, 'tracking' | 'speed'>, coverage = 0): Guide | null {
+  if (!g.tracking) return { tone: 'warn', coverage, text: 'Tracking lost. Hold still for a moment, then move slowly with the camera on something with detail, in good light.' };
+  if (g.speed && (g.speed.linear > TOO_FAST.linearMps || g.speed.angular > TOO_FAST.angularRadps)) {
+    return { tone: 'warn', coverage, text: g.speed.angular > TOO_FAST.angularRadps ? 'Turn more slowly: the walls blur when the phone swings fast.' : 'Walk more slowly: the walls blur when the phone moves fast.' };
+  }
+  return null;
+}
+
+export function guide(g: GuideInput): Guide {
+  const coverage = g.live?.ok ? g.live.quality.measuredShare : 0;
+  const w = warning(g, coverage);
+  if (w) return w;
+  if (!g.live?.ok) return { tone: 'info', coverage, text: g.live?.problem ?? 'Point the camera at the walls and move slowly round the room.' };
+
+  const where = (at: WorldPoint, fallback: string) => { const d = direction(g.pose, at); return d ? `the wall ${d}` : fallback; };
+  // 1. the wall with the most still unseen
+  let worst: { at: WorldPoint; unseenM: number } | null = null;
+  for (const e of g.live.edges) {
+    const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+    if (!(e.inferred || e.support < SEEN_SUPPORT)) continue;
+    const unseenM = len * (1 - (e.inferred ? 0 : e.support));
+    if (unseenM >= 0.5 && (!worst || unseenM > worst.unseenM)) worst = { at: { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }, unseenM };
+  }
+  if (worst) {
+    const w = where(worst.at, 'the red dashed wall');
+    return { tone: 'info', coverage, target: worst.at, text: `${w[0]!.toUpperCase()}${w.slice(1)} has not been seen yet: point the camera at it${direction(g.pose, worst.at) === 'behind you' ? ' (turn round)' : ''}.` };
+  }
+  // 2. a stretch of a seen wall where nothing was seen: a doorway looked past, or a patch of wall not yet seen
+  let gap: { at: WorldPoint; n: number } | null = null;
+  for (const e of g.live.edges) {
+    const st = wallSteps(g.ev, e);
+    const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) || 1;
+    const ux = (e.b.x - e.a.x) / len, uy = (e.b.y - e.a.y) / len;
+    // furniture standing in front of the wall hides it: that stretch is as seen as it can be
+    const hidden = (k: number) => {
+      const px = e.a.x + ux * (k * 0.1 + 0.05), py = e.a.y + uy * (k * 0.1 + 0.05);
+      return [0.3, 0.6, 0.9].some((d) => g.ev.surfaceAt(px - uy * d, py + ux * d));
+    };
+    let run = 0;
+    for (let k = 0; k <= st.length; k++) {
+      if (k < st.length && st[k] === '?' && !hidden(k)) { run++; continue; }
+      if (run >= GAP_STEPS) {
+        const mid = ((k - run / 2) * 0.1) / len;
+        if (!gap || run > gap.n) gap = { at: { x: e.a.x + (e.b.x - e.a.x) * mid, y: e.a.y + (e.b.y - e.a.y) * mid }, n: run };
+      }
+      run = 0;
+    }
+  }
+  if (gap) {
+    const w = where(gap.at, 'one of the walls');
+    return { tone: 'info', coverage, target: gap.at, text: `Part of ${w} has not been seen. Point the camera at it; if it is a doorway, look through it for a moment so it is recognised.` };
+  }
+  if (coverage >= DONE_COVERAGE) return { tone: 'done', coverage, text: 'The whole room has been measured. Press Finish.' };
+  return { tone: 'info', coverage, text: 'Keep going round the room, slowly, with the camera on the walls.' };
+}

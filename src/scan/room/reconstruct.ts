@@ -118,6 +118,27 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
 export const RECONSTRUCTION_VERSION = 4;
 
+/**
+ * Each 10 cm along a wall of the outline (counter-clockwise, so outward is to the right): a surface was seen there at
+ * some height ('#'), no surface but open space seen beyond it ('o', a doorway), or neither ('?', not seen yet).
+ */
+export function wallSteps(ev: Evidence, e: { a: WorldPoint; b: WorldPoint }): string[] {
+  const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+  const dx = (e.b.x - e.a.x) / (len || 1), dy = (e.b.y - e.a.y) / (len || 1);
+  const ox = dy, oy = -dx;
+  const steps = Math.floor(len / 0.1);
+  const state: string[] = [];
+  for (let k = 0; k <= steps; k++) {
+    const px = e.a.x + dx * (k * 0.1 + 0.05), py = e.a.y + dy * (k * 0.1 + 0.05);
+    // a surface anywhere across the thickness of the wall line, at this exact spot along it
+    let surface = false;
+    for (let c = -3; c <= 3 && !surface; c++) surface = ev.surfaceAt(px + ox * c * 0.05, py + oy * c * 0.05);
+    const beyond = ev.isFree(px + ox * 0.35, py + oy * 0.35) || ev.isFree(px + ox * 0.55, py + oy * 0.55);
+    state.push(surface ? '#' : beyond ? 'o' : '?');
+  }
+  return state;
+}
+
 export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): ScanResult {
   const squareUp = opts.squareUp !== false;
   // ---- wall points ----
@@ -493,7 +514,8 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const steps = Math.max(1, Math.round(len / 0.1));
     let hit = 0;
-    for (let k = 0; k <= steps; k++) { const t = k / steps; if (ev.hasSurface(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 2, false)) hit++; }
+    // a wall seen only above tall furniture is measured too
+    for (let k = 0; k <= steps; k++) { const t = k / steps; if (ev.hasSurface(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 2, false, true)) hit++; }
     const support = hit / (steps + 1);
     edges.push({ a, b, support, inferred: support < 0.35 });
     totalLen += len;
@@ -515,20 +537,10 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
     const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
     if (len < 0.7) return;
     const dx = (e.b.x - e.a.x) / len, dy = (e.b.y - e.a.y) / len;
-    const ox = dy, oy = -dx; // outward (polygon is counter-clockwise)
     const steps = Math.floor(len / 0.1);
-    // each 10 cm of the wall: a surface ('#'), no surface with open space seen beyond ('o'), or no surface and
-    // nothing seen beyond ('?'). A doorway is a stretch without surfaces, mostly open beyond: a spot here and there
-    // where nothing happened to be seen through it does not split it, and unseen ends are trimmed off.
-    const state: string[] = [];
-    for (let k = 0; k <= steps; k++) {
-      const px = e.a.x + dx * (k * 0.1 + 0.05), py = e.a.y + dy * (k * 0.1 + 0.05);
-      // a surface anywhere across the thickness of the wall line, at this exact spot along it
-      let surface = false;
-      for (let c = -3; c <= 3 && !surface; c++) surface = ev.surfaceAt(px + ox * c * 0.05, py + oy * c * 0.05);
-      const beyond = ev.isFree(px + ox * 0.35, py + oy * 0.35) || ev.isFree(px + ox * 0.55, py + oy * 0.55);
-      state.push(surface ? '#' : beyond ? 'o' : '?');
-    }
+    // A doorway is a stretch without surfaces, mostly open beyond: a spot here and there where nothing happened to be
+    // seen through it does not split it, and unseen ends are trimmed off.
+    const state = wallSteps(ev, e);
     const accept = (r0: number, r1: number) => {
       // trim the unseen ends: the doorway is from its first to its last open spot, unless the unseen end is short
       // (30 cm or less) and ends at a jamb that was seen: that is the doorway's edge seen at a slant
