@@ -24,6 +24,23 @@ test.describe('Space capture (SCAN-23)', () => {
     await page.getByTestId('space-use').click();
     await page.waitForURL('**/mark');
     await expect(page.getByTestId('plan-canvas')).toBeVisible();
+
+    // SCAN-24: in 3-D, a wall tapped says its length was measured by the device
+    const gl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!gl2, 'no WebGL2 in this browser: the 3-D view is tested elsewhere');
+    await page.getByTestId('editor-view-3d').click();
+    const host = page.getByTestId('view3d');
+    await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
+    await page.getByTestId('view3d-top').click();
+    await expect.poll(async () => Number(await host.getAttribute('data-polar'))).toBeLessThan(2);
+    const panel = page.getByTestId('view3d-inspect');
+    await expect.poll(async () => {
+      // the top of the living room's far wall (plan y about 4.61; the near one is faded by the dollhouse), from above
+      const at = await host.evaluate((el) => (el as HTMLElement & { project: (x: number, y: number, z: number) => { x: number; y: number } }).project(3, 4.61, 2.69));
+      await page.getByTestId('view3d-canvas').click({ position: at });
+      return (await panel.textContent()) ?? '';
+    }, { timeout: 30_000, intervals: [300, 600, 1000] }).toMatch(/Length6\.\d\d m \(measured by device scan\)/);
+    await expect(panel).toContainText('Height2.70 m (measured by device scan)');
   });
 
   test('a capture of two floors offers the choice; a file that is not a capture is refused in words', async ({ page }) => {

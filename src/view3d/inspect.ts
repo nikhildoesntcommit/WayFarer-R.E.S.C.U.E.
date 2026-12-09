@@ -9,6 +9,7 @@ import { exitNames } from '../analysis/analyse';
 import { SIM } from '../constants';
 import { boundingBox, polygonArea } from '../utils/geo';
 import type { Plan, WallKind } from '../types';
+import { heightMeasured, MEASURED_LABEL, openingMeasured, wallMeasured } from '../scan/roomplan/measured';
 
 export type PickKind = 'wall' | 'door' | 'window' | 'furniture' | 'floor' | 'stairs' | 'ramp';
 
@@ -24,7 +25,7 @@ const m = (v: number, d = 2) => `${v.toFixed(d)} m`;
 export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, level = 0): Inspected | null {
   const L = model.levels[level];
   const H = L?.heightM ?? DEFAULTS.levelHeightM;
-  const heightNote = plan.container?.heightM === undefined ? `${m(H)} (drawn: the plan records no height; the default)` : `${m(H)} (the level's height)`;
+  const heightNote = plan.container?.heightM === undefined ? `${m(H)} (drawn: the plan records no height; the default)` : heightMeasured(plan) ? `${m(H)} (${MEASURED_LABEL})` : `${m(H)} (the level's height)`;
   if (kind === 'wall') {
     const pieces = (plan.wallSegments ?? []).filter((s) => s.id === id);
     if (!pieces.length) return null;
@@ -34,7 +35,7 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
     return {
       title: w.curve ? 'Curved wall' : WALL_KIND[w.kind ?? 'solid'],
       rows: [
-        ['Length', m(len)],
+        ['Length', pieces.length === 1 && wallMeasured(plan, id) ? `${m(len)} (${MEASURED_LABEL})` : m(len)],
         ['Thickness', `${m(w.thicknessM ?? SIM.wallThicknessM)}${w.thicknessM === undefined ? ' (default)' : ''}`],
         ['Height', heightNote],
         ['Openings in it', openings.length ? openings.map((o) => (o.kind === 'door' ? (o.isExit ? 'exit' : 'door') : 'window')).join(', ') : 'none'],
@@ -49,7 +50,7 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
     return {
       title: name,
       rows: [
-        ['Clear width', m(d.widthM)],
+        ['Clear width', openingMeasured(plan, id).span ? `${m(d.widthM)} (the opening, ${MEASURED_LABEL}; the clear width past the leaf can be smaller)` : m(d.widthM)],
         ['Kind', DOOR_TYPES[d.doorType ?? 'opening'].label],
         ['Leads', d.isExit ? 'outside (a final exit)' : 'between rooms'],
         ['Height drawn', `${m(o.headM)} (the plan records no door height)`],
@@ -64,8 +65,8 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
     return {
       title: 'Window',
       rows: [
-        ['Width', m(w.widthM)],
-        ['Sill', w.sillM === undefined ? `${m(o.sillM)} (drawn: no sill height recorded)` : m(w.sillM)],
+        ['Width', openingMeasured(plan, id).span ? `${m(w.widthM)} (${MEASURED_LABEL})` : m(w.widthM)],
+        ['Sill', w.sillM === undefined ? `${m(o.sillM)} (drawn: no sill height recorded)` : openingMeasured(plan, id).sill ? `${m(w.sillM)} (${MEASURED_LABEL})` : m(w.sillM)],
         ['Head drawn', `${m(o.headM)} (the plan records no window head)`],
       ],
     };

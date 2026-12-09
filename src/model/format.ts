@@ -122,7 +122,7 @@ export const levelSchema: Desc = obj({
   underlay,
   moreUnderlays: arr(underlay, 8, 'Further pictures on the same level (optional).'),
   scan,
-  scanEvidence: str(LIMITS.underlayBytes * 2, 'SCAN-02: the room scan\'s evidence grids (format wayfarer-scan-evidence), from which the walls can be drawn again. Measurements only, never a picture.', '^\\{"format":"wayfarer-scan-evidence"'),
+  scanEvidence: str(LIMITS.underlayBytes * 2, 'SCAN-02: the room scan\'s evidence grids (format wayfarer-scan-evidence), or SCAN-23: the Space capture (format wayfarer-roomplan), from which the walls can be drawn again. Measurements only, never a picture.', '^\\{"format":"wayfarer-(scan-evidence|roomplan)"'),
   extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
 }, ['heightM', 'metresPerCell', 'wallPolygons', 'underlay', 'scan', 'scanEvidence', 'extras', 'assemblyAreas', 'windows', 'rooms', 'annotations', 'northDeg', 'moreUnderlays']);
 

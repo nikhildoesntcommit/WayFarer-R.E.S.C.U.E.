@@ -1336,10 +1336,10 @@
                   ]
                 },
                 "scanEvidence": {
-                  "description": "SCAN-02: the room scan's evidence grids (format wayfarer-scan-evidence), from which the walls can be drawn again. Measurements only, never a picture.",
+                  "description": "SCAN-02: the room scan's evidence grids (format wayfarer-scan-evidence), or SCAN-23: the Space capture (format wayfarer-roomplan), from which the walls can be drawn again. Measurements only, never a picture.",
                   "type": "string",
                   "maxLength": 16777216,
-                  "pattern": "^\\{\"format\":\"wayfarer-scan-evidence\""
+                  "pattern": "^\\{\"format\":\"wayfarer-(scan-evidence|roomplan)\""
                 },
                 "extras": {
                   "description": "Anything a later version stored here. Kept, never interpreted."

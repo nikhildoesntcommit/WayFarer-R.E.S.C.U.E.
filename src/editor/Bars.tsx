@@ -14,6 +14,7 @@ import { isRoomId, roomPoint } from './rooms';
 import { thicknessOf } from '../draw/walls';
 import { evalExpr } from '../utils/expr';
 import type { EditorMode } from './types';
+import { heightMeasured, MEASURED_LABEL, openingMeasured, wallMeasured } from '../scan/roomplan/measured';
 
 const fmtEst = (s: number) => (s >= 120 ? `${(s / 60).toFixed(1)} min` : `${Math.round(s)} s`);
 
@@ -103,6 +104,7 @@ function WallNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; edit:
         <button className="btn small" data-testid="wall-straighten" onClick={() => edit((p) => rebuildPlan(rebendCurve(p, id, 0, () => uid('wall'))), 'Straighten wall')}>Straighten</button>
       </> : <>
         <NumberField label="Length" unit="m" value={len} min={0.1} max={1000} testId="wall-length" onSet={(v) => edit((p) => rebuildPlan(setWallLength(p, id, v)), 'Set wall length', `length:${id}`)} />
+        <Measured on={wallMeasured(plan, id)} />
         <NumberField label="Angle" unit="°" value={ang} digits={1} min={-360} max={720} testId="wall-angle" onSet={setAngle} />
         <NumberField label="Start x" unit="m" value={wall.a.x} testId="wall-x" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: v, y: wall.a.y })), 'Move corner')} />
         <NumberField label="y" unit="m" value={wall.a.y} testId="wall-y" onSet={(v) => edit((p) => rebuildPlan(moveVertex(p, wall.a, { x: wall.a.x, y: v })), 'Move corner')} />
@@ -155,11 +157,17 @@ function OpeningNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; ed
     <span className="seg" data-testid="opening-inspector">
       <NumberField label="From the wall's start" unit="m" value={sp.offsetM} min={0} max={sp.wallM} testId="opening-offset" onSet={(v) => set(v, sp.widthM)} />
       <NumberField label="Width" unit="m" value={sp.widthM} min={door ? 0.3 : 0.1} max={sp.wallM} testId="opening-width" onSet={(v) => set(Math.min(sp.offsetM, sp.wallM - v), v)} />
+      <Measured on={openingMeasured(plan, id).span} />
       {win ? <NumberField label="Sill" unit="m" value={win.sillM ?? 0.9} min={0} max={5} testId="window-sill"
         onSet={(v) => edit((p) => ({ ...p, windows: (p.windows ?? []).map((x) => (x.id === id ? { ...x, sillM: v } : x)) }), 'Window sill', `sill:${id}`)} /> : null}
       {win ? <button className="btn small danger" onClick={remove}>Delete window</button> : null}
     </span>
   );
+}
+
+/** SCAN-24: said next to a figure that is still as the device measured it (a Space capture); gone once it is changed. */
+function Measured({ on }: { on: boolean }) {
+  return on ? <span className="muted small" data-testid="measured-tag" title="This figure comes from the Space capture and has not been changed since">{MEASURED_LABEL}</span> : null;
 }
 
 /** A text field applied on Enter or when left. */
@@ -189,6 +197,7 @@ function RoomNumbers({ plan, id, edit }: { plan: Plan; id: string; edit: Edit })
         <option value="other">Other</option>
       </select>
       <NumberField label="Height" unit="m" value={r.info?.heightM ?? 3} min={1} max={100} testId="room-height" onSet={(v) => set({ heightM: v }, 'Room height')} />
+      <Measured on={!!r.info && heightMeasured(plan, r.info.id)} />
       <span className="muted" data-testid="room-size">{r.areaM2.toFixed(1)} m² · perimeter {r.perimeterM.toFixed(1)} m</span>
     </span>
   );

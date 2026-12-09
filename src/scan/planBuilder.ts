@@ -6,6 +6,8 @@ import type { ScanResult } from './room/reconstruct';
 import type { Plan, ScanInfo, WorldPoint, WorldPolygon } from '../types';
 import { scanInfoFromRoom, thisDevice } from './scanInfo';
 import { polygonArea } from '../utils/geo';
+import { redrawFromCapture } from './roomplan/convert';
+import { hasCaptureEvidence } from './roomplan/measured';
 
 /**
  * The outline moved outwards by `d` metres, each wall parallel to itself, corners mitred (a corner sharper than about
@@ -119,6 +121,7 @@ export function buildScannedPlan(scan: ScanResult, o: { doors: boolean[]; furnit
  */
 export function reprocessScan(plan: Plan): { plan: Plan } | { problem: string } {
   if (!plan.scanEvidence || !plan.scanInfo) return { problem: 'This plan has no stored scan evidence to draw it again from.' };
+  if (hasCaptureEvidence(plan)) return redrawFromCapture(plan);
   let scan: ScanResult;
   try {
     scan = reconstructRoom(parseEvidence(plan.scanEvidence), { squareUp: plan.scanInfo.squared ?? true });

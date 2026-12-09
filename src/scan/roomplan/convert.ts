@@ -19,7 +19,7 @@ import { loadPlan } from '../../model/load';
 import { planFileText } from '../../model/load';
 import type { Door, Plan, RoomInfo, SpeedZone, WallSegment, WindowOpening, WorldPoint, WorldPolygon } from '../../types';
 import { closestOnSegment, dist, pointInPolygon, polygonArea, polygonCentroid } from '../../utils/geo';
-import { storiesOf, type RoomPlanCapture, type RPSurface } from './capture';
+import { parseCapture, RoomPlanFormatError, storiesOf, type RoomPlanCapture, type RPSurface } from './capture';
 
 export const SPACE_METHOD = 'Space capture (RoomPlan, LiDAR)';
 /** wall ends closer than this are joined (RoomPlan leaves a few centimetres between walls; half-wall moves add more) */
@@ -207,6 +207,10 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
     },
   });
 
+  // the capture is kept with the plan (in a fixed order, starting with its format): what was measured, by id (B2), and
+  // what the walls can be drawn again from
+  plan = { ...plan, scanEvidence: JSON.stringify(cap) };
+
   // ---- through the project file's validator, as every imported plan is ----
   plan = loadPlan(JSON.parse(planFileText(plan))).plan;
   const report: ConvertReport = {
@@ -214,6 +218,45 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
     joined, dropped, assumed, issues: drawingIssues(plan).map((i) => i.text), lowConfidence,
   };
   return { plan, report };
+}
+
+/**
+ * SCAN-24. "Redraw walls from scan" for a Space capture: the walls, doors, windows, furniture, stairs and rooms drawn
+ * again from the capture kept with the plan, with the current converter. Ids are RoomPlan's, so what was set on a door
+ * (its kind, swing, locking, capacity), a room's name and use, and everything else marked on the plan are kept.
+ */
+export function redrawFromCapture(plan: Plan): { plan: Plan } | { problem: string } {
+  let cap: RoomPlanCapture;
+  try {
+    cap = parseCapture(JSON.parse(plan.scanEvidence ?? ''));
+  } catch (e) {
+    return { problem: e instanceof RoomPlanFormatError ? e.message : 'The stored capture could not be read.' };
+  }
+  const m = /^story-(-?\d+)$/.exec(plan.container?.levelId ?? '');
+  const capIds = new Set([...cap.objects].map((o) => o.id));
+  const fresh = convertCapture(cap, { story: m ? Number(m[1]) : undefined, furniture: (plan.obstacleIds ?? []).some((id) => capIds.has(id)) }).plan;
+  const oldDoor = new Map(plan.doors.map((d) => [d.id, d]));
+  const oldRoom = new Map((plan.rooms ?? []).map((r) => [r.id, r]));
+  const doors = fresh.doors.map((d) => {
+    const o = oldDoor.get(d.id);
+    if (!o) return d;
+    const { id: _i, wallId: _w, startWorld: _s, endWorld: _e, widthM: _wd, isExit: _x, ...settings } = o;
+    return { ...d, ...settings };
+  });
+  return {
+    plan: rebuildPlan({
+      ...plan,
+      wallSegments: fresh.wallSegments,
+      buildingPerimeterWorld: fresh.buildingPerimeterWorld,
+      doors,
+      windows: fresh.windows,
+      obstaclesWorld: fresh.obstaclesWorld, obstacleLabels: fresh.obstacleLabels, obstacleIds: fresh.obstacleIds,
+      zones: [...(plan.zones ?? []).filter((z) => !capIds.has(z.id)), ...(fresh.zones ?? [])],
+      rooms: (fresh.rooms ?? []).map((r) => { const o = oldRoom.get(r.id); return o ? { ...r, label: o.label, ...(o.use ? { use: o.use } : {}) } : r; }),
+      scanInfo: { ...fresh.scanInfo!, capturedAt: plan.scanInfo?.capturedAt ?? fresh.scanInfo!.capturedAt },
+      updatedAt: Date.now(),
+    }),
+  };
 }
 
 /**
