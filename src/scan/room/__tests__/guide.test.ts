@@ -61,4 +61,17 @@ describe('guidance while scanning (SCAN-08)', () => {
     const { ev, live, pose } = walk(room);
     expect(guide({ live, ev, pose, tracking: true }).tone).toBe('done');
   });
+
+  it('a doorway by a corner, half seen through, is pointed out rather than "keep going"', () => {
+    const room: SimRoom = { polygon: rect(3.5, 3), wallHeightM: 2.6, doors: [{ edge: 0, from: 0.3, to: 1.15 }], boxes: [{ x0: 2.4, y0: 2.2, x1: 3.4, y1: 2.9, h: 0.75 }] };
+    for (const seed of [1, 2, 3]) {
+      const ing = new Ingest();
+      const s = simulateScan(room, ing, { seed, inset: 0.7 });
+      while (!s.step(50)) { /* walk */ }
+      const g = guide({ live: reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true }), ev: ing.evidence, pose: s.pose(), tracking: true });
+      expect(g.text).toMatch(/if it is a doorway, look through it/);
+      expect(g.target!.x).toBeGreaterThan(0.3);
+      expect(g.target!.x).toBeLessThan(1.15);
+    }
+  });
 });

@@ -91,14 +91,16 @@ export function guide(g: GuideInput): Guide {
       const px = e.a.x + ux * (k * 0.1 + 0.05), py = e.a.y + uy * (k * 0.1 + 0.05);
       return [0.3, 0.6, 0.9].some((d) => g.ev.surfaceAt(px - uy * d, py + ux * d));
     };
-    let run = 0;
+    // a stretch with no surface where at least GAP_STEPS spots were not seen at all (spots seen through, 'o', do not
+    // break it: a doorway half seen through is exactly what needs another look)
+    let run = 0, unseen = 0;
     for (let k = 0; k <= st.length; k++) {
-      if (k < st.length && st[k] === '?' && !hidden(k)) { run++; continue; }
-      if (run >= GAP_STEPS) {
+      if (k < st.length && st[k] !== '#' && !hidden(k)) { run++; if (st[k] === '?') unseen++; continue; }
+      if (unseen >= GAP_STEPS) {
         const mid = ((k - run / 2) * 0.1) / len;
-        if (!gap || run > gap.n) gap = { at: { x: e.a.x + (e.b.x - e.a.x) * mid, y: e.a.y + (e.b.y - e.a.y) * mid }, n: run };
+        if (!gap || unseen > gap.n) gap = { at: { x: e.a.x + (e.b.x - e.a.x) * mid, y: e.a.y + (e.b.y - e.a.y) * mid }, n: unseen };
       }
-      run = 0;
+      run = 0; unseen = 0;
     }
   }
   if (gap) {
@@ -106,5 +108,15 @@ export function guide(g: GuideInput): Guide {
     return { tone: 'info', coverage, target: gap.at, text: `Part of ${w} has not been seen. Point the camera at it; if it is a doorway, look through it for a moment so it is recognised.` };
   }
   if (coverage >= DONE_COVERAGE) return { tone: 'done', coverage, text: 'The whole room has been measured. Press Finish.' };
+  // not done, nothing glaring: the wall least measured
+  let thin: { at: WorldPoint; support: number } | null = null;
+  for (const e of g.live.edges) {
+    if (Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) < 0.8) continue;
+    if (!thin || e.support < thin.support) thin = { at: { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }, support: e.support };
+  }
+  if (thin) {
+    const w = where(thin.at, 'the wall with the fewest measurements');
+    return { tone: 'info', coverage, target: thin.at, text: `Nearly done. Sweep the camera slowly along ${w}, from one corner to the other.` };
+  }
   return { tone: 'info', coverage, text: 'Keep going round the room, slowly, with the camera on the walls.' };
 }
