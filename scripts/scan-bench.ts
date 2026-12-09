@@ -112,6 +112,7 @@ const sep = '|---|---|---|---|---|---|---|---|---|---|---|---|';
 const row = (label: string, s: ReturnType<typeof summary>) => `| ${label} | ${s.runs} | ${s.failed} | ${f1(s.wallMedCm)} / ${f1(s.wall95Cm)} / ${f1(s.wallMaxCm)} | ${s.missingWalls} | ${f1(s.areaMedPct)} % / ${f1(s.area95Pct)} % | ${f1(s.angleMedDeg)} / ${f1(s.angle95Deg)} | ${s.doorsFound} of ${s.doorsTotal} | ${s.invented} | ${f1(s.doorWidthMedCm)} | ${f1(s.doorPos95Cm)} | ${s.met} of ${s.runs} |`;
 const lines = [head, sep, ...rooms.map((r) => row(r.id, summary(runs.filter((x) => x.room === r.id)))), row('**all**', summary(runs))];
 console.log(lines.join('\n'));
+if (arg('widths') !== undefined) { const w = runs.flatMap((r) => r.c?.doors.found.map((d) => Math.round(d.widthErrorM * 100)) ?? []); const h = new Map<number, number>(); for (const v of w) h.set(v, (h.get(v) ?? 0) + 1); console.log('door width error (cm): count', JSON.stringify([...h].sort((a, b) => a[0] - b[0]))); }
 for (const r of runs.filter((x) => !x.c)) console.log(`no room: ${r.room} noise ${r.noise} seed ${r.seed}: ${r.problem}`);
 console.log(`mean time per scan (simulation + reconstruction + plan): ${summary(runs).ms.toFixed(0)} ms`);
 

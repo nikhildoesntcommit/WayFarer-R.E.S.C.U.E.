@@ -116,7 +116,7 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 3;
+export const RECONSTRUCTION_VERSION = 4;
 
 export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): ScanResult {
   const squareUp = opts.squareUp !== false;
@@ -531,18 +531,21 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
     }
     const accept = (r0: number, r1: number) => {
       // trim the unseen ends: the doorway is from its first to its last open spot, unless the unseen end is short
-      // (20 cm or less, up to the jamb), which is the doorway's edge seen at a slant
+      // (30 cm or less) and ends at a jamb that was seen: that is the doorway's edge seen at a slant
       let s0 = r0, s1 = r1;
       while (s0 <= s1 && state[s0] !== 'o') s0++;
       while (s1 >= s0 && state[s1] !== 'o') s1--;
       if (s0 > s1) return;
-      if (s0 - r0 <= 2) s0 = r0;
-      if (r1 - s1 <= 2) s1 = r1;
+      if (s0 - r0 <= 3 && state[r0 - 1] === '#') s0 = r0;
+      if (r1 - s1 <= 3 && state[r1 + 1] === '#') s1 = r1;
       let open = 0;
       for (let k = s0; k <= s1; k++) if (state[k] === 'o') open++;
       if (open < 0.6 * (s1 - s0 + 1)) return;
-      const width = Math.round(((s1 - s0 + 1) * 0.1) / 0.05) * 0.05;
-      if (width >= 0.6 && width <= 3.2 && s0 > 1 && s1 < steps - 1) {
+      // the 10 cm step holding each jamb reads as wall, so the open steps miss on average half a step at each side;
+      // 5 cm back makes the error even either way (simulated rooms: -5 or +5 cm in 78 of 85 doors). A reading of
+      // 55 cm is a real door seen only in part: no doorway is that narrow, and missing one is worse than a narrow one.
+      const width = Math.round(((s1 - s0 + 1) * 0.1 + 0.05) / 0.05) * 0.05;
+      if (width >= 0.55 && width <= 3.2 && s0 > 1 && s1 < steps - 1) {
         const m = ((s0 + s1) / 2) * 0.1 + 0.05;
         result.openings.push({ edge: ei, widthM: width, a: { x: e.a.x + dx * (m - width / 2), y: e.a.y + dy * (m - width / 2) }, b: { x: e.a.x + dx * (m + width / 2), y: e.a.y + dy * (m + width / 2) } });
       }
