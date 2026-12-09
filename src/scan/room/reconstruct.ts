@@ -118,7 +118,7 @@ function intersect(a: FitLine, b: FitLine): WorldPoint | null {
 }
 
 /** SCAN-02: raised whenever the reconstruction changes what it makes of the same evidence, so a stored scan can say which version drew it. */
-export const RECONSTRUCTION_VERSION = 8;
+export const RECONSTRUCTION_VERSION = 9;
 
 /**
  * Each 10 cm along a wall of the outline (counter-clockwise, so outward is to the right): a surface was seen there at

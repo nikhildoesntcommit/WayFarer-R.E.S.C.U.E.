@@ -68,7 +68,7 @@ describe('scan evidence kept with the plan (SCAN-02)', () => {
     expect(polygonArea(innerOutline(r.plan)) / area0).toBeCloseTo(1.1 ** 2, 2);
     expect(r.plan.scanInfo!.calibration!.scale).toBeCloseTo(1.1, 9);
     expect(r.plan.scanInfo!.device).toBe('Android phone, Chrome 131');
-    expect(r.plan.scanInfo!.reconstruction).toBe(8);
+    expect(r.plan.scanInfo!.reconstruction).toBe(9);
     expect(r.plan.scanInfo!.note).toMatch(/drawn again from the stored scan evidence/);
     expect(r.plan.scanEvidence).toBe(text);
   });

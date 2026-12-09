@@ -147,9 +147,26 @@ export class Ingest {
     const smooth = (b: number) => (this.lowHist.get(b) ?? 0) + (this.lowHist.get(b - 1) ?? 0) + (this.lowHist.get(b + 1) ?? 0);
     let top = 0;
     for (const b of this.lowHist.keys()) top = Math.max(top, smooth(b));
+    // a level is a sharp peak: more points than at the levels beside it, and well above those 8 or 16 cm away. The sides
+    // of desks make a ramp of points up to the desk tops, which can outnumber a floor mostly hidden by the desks (in
+    // a classroom seen from its middle the floor had 96 points against 400 on the desk tops, and the ramp settled the
+    // floor at 0.64 m); a ramp is not a peak.
     let best: number | null = null;
-    for (const b of this.lowHist.keys()) if (smooth(b) >= 0.35 * top && (best === null || b < best)) best = b;
-    this.floorY = best !== null ? best * 0.04 : 0;
+    for (const b of this.lowHist.keys()) {
+      const v = smooth(b);
+      if (v < 0.1 * top || v < smooth(b - 1) || v < smooth(b + 1)) continue;
+      const raw = (k: number) => this.lowHist.get(k) ?? 0;
+      const sharp = Math.max(raw(b - 1), raw(b), raw(b + 1)) >= 1.5 * Math.max(raw(b - 2), raw(b + 2)) || v >= 1.2 * Math.max(smooth(b - 4), smooth(b + 4));
+      if (!sharp) continue;
+      if (best === null || b < best) best = b;
+    }
+    if (best === null) for (const b of this.lowHist.keys()) if (smooth(b) >= 0.35 * top && (best === null || b < best)) best = b;
+    // the centre of the peak, not its highest 4 cm bin
+    if (best !== null) {
+      let w = 0, m = 0;
+      for (let d = -1; d <= 1; d++) { const n = this.lowHist.get(best + d) ?? 0; w += n; m += n * (best + d); }
+      this.floorY = (w > 0 ? m / w : best) * 0.04;
+    } else this.floorY = 0;
     const buf = this.buffer;
     this.buffer = [];
     for (let i = 0; i + 5 < buf.length; i += 6) this.file(buf[i]!, buf[i + 1]!, buf[i + 2]!, buf[i + 3]!, buf[i + 4]!, buf[i + 5]!);
