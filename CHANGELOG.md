@@ -16,8 +16,11 @@ proves it where one applies.
   doors, and furniture blocks that are dragged, turned, raised, copied and deleted, with the same undo as 2D. On Home as
   *3D layout* (`src/view3d/layout.ts`, `layout.test.ts`, `e2e/view3d.spec.ts`).
 - **The scan shows its net.** In the iPhone app a blue grid clears as surfaces are captured and a white net covers them, with
-  a small plan in the corner (`ios/App/App/ScanNet.swift`). It also runs on iPhones without LiDAR, from ARKit's camera
-  tracking and marked corners (`src/scan/roomplan/planes.ts`). Built for a device; not yet tried in a real room.
+  a small plan in the corner (`ios/App/App/ScanNet.swift`). Built for a device; not yet tried in a real room.
+- **The net of the whole room without LiDAR.** On iPhones without a LiDAR scanner the net is made from the camera alone: a
+  depth model on the phone, scaled by ARKit's tracking and fused into one surface (`DepthFusion.swift`, `DepthNet.swift`).
+  Walls, height, doorways and furniture blocks come out of the net with no corner marked (`src/scan/roomplan/net.ts`).
+  `npm run native:ios` fetches the model (19 MB, Apache-2.0). Without it, corners are marked by hand as before.
 - **Doors told from cupboards**, and any doorway in doubt asked about before the plan is used (`src/scan/roomplan/doors.ts`).
 - **Furniture heights** are kept in the plan (`heightM`, optional in format version 3) and drawn in 3D.
 

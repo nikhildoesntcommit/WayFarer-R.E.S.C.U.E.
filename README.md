@@ -166,12 +166,18 @@ One button, **Start scan**, which uses the best the device has:
 | Device | What happens |
 |---|---|
 | **iPhone app, with LiDAR** (Pro models, iOS 17) | A blue grid hangs over everything not measured yet and a white net (ARKit's mesh) covers what has been. Apple's RoomPlan finds walls, doors, windows and furniture as you walk; rooms follow one another and are joined into one plan. |
-| **iPhone app, without LiDAR** | RoomPlan does not exist there. The same screen and net, from ARKit's camera tracking; the person puts the + on each floor corner and on the two feet of each way out. Walls ARKit found correct the marked corners. |
+| **iPhone app, without LiDAR** | The same walk and net, from the camera alone: a depth model on the phone (Depth Anything V2 small, Apple's Core ML build) says how far everything is, ARKit's tracking gives it its true scale, and the pictures are fused into one surface (`DepthFusion.swift`). Walls, doorways and furniture blocks are worked out of the net (`src/scan/roomplan/net.ts`). |
 | **Android, Chrome** | The AR room scan: depth images or AR rays, walls fitted through them. |
 | **Any other phone browser** | Tracing the foot of each wall from one spot, with one tape measurement for the scale. |
 | **A computer** | Opens a scan file saved in the app, or runs the practice scan (a simulated room, labelled as such). |
 
 Every scan becomes the same plan, seen in 3D or 2D. Furniture is kept as rough blocks of the measured size.
+
+**How exact the net without LiDAR is.** Checked on this code with three clips of two real rooms filmed on an iPad (Apple's
+ARKitScenes), using only the camera's pictures and comparing with the iPad's LiDAR: the net lies about 3 to 5 cm from the LiDAR
+surface (median; 90 % within 10 to 20 cm), floor areas agree to 0.3 to 0.6 m² (3.7 for 4.0, 6.8 for 7.1, 24.9 for 25.5 m²), ceiling heights to 2 cm.
+Single walls can be 20 cm out or more. ARKit's tracked points were stood in for by LiDAR depth with errors added. **It has
+not been tried on an iPhone yet.**
 
 **Doors, not cupboards** (`src/scan/roomplan/doors.ts`). A doorway counts when the person marks it, walks through it, or the
 scan saw well beyond it, or there is a scanned room on both sides. It does not count when a cupboard, fridge or oven stands in it,

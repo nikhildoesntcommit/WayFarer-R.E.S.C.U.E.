@@ -12,6 +12,8 @@
 		5CA7E1022F00000000000001 /* SpaceCaptureController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0022F00000000000001 /* SpaceCaptureController.swift */; };
 		5CA7E1102F00000000000001 /* CaptureCues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0102F00000000000001 /* CaptureCues.swift */; };
 		5CA7E1112F00000000000001 /* ScanNet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0112F00000000000001 /* ScanNet.swift */; };
+		5CA7E1132F00000000000001 /* DepthFusion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0132F00000000000001 /* DepthFusion.swift */; };
+		5CA7E1142F00000000000001 /* DepthNet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0142F00000000000001 /* DepthNet.swift */; };
 		5CA7E1122F00000000000001 /* CaptureMiniMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0122F00000000000001 /* CaptureMiniMap.swift */; };
 		5CA7E1012F00000000000001 /* SpaceCaptureExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0012F00000000000001 /* SpaceCaptureExport.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -32,6 +34,8 @@
 		5CA7E0022F00000000000001 /* SpaceCaptureController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceCaptureController.swift; sourceTree = "<group>"; };
 		5CA7E0102F00000000000001 /* CaptureCues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureCues.swift; sourceTree = "<group>"; };
 		5CA7E0112F00000000000001 /* ScanNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanNet.swift; sourceTree = "<group>"; };
+		5CA7E0132F00000000000001 /* DepthFusion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthFusion.swift; sourceTree = "<group>"; };
+		5CA7E0142F00000000000001 /* DepthNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthNet.swift; sourceTree = "<group>"; };
 		5CA7E0122F00000000000001 /* CaptureMiniMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureMiniMap.swift; sourceTree = "<group>"; };
 		5CA7E0012F00000000000001 /* SpaceCaptureExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceCaptureExport.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -84,6 +88,8 @@
 				5CA7E0032F00000000000001 /* SpaceCapturePlugin.swift */,
 				5CA7E0022F00000000000001 /* SpaceCaptureController.swift */,
 				5CA7E0012F00000000000001 /* SpaceCaptureExport.swift */,
+				5CA7E0132F00000000000001 /* DepthFusion.swift */,
+				5CA7E0142F00000000000001 /* DepthNet.swift */,
 				5CA7E0122F00000000000001 /* CaptureMiniMap.swift */,
 				5CA7E0112F00000000000001 /* ScanNet.swift */,
 				5CA7E0102F00000000000001 /* CaptureCues.swift */,
@@ -109,6 +115,7 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				5CA7E2002F00000000000001 /* Depth model */,
 			);
 			buildRules = (
 			);
@@ -174,6 +181,20 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		5CA7E2002F00000000000001 /* Depth model */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			name = "Depth model";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# the net without LiDAR needs the depth model (npm run native:model); without it the app still builds\nM=\"$SRCROOT/Model/RoomDepth.mlpackage\"\nif [ -d \"$M\" ]; then\n  xcrun coremlcompiler compile \"$M\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nelse\n  echo \"warning: no depth model: run npm run native:model, or iPhones without LiDAR will have to mark each corner\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -184,6 +205,8 @@
 				5CA7E1032F00000000000001 /* SpaceCapturePlugin.swift in Sources */,
 				5CA7E1022F00000000000001 /* SpaceCaptureController.swift in Sources */,
 				5CA7E1012F00000000000001 /* SpaceCaptureExport.swift in Sources */,
+				5CA7E1132F00000000000001 /* DepthFusion.swift in Sources */,
+				5CA7E1142F00000000000001 /* DepthNet.swift in Sources */,
 				5CA7E1122F00000000000001 /* CaptureMiniMap.swift in Sources */,
 				5CA7E1112F00000000000001 /* ScanNet.swift in Sources */,
 				5CA7E1102F00000000000001 /* CaptureCues.swift in Sources */,
@@ -260,7 +283,7 @@
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 			};
 			name = Debug;
 		};

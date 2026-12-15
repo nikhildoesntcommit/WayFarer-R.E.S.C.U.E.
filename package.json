@@ -22,7 +22,8 @@
     "validate:check": "vite-node scripts/check-locks.ts",
     "field:results": "vite-node scripts/field-results.ts",
     "scan:bench": "vite-node scripts/scan-bench.ts",
-    "native:ios": "VITE_BASE=/ npm run build && cap sync ios",
+    "native:model": "node scripts/depth-model.mjs",
+    "native:ios": "npm run native:model && VITE_BASE=/ npm run build && cap sync ios",
     "native:ios:build": "cd ios/App && xcodebuild -project App.xcodeproj -scheme App -sdk iphoneos -configuration Debug -destination generic/platform=iOS -derivedDataPath ../../.ios-build CODE_SIGNING_ALLOWED=NO build",
     "check": "npm run typecheck && npm run lint && npm test && npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json && npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md src/engine/vv/summary.json && npm run validate:check && npm run field:results && git diff --exit-code docs/scan/field-results.md && npm run licences && git diff --exit-code docs/licences/third-party.md"
   },

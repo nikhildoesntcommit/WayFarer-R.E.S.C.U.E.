@@ -131,6 +131,22 @@ enum SpaceCaptureExport {
         ])
     }
 
+    /// The scan without LiDAR when the whole room was netted (read by src/scan/roomplan/net.ts): what was seen from where, in
+    /// centimetres, room by room, with ARKit's flat surfaces and the doorways marked.
+    static func net(_ rooms: [[[String: Any]]], planes: [ARPlaneAnchor], floorY: Float?, doors: [MarkedDoor], capturedAt: Date) throws -> String {
+        var file: [String: Any] = [
+            "format": "wayfarer-net",
+            "version": 1,
+            "capturedAt": Int(capturedAt.timeIntervalSince1970 * 1000),
+            "device": device,
+            "planes": planes.map(plane),
+            "rooms": rooms.map { ["looks": $0] },
+            "doors": doors.map { ["id": $0.id.uuidString, "a": point($0.a), "b": point($0.b), "exit": $0.exit] as [String: Any] },
+        ]
+        if let floorY { file["floorY"] = round4(floorY) }
+        return try text(file)
+    }
+
     static func kind(_ c: ARPlaneAnchor.Classification) -> String {
         switch c {
         case .wall: return "wall"

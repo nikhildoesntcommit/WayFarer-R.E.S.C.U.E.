@@ -42,6 +42,8 @@ export function judgeDoor(o: RPSurface, opening: boolean, cap: RoomPlanCapture, 
   if (o.w < R.minWidthM) return { verdict: 'cupboard', why: `It is only ${Math.round(o.w * 100)} cm wide.` };
   if (o.beyondM !== undefined && o.beyondM >= R.throughM) return { verdict: 'door', why: `The scan saw ${o.beyondM.toFixed(1)} m through it.` };
   if (o.beyondM !== undefined && o.beyondM < R.shallowM && o.isOpen) return { verdict: 'cupboard', why: `It is open, and only ${Math.round(o.beyondM * 100)} cm deep.` };
+  // a gap in a net made with the camera alone may be a tall window, or a spot not scanned
+  if (opening && cap.sensor === 'camera') return { verdict: 'ask', why: 'The net has a gap here: a doorway, a tall window, or a spot that was not scanned.' };
   if (opening) return { verdict: 'door', why: 'An open way through the wall.' };
   return { verdict: 'ask', why: 'It was shut: a scan cannot tell a shut door from a shut cupboard.' };
 }

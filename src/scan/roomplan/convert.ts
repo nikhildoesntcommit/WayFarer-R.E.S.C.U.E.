@@ -21,13 +21,14 @@ import type { Door, Plan, RoomInfo, SpeedZone, WallSegment, WindowOpening, World
 import { closestOnSegment, dist, pointInPolygon, polygonArea, polygonCentroid } from '../../utils/geo';
 import { parseCapture, RoomPlanFormatError, storiesOf, type RoomPlanCapture, type RPSurface } from './capture';
 import { judgeDoor, type DoorVerdict } from './doors';
+import { captureNet, isNetFile } from './net';
 import { capturePlanes, isPlanesFile } from './planes';
 
 export const SPACE_METHOD = 'Space capture (RoomPlan, LiDAR)';
 export const CAMERA_METHOD = 'Space capture (camera, no LiDAR)';
 
-/** A scan file of either kind, as the app's scan screen writes it -> a checked capture. */
-export const readScan = (raw: unknown): RoomPlanCapture => parseCapture(isPlanesFile(raw) ? capturePlanes(raw) : raw);
+/** A scan file of any kind, as the app's scan screen writes it -> a checked capture. */
+export const readScan = (raw: unknown): RoomPlanCapture => parseCapture(isNetFile(raw) ? captureNet(raw) : isPlanesFile(raw) ? capturePlanes(raw) : raw);
 
 /** One doorway the scan reported, and what it was taken for (doors.ts). `ask`: only a person can tell. */
 export interface DoorCheck { id: string; verdict: DoorVerdict; why: string; widthM: number; isExit: boolean; at: WorldPoint }
@@ -224,7 +225,7 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
       method: camera ? CAMERA_METHOD : SPACE_METHOD, capturedAt: cap.capturedAt || Date.now(), sensor: camera ? 'rays' : 'depth', walls: kept.length, measuredFace: 'inner',
       ...(cap.device ? { device: cap.device } : {}),
       // the project file keeps up to 500 characters: the short version of what was assumed
-      note: `Measured by device scan (${camera ? 'camera tracking and marked corners, no LiDAR' : 'RoomPlan'}): ${rooms.length || 1} room(s). Wall thickness is the app's default (${Math.round(T * 100)} cm), not measured; a wall with a scanned room on one side has its inner face where it was measured. Door widths are the measured openings; how doors open is not known.${others.length ? ` ${others.length} other floor(s) of the capture not drawn.` : ''}`.slice(0, 500),
+      note: `Measured by device scan (${camera ? 'the camera alone, no LiDAR' : 'RoomPlan'}): ${rooms.length || 1} room(s). Wall thickness is the app's default (${Math.round(T * 100)} cm), not measured; a wall with a scanned room on one side has its inner face where it was measured. Door widths are the measured openings; how doors open is not known.${others.length ? ` ${others.length} other floor(s) of the capture not drawn.` : ''}`.slice(0, 500),
     },
   });
 

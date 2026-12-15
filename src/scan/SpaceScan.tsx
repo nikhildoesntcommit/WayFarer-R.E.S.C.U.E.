@@ -115,7 +115,7 @@ export function SpaceScan() {
           <p data-testid="scan-way">{way === 'app'
             ? app?.lidar
               ? 'Walk round each room. The blue grid clears and a white net covers every surface the LiDAR scanner has measured; walls, doors, windows and furniture are found as you go. Press Next room at each doorway, then Finish.'
-              : 'This phone has no LiDAR scanner, so the camera does the work: a white net covers the floor and walls it finds. Put the + on each floor corner and press Corner; mark each way out by its two feet.'
+              : 'This phone has no LiDAR scanner, so the camera makes the net: walk round each room until no blue is left, from floor to ceiling. Press Way out at each door that leads outside, Next room as you go through a doorway, then Finish.'
             : way === 'ar' ? 'Walk round the room with the camera on the walls. The plan fills in as you go.'
             : way === 'trace' ? 'This browser has no AR, so you trace the foot of each wall from one spot. For the full scan with the net, use the WayFarer iPhone app.'
             : way === 'none' ? 'The full scan runs in the WayFarer iPhone app. A scan saved there opens here.' : 'Checking what this device can do…'}</p>

@@ -3,8 +3,8 @@ import SceneKit
 import UIKit
 
 /// The net of the Space scan. A blue grid hangs over everything not captured yet; where the phone has captured a
-/// surface the grid clears and a white net lies on it. With LiDAR the net is ARKit's mesh of the room; without it, the
-/// flat surfaces (floor, walls, table tops) ARKit finds with the camera.
+/// surface the grid clears and a white net lies on it. With LiDAR the net is ARKit's mesh of the room; without it, the net
+/// made from the camera's pictures (DepthNet), or failing that the flat surfaces ARKit finds.
 ///
 /// How it clears: each captured surface is drawn twice, once invisibly but into the depth buffer, once as white lines.
 /// The blue grid is a sphere round the phone, drawn last and only where nothing nearer is in the depth buffer.
@@ -14,8 +14,8 @@ final class ScanNet {
     static let gridStepM: CGFloat = 0.25
 
     let veil: SCNNode
-    /// once the LiDAR mesh has been seen, planes are not drawn as well
-    private(set) var hasMesh = false
+    /// once there is a net of the whole room (LiDAR's, or DepthNet's), planes are not drawn as well
+    var hasMesh = false
 
     init() {
         let s = SCNSphere(radius: 40)
@@ -34,7 +34,7 @@ final class ScanNet {
         if let mesh = anchor as? ARMeshAnchor {
             hasMesh = true
             guard let g = ScanNet.geometry(mesh.geometry) else { return }
-            set(node, hidden: g, shown: g.copy() as! SCNGeometry, net: {
+            ScanNet.set(node, hidden: g, shown: g.copy() as! SCNGeometry, net: {
                 let m = SCNMaterial()
                 m.lightingModel = .constant
                 m.diffuse.contents = UIColor.white.withAlphaComponent(0.5)
@@ -47,13 +47,23 @@ final class ScanNet {
             let m = ScanNet.material(ScanNet.whiteGrid)
             m.writesToDepthBuffer = false
             m.isDoubleSided = true
-            set(node, hidden: g, shown: g.copy() as! SCNGeometry, net: m)
+            ScanNet.set(node, hidden: g, shown: g.copy() as! SCNGeometry, net: m)
         } else if anchor is ARPlaneAnchor {
             node.childNodes.forEach { $0.removeFromParentNode() }
         }
     }
 
-    private func set(_ node: SCNNode, hidden: SCNGeometry, shown: SCNGeometry, net: SCNMaterial) {
+    /// a piece of net: its surface, which clears the blue, and its lines
+    static func lay(hidden: SCNGeometry, shown: SCNGeometry, in node: SCNNode) { set(node, hidden: hidden, shown: shown, net: lines) }
+    private static let lines: SCNMaterial = {
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = UIColor.white.withAlphaComponent(0.75)
+        m.writesToDepthBuffer = false
+        return m
+    }()
+
+    private static func set(_ node: SCNNode, hidden: SCNGeometry, shown: SCNGeometry, net: SCNMaterial) {
         let cut = SCNMaterial()
         cut.lightingModel = .constant
         cut.colorBufferWriteMask = []

@@ -7,6 +7,8 @@ final class CaptureMiniMap: UIView {
     enum Kind { case wall, door, exit, window }
     var lines: [Line] = []
     var blocks: [[simd_float2]] = []
+    /// upright parts of the net, where walls are not yet worked out
+    var dots: [simd_float2] = []
     var phone: (at: simd_float2, heading: Float)?
     private let ink = UIColor(red: 0x0B / 255, green: 0x12 / 255, blue: 0x20 / 255, alpha: 1)
     static let brass = UIColor(red: 0xE0 / 255, green: 0x9A / 255, blue: 0x1C / 255, alpha: 1)
@@ -26,7 +28,7 @@ final class CaptureMiniMap: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let c = UIGraphicsGetCurrentContext() else { return }
-        var pts = lines.flatMap { [$0.a, $0.b] } + blocks.flatMap { $0 }
+        var pts = lines.flatMap { [$0.a, $0.b] } + blocks.flatMap { $0 } + dots
         if let p = phone { pts.append(p.at) }
         guard let first = pts.first else { return }
         var lo = first, hi = first
@@ -42,6 +44,8 @@ final class CaptureMiniMap: UIView {
             c.setFillColor(ink.withAlphaComponent(0.18).cgColor)
             c.fillPath()
         }
+        c.setFillColor(ink.cgColor)
+        for d in dots { let q = at(d); c.fill(CGRect(x: q.x - 1, y: q.y - 1, width: 2, height: 2)) }
         for kind in [Kind.wall, .window, .door, .exit] {
             for l in lines where l.kind == kind {
                 c.setStrokeColor(kind == .wall ? ink.cgColor : kind == .window ? ScanNetColours.window : kind == .door ? UIColor.gray.cgColor : CaptureMiniMap.brass.cgColor)

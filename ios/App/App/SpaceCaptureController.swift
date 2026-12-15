@@ -12,8 +12,9 @@ struct MarkedDoor { var id = UUID(); var a: simd_float3; var b: simd_float3; var
 /// one another in the same AR session, so they share one frame, and StructureBuilder joins them. Each room is worked
 /// out while the next is being walked, so there is nothing to wait for between rooms.
 ///
-/// Without LiDAR, RoomPlan does not exist: ARKit's camera tracking finds the floor, walls and table tops it can, and the
-/// person puts the crosshair on each floor corner, which holds on plain painted walls too.
+/// Without LiDAR, RoomPlan does not exist: the net of the whole room is made from the camera's pictures (DepthNet), and the web
+/// side works the walls out of it (src/scan/roomplan/net.ts). If the app was built without the depth model, ARKit's flat
+/// surfaces are shown instead and the person puts the crosshair on each floor corner.
 ///
 /// Either way a doorway is only certain when a person says so or walks through it: "Way out" marks one, and the walk is
 /// watched (DoorMark). The web side (src/scan/roomplan/doors.ts) decides what is a door from that.
@@ -26,6 +27,10 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
     private let lidar = RoomCaptureSession.isSupported
     private let arView = ARSCNView(frame: .zero)
     private let net = ScanNet()
+    /// the net of the whole room without LiDAR; nil with LiDAR, or without the depth model
+    private lazy var depthNet: DepthNet? = lidar ? nil : DepthNet()
+    private var auto: Bool { depthNet != nil }
+    private var room = 0
     private let drawn = SCNNode()
     private let map = CaptureMiniMap(frame: .zero)
     private let startedAt = Date()
@@ -104,6 +109,10 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
         arView.automaticallyUpdatesLighting = false
         arView.scene.rootNode.addChildNode(net.veil)
         arView.scene.rootNode.addChildNode(drawn)
+        if let d = depthNet {
+            net.hasMesh = true
+            arView.scene.rootNode.addChildNode(d.node)
+        }
         view.addSubview(arView)
 
         cross.text = "+"
@@ -127,8 +136,8 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
         map.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(map)
 
-        let tools = UIStackView(arrangedSubviews: lidar ? [exitButton, otherButton] : [cornerButton, exitButton, otherButton, undoButton])
-        let bar = UIStackView(arrangedSubviews: lidar ? [cancelButton, nextButton, finishButton] : [cancelButton, finishButton])
+        let tools = UIStackView(arrangedSubviews: lidar ? [exitButton, otherButton] : auto ? [exitButton, otherButton, undoButton] : [cornerButton, exitButton, otherButton, undoButton])
+        let bar = UIStackView(arrangedSubviews: lidar || auto ? [cancelButton, nextButton, finishButton] : [cancelButton, finishButton])
         for s in [tools, bar] { s.axis = .horizontal; s.spacing = 8; s.distribution = .fillEqually }
         let column = UIStackView(arrangedSubviews: [status, tools, bar])
         column.axis = .vertical
@@ -153,7 +162,7 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
         on(exitButton) { $0.lidar ? $0.markAimed("exit") : $0.addDoorSide(exit: true) }
         on(otherButton) { $0.lidar ? $0.markAimed("cupboard") : $0.addDoorSide(exit: false) }
         on(undoButton) { $0.undo() }
-        on(nextButton) { $0.endRoom(.next) }
+        on(nextButton) { $0.auto ? $0.nextRoom() : $0.endRoom(.next) }
         on(finishButton) { $0.finish() }
         on(cancelButton) { $0.end(nil) }
     }
@@ -228,13 +237,17 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
             if case .limited(let why) = frame.camera.trackingState {
                 instruction = why == .excessiveMotion ? "slowDown" : why == .insufficientFeatures ? "lowTexture" : nil
             } else { instruction = nil }
+            let held = view.window?.windowScene?.interfaceOrientation ?? .portrait
+            depthNet?.take(frame, room: room, turn: held == .landscapeRight ? .none : held == .landscapeLeft ? .half : .quarter, floorY: floorY)
+            if let d = depthNet, d.refused > 25 { instruction = "lowTexture" }
         }
-        let area = rooms.reduce(0) { $0 + Double($1.floors.map { SpaceCaptureExport.area(SpaceCaptureExport.outline($0)) }.max() ?? 0) }
+        let area = lidar ? lidarArea : 0
         let cue = CaptureCues.cues(CueInput(instruction: instruction, speedMps: speed, nearestWallM: nearest, lightEstimate: (frame.lightEstimate?.ambientIntensity).map(Double.init), areaM2: area)).first
         show(cue)
         drawMap(p, atan2(forward.z, forward.x))
     }
 
+    private var lidarArea: Double { rooms.reduce(0) { $0 + Double($1.floors.map { SpaceCaptureExport.area(SpaceCaptureExport.outline($0)) }.max() ?? 0) } }
     private var allRooms: [CapturedRoom] { rooms + (live.map { [$0] } ?? []) }
 
     private func show(_ cue: Cue?) {
@@ -257,6 +270,8 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
             status.text = "Point the phone at the floor and move it slowly from side to side."
         } else if let s = doorSide {
             status.text = "Now put the + on the other foot of the \(s.exit ? "way out" : "door")."
+        } else if let d = depthNet {
+            status.text = d.areaM2 < 8 ? "Turn slowly and let the net cover the walls, from floor to ceiling." : "Walk round until no blue is left. Open doors, and press Way out at each one that leads outside. Next room as you go through a doorway."
         } else if corners.count >= 3 {
             status.text = "Corner \(corners.count + 1), or come back to the first corner to close the room."
         } else {
@@ -370,6 +385,18 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
             if scanning { scanning = false; capture?.stop(pauseARSession: false) } else { build() }
             return
         }
+        if let d = depthNet {
+            guard d.areaM2 >= 8 else { say("Not enough yet: let the net cover the walls of the room.", seconds: 5); return }
+            after = .finish
+            status.text = "Making the plan…"
+            for b in [nextButton, finishButton, exitButton, otherButton, undoButton] { b.isEnabled = false }
+            let planes = (arView.session.currentFrame?.anchors ?? []).compactMap { $0 as? ARPlaneAnchor }
+            d.seen { [weak self] rooms in
+                guard let self else { return }
+                self.end(Result { try SpaceCaptureExport.net(rooms, planes: planes, floorY: self.floorY, doors: self.doors, capturedAt: self.startedAt) })
+            }
+            return
+        }
         if corners.count >= 3 { closed.append(corners); corners = [] }
         let planes = (arView.session.currentFrame?.anchors ?? []).compactMap { $0 as? ARPlaneAnchor }
         guard let y = floorY, !closed.isEmpty || planes.filter({ $0.alignment == .vertical }).count >= 3 else {
@@ -377,6 +404,13 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
             return
         }
         end(Result { try SpaceCaptureExport.planes(planes, floorY: y, rooms: closed, doors: doors, capturedAt: startedAt) })
+    }
+
+    /// without LiDAR: what is seen from now on belongs to the next room
+    private func nextRoom() {
+        room += 1
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        say("Room \(room + 1). Walk round it as before.")
     }
 
     private func build() {
@@ -425,6 +459,7 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
         timer?.invalidate()
         UIApplication.shared.isIdleTimerDisabled = false
         if scanning { capture?.stop() }
+        depthNet?.stop()
         arView.session.pause()
         onFinish?(result)
     }
@@ -545,6 +580,7 @@ final class SpaceCaptureController: UIViewController, ARSCNViewDelegate, RoomCap
         }
         for d in doors { lines.append(.init(a: flat(d.a), b: flat(d.b), kind: d.exit ? .exit : .door)) }
         map.lines = lines
+        map.dots = depthNet?.wallDots ?? []
         map.phone = (flat(p), heading)
         map.setNeedsDisplay()
     }

@@ -63,6 +63,14 @@ export interface ReconstructOptions {
   squareUp?: boolean;
   /** skip doorways and furniture (the quick pass run during capture) */
   outlineOnly?: boolean;
+  /** a piece counts as walked, and so as this room, only with this share of the walk in it (0: any step in it). Pieces not
+   *  cut off by a wall still join it. For a walk that may have gone out through a door. */
+  walkedShare?: number;
+  /** square every wall within this many degrees of the room's grid, however well it was measured: for a sensor that bends
+   *  walls smoothly, so that the scatter along a wall does not show how wrong its direction is */
+  squareWithinDeg?: number;
+  /** furniture: a box less than half filled is cut into smaller ones (cutBlocks) */
+  cutFurniture?: boolean;
 }
 
 const TOL = 0.06;
@@ -311,7 +319,7 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
       // how sure the wall's direction is: a long, well-measured wall at a real angle keeps it; a short or scattered one
       // within a few degrees of square is squared (rooms are built square to about 2 degrees, and drift bends walls)
       const sigma = (Math.max(l.rms, 0.01) * Math.sqrt(12)) / (Math.max(l.supportM, 0.3) * Math.sqrt(Math.max(l.idx.length, 1)));
-      const tol = Math.min((SQUARE_TOL_DEG * Math.PI) / 180, Math.max((SQUARE_MIN_DEG * Math.PI) / 180, 3 * sigma));
+      const tol = opts.squareWithinDeg !== undefined ? (opts.squareWithinDeg * Math.PI) / 180 : Math.min((SQUARE_TOL_DEG * Math.PI) / 180, Math.max((SQUARE_MIN_DEG * Math.PI) / 180, 3 * sigma));
       if (Math.abs(th - snapped) <= tol) {
         const f = fitLine(X, Y, Wt, l.idx, { nx: -Math.sin(snapped), ny: Math.cos(snapped) });
         Object.assign(l, f, describe(X, Y, f, l.idx));
@@ -420,10 +428,13 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
   // Pieces the person walked through are the room. A piece that was only SEEN joins the room when it is mostly open
   // space and is not on the far side of a measured wall: what is seen through a doorway is another room, not this one.
   const insideComp = compArea.map(() => false);
+  const steps = new Map<number, number>();
   for (const p of ev.path) {
     const px = Math.floor((p.x - minX) / res), py = Math.floor((p.y - minY) / res);
-    if (px >= 0 && py >= 0 && px < W && py < H && comp[py * W + px]! >= 0) insideComp[comp[py * W + px]!] = true;
+    if (px >= 0 && py >= 0 && px < W && py < H && comp[py * W + px]! >= 0) steps.set(comp[py * W + px]!, (steps.get(comp[py * W + px]!) ?? 0) + 1);
   }
+  const most = Math.max(0, ...steps.values()), enough = Math.min(most, (opts.walkedShare ?? 0) * ev.path.length);
+  for (const [c, k] of steps) if (k >= enough) insideComp[c] = true;
   if (!insideComp.some(Boolean)) {
     // no path recorded (a scan from one spot): start from the piece with the most open space
     let b = -1;
@@ -641,16 +652,57 @@ export function reconstructRoom(ev: Evidence, opts: ReconstructOptions = {}): Sc
       }
     }
     if (cells.length < 8) continue; // a table is often seen only round its edge, so a ring of cells is enough
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const k of cells) {
-      const x = (keyX(k) + 0.5) * 0.1, y = (keyY(k) + 0.5) * 0.1;
-      const u = x * ux + y * uy, v = -x * uy + y * ux;
-      u0 = Math.min(u0, u - 0.05); u1 = Math.max(u1, u + 0.05); v0 = Math.min(v0, v - 0.05); v1 = Math.max(v1, v + 0.05);
+    for (const part of opts.cutFurniture ? cutBlocks(cells, ux, uy, 0.4 * result.quality.areaM2) : [cells]) {
+      const { u0, u1, v0, v1 } = boxOf(part, ux, uy);
+      if ((u1 - u0) * (v1 - v0) > 0.4 * result.quality.areaM2 || u1 - u0 < 0.25 || v1 - v0 < 0.25) continue;
+      const pt = (u: number, v: number): WorldPoint => ({ x: u * ux - v * uy, y: u * uy + v * ux });
+      result.obstacles.push([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)]);
     }
-    if ((u1 - u0) * (v1 - v0) > 0.4 * result.quality.areaM2 || u1 - u0 < 0.25 || v1 - v0 < 0.25) continue;
-    const pt = (u: number, v: number): WorldPoint => ({ x: u * ux - v * uy, y: u * uy + v * ux });
-    result.obstacles.push([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)]);
     if (result.obstacles.length >= 40) break;
   }
   return result;
+}
+
+/** the box round some 10 cm cells, along the room's grid (its direction is (ux, uy)) */
+function boxOf(cells: number[], ux: number, uy: number): { u0: number; u1: number; v0: number; v1: number } {
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const k of cells) {
+    const x = (keyX(k) + 0.5) * 0.1, y = (keyY(k) + 0.5) * 0.1;
+    const u = x * ux + y * uy, v = -x * uy + y * ux;
+    u0 = Math.min(u0, u - 0.05); u1 = Math.max(u1, u + 0.05); v0 = Math.min(v0, v - 0.05); v1 = Math.max(v1, v + 0.05);
+  }
+  return { u0, u1, v0, v1 };
+}
+
+/** How many cells a thing takes up: a table is often seen only round its rim, and what its rim goes round counts too. */
+function filled(cells: number[]): number {
+  const rows = new Map<number, [number, number]>(), cols = new Map<number, [number, number]>();
+  const grow = (m: Map<number, [number, number]>, k: number, v: number) => { const r = m.get(k); if (r) { r[0] = Math.min(r[0], v); r[1] = Math.max(r[1], v); } else m.set(k, [v, v]); };
+  for (const k of cells) { grow(rows, keyY(k), keyX(k)); grow(cols, keyX(k), keyY(k)); }
+  let n = 0;
+  for (const [y, [x0, x1]] of rows) for (let x = x0; x <= x1; x++) { const c = cols.get(x); if (c && y >= c[0] && y <= c[1]) n++; }
+  return n;
+}
+
+/**
+ * Things that touch come as one cluster, and the box round a sofa and a table in an L covers floor people can walk on. A
+ * box less than half filled, or too large to be one thing (`largest`, m²), is cut straight across where that saves the most floor, again and again.
+ */
+function cutBlocks(cells: number[], ux: number, uy: number, largest: number): number[][] {
+  const size = (c: number[]) => { const b = boxOf(c, ux, uy); return (b.u1 - b.u0) * (b.v1 - b.v0); };
+  const whole = size(cells);
+  if (cells.length < 8) return [];
+  if ((filled(cells) * 0.01 >= 0.5 * whole && whole <= largest) || whole < 0.5) return [cells];
+  let best: [number[], number[]] | null = null, least = 0.85 * whole;
+  const b = boxOf(cells, ux, uy);
+  for (const [lo, hi, along] of [[b.u0, b.u1, (x: number, y: number) => x * ux + y * uy], [b.v0, b.v1, (x: number, y: number) => -x * uy + y * ux]] as const) {
+    for (let c = lo + 0.3; c < hi - 0.25; c += 0.1) {
+      const p: number[] = [], q: number[] = [];
+      for (const k of cells) (along((keyX(k) + 0.5) * 0.1, (keyY(k) + 0.5) * 0.1) < c ? p : q).push(k);
+      if (!p.length || !q.length) continue;
+      const s = size(p) + size(q);
+      if (s < least) { least = s; best = [p, q]; }
+    }
+  }
+  return best ? best.flatMap((c) => cutBlocks(c, ux, uy, largest)) : [cells];
 }

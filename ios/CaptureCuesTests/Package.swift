@@ -8,5 +8,8 @@ let package = Package(
     targets: [
         .target(name: "CaptureCues"),
         .testTarget(name: "CaptureCuesTests", dependencies: ["CaptureCues"]),
+        // the whole-room net without LiDAR: depth pictures scaled to metres and fused (the app's own file, linked)
+        .target(name: "DepthFusion"),
+        .testTarget(name: "DepthFusionTests", dependencies: ["DepthFusion"]),
     ]
 )
