@@ -1,3 +1,4 @@
+import ARKit
 import Capacitor
 import Foundation
 import RoomPlan
@@ -14,20 +15,21 @@ public class SpaceCapturePlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     @objc func isAvailable(_ call: CAPPluginCall) {
-        if #available(iOS 17.0, *) {
-            if RoomCaptureSession.isSupported {
-                call.resolve(["available": true])
-            } else {
-                call.resolve(["available": false, "reason": "This iPhone or iPad has no LiDAR scanner, which Space capture needs."])
-            }
+        guard #available(iOS 17.0, *) else {
+            call.resolve(["available": false, "reason": "Scanning needs iOS 17 or later."])
+            return
+        }
+        // with LiDAR, RoomPlan measures the rooms; without it, ARKit's camera tracking and the corners the person marks
+        if RoomCaptureSession.isSupported || ARWorldTrackingConfiguration.isSupported {
+            call.resolve(["available": true, "lidar": RoomCaptureSession.isSupported])
         } else {
-            call.resolve(["available": false, "reason": "Space capture needs iOS 17 or later."])
+            call.resolve(["available": false, "reason": "This device does not support AR."])
         }
     }
 
     @objc func capture(_ call: CAPPluginCall) {
-        guard #available(iOS 17.0, *), RoomCaptureSession.isSupported else {
-            call.reject("Space capture needs an iPhone or iPad with LiDAR on iOS 17 or later.")
+        guard #available(iOS 17.0, *), ARWorldTrackingConfiguration.isSupported else {
+            call.reject("Scanning needs an iPhone or iPad with AR on iOS 17 or later.")
             return
         }
         DispatchQueue.main.async {
@@ -39,7 +41,7 @@ public class SpaceCapturePlugin: CAPPlugin, CAPBridgedPlugin {
                 switch result {
                 case .none: call.resolve(["cancelled": true])
                 case .some(.success(let json)): call.resolve(["json": json])
-                case .some(.failure(let error)): call.reject("The rooms could not be joined: \(error.localizedDescription)")
+                case .some(.failure(let error)): call.reject("The scan could not be made into a plan: \(error.localizedDescription)")
                 }
             }
             self.bridge?.viewController?.present(vc, animated: true)

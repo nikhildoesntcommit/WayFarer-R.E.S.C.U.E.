@@ -649,6 +649,12 @@
                         },
                         "maxItems": 2000,
                         "minItems": 3
+                      },
+                      "heightM": {
+                        "description": "How high it stands (only drawn, never used by the simulation).",
+                        "type": "number",
+                        "minimum": 0.05,
+                        "maximum": 100
                       }
                     },
                     "required": [

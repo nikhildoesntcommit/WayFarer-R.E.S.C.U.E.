@@ -11,8 +11,9 @@ export type HelpTab = 'project' | 'guide' | 'build';
 /** The sections of the Help page a topic can point to: the tab it is on and the id of its heading. */
 export const HELP_SECTIONS = {
   steps: { tab: 'guide', title: 'The five steps' },
-  scan: { tab: 'guide', title: 'Scan a room' },
+  scan: { tab: 'guide', title: 'Scan a space' },
   draw: { tab: 'guide', title: 'Draw a layout' },
+  layout: { tab: 'guide', title: '3D layout' },
   map: { tab: 'guide', title: 'Use the map' },
   mark: { tab: 'guide', title: 'Mark it' },
   navigate: { tab: 'guide', title: 'Move around a large plan' },

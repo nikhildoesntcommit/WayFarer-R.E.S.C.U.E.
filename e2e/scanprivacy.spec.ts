@@ -67,7 +67,7 @@ function watchNetwork(page: Page, own: string): string[] {
 test('the camera statement is shown before any camera opens', async ({ page }) => {
   await page.goto('/scan');
   await expect(page.getByTestId('camera-privacy')).toContainText('never leaves this device and is never saved');
-  await page.getByTestId('scan-opt-sweep').click();
+  await page.goto('/scan/sweep');
   await expect(page.getByTestId('camera-privacy')).toBeVisible();
   await page.goto('/help');
   await page.getByTestId('help-tab-build').click();

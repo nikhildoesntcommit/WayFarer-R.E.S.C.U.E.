@@ -83,14 +83,14 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     await expect.poll(polar).not.toBe(before);
   });
 
-  test('tapping a door or a wall in 3-D shows what it is; editing stays in 2-D', async ({ page }) => {
+  test('tapping a door or a wall in 3-D shows what it is, and changes nothing by itself', async ({ page }) => {
     await openTemplate(page);
     test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL2: the fallback is tested below');
     await page.getByTestId('editor-view-3d').click();
     const host = page.getByTestId('view3d');
     await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
     const panel = page.getByTestId('view3d-inspect');
-    await expect(panel).toContainText('Editing is done in 2D');
+    await expect(panel).toContainText('to change it');
     const canvas = page.getByTestId('view3d-canvas');
     // a tap where a plan point appears; on a busy machine a frame may land between projecting and tapping, so it is tried again
     const tapUntil = async (x: number, y: number, z: number, want: RegExp | string) => {
@@ -103,7 +103,7 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     // the west exit of the classroom block: 1.2 m wide, centred at (0, 8.2)
     await tapUntil(0, 8.2, 1.0, /Exit [A-Z]/);
     await expect(panel).toContainText('Clear width1.20 m');
-    await expect(panel).toContainText('editing is done on the plan');
+    await expect(panel).toContainText('Drag it to move it along its wall');
     // the top of the corridor wall, seen from above
     await page.getByTestId('view3d-top').click();
     await expect.poll(async () => Number(await host.getAttribute('data-polar'))).toBeLessThan(1);
@@ -112,6 +112,46 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     await expect(panel).toContainText('Height2.70 m (drawn: the plan records no height');
     // the plan is unchanged and can be undone no further than before
     await expect(page.getByTestId('undo')).toBeDisabled();
+  });
+
+  test('the 3-D layout: a room, a door, furniture moved by dragging, a second room; undo takes it back', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: /3D layout/ }).click();
+    test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL2: the fallback is tested below');
+    const host = page.getByTestId('view3d'), canvas = page.getByTestId('view3d-canvas'), panel = page.getByTestId('view3d-inspect');
+    await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
+    const at = (x: number, y: number, z: number) => host.evaluate((el, p) => (el as HTMLElement & { project: (x: number, y: number, z: number) => { x: number; y: number } }).project(p[0]!, p[1]!, p[2]!), [x, y, z]);
+    await page.getByTestId('layout-w').fill('8');
+    await page.getByTestId('layout-d').fill('6');
+    await page.getByTestId('layout-room').click();
+    await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
+    // the far wall (y = 6.2), seen over the near one: a door in it is a way out
+    await expect.poll(async () => { await canvas.click({ position: await at(4, 6.1, 1.5) }); return (await panel.textContent()) ?? ''; }, { timeout: 30_000, intervals: [400, 800] }).toContain('Solid wall');
+    await page.getByTestId('layout-door').click();
+    await expect(panel).toContainText('outside (a final exit)');
+    await page.getByTestId('layout-wider').click();
+    await expect(panel).toContainText('1.10 m');
+    await panel.getByRole('button', { name: 'Close' }).click();
+    // a table, dragged a metre or so: the view does not turn, the table moves
+    await page.getByTestId('layout-add').click();
+    await expect(panel).toContainText('Table');
+    const places = () => page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open('wayfarer-db'); r.onsuccess = () => ok(r.result); });
+      const plans = await new Promise<{ updatedAt: number; obstaclesWorld: { x: number; y: number }[][] }[]>((ok) => { const r = db.transaction('plans').objectStore('plans').getAll(); r.onsuccess = () => ok(r.result); });
+      db.close();
+      return plans.sort((a, b) => b.updatedAt - a.updatedAt)[0]?.obstaclesWorld[0]?.[0]?.x ?? null;
+    });
+    await expect.poll(places).toBeCloseTo(4.1 - 0.6, 1);
+    const polar = await host.getAttribute('data-polar');
+    const box = (await canvas.boundingBox())!, from = await at(4.1, 3.1, 0.75), to = await at(5.6, 3.1, 0.75);
+    await page.mouse.move(box.x + from.x, box.y + from.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(places).toBeCloseTo(5.6 - 0.6, 0);
+    expect(await host.getAttribute('data-polar')).toBe(polar);
+    await page.getByTestId('undo').click();
+    await expect.poll(places).toBeCloseTo(4.1 - 0.6, 1);
   });
 
   test('the building is saved as glTF and as USDZ (RES-18)', async ({ page }) => {

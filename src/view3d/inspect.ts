@@ -82,7 +82,7 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
       title: label || 'Furniture',
       rows: [
         ['Footprint', `${m(bb.maxX - bb.minX)} × ${m(bb.maxY - bb.minY)}, ${polygonArea(poly).toFixed(2)} m²`],
-        ['Height drawn', `${m(furnitureHeight(label, H))} (a guess from its name; the plan records no height)`],
+        plan.obstacleHeights?.[i] ? ['Height', m(plan.obstacleHeights[i]!)] : ['Height drawn', `${m(furnitureHeight(label, H))} (a guess from its name; the plan records no height)`],
       ],
     };
   }

@@ -94,7 +94,7 @@ them along the road network and assigns them to shelters, respecting shelter cap
 
 | Choose a way in | Ways to scan a room |
 |:--:|:--:|
-| <img src="docs/images/home.png" width="420" alt="Home"> | <img src="docs/images/scan-menu.png" width="420" alt="Scan menu"> |
+| <img src="docs/images/home.png" width="420" alt="Home"> | <img src="docs/images/scan-menu.png" width="420" alt="Scan a space"> |
 
 | Room scan: the plan fills in as the walls are seen (practice room) | Checking the scan: measured walls, doorway, furniture |
 |:--:|:--:|
@@ -157,23 +157,28 @@ settings in `localStorage`; nothing leaves the device. After one online visit th
 
 ---
 
-## Three ways to describe a space
+## Four ways to describe a space
 
-### A. Scan a room → `/scan`
+### A. Scan a space → `/scan`
 
-Seven ways, all ending in the same plan, which then opens in the editor so anything can be corrected:
+One button, **Start scan**, which uses the best the device has:
 
-| Method | How | Works on |
-|---|---|---|
-| **Scan the whole room** (new in V4) | Carry the phone round the room with the camera on the walls. Depth images (or, without a depth camera, a fan of AR hit-test rays) are collected continuously. Straight walls are fitted through the measurements, corners are the intersections of neighbouring walls (so a corner hidden behind a cupboard is still found), doorways and furniture are detected, and a review screen shows which walls were measured and which were guessed. | Android, Chrome, ARCore |
-| **Trace the walls from one spot** (new in V4) | Stand still, hold a button and run the crosshair along the line where the walls meet the floor. The same wall-fitting is applied to hundreds of tilt-and-compass readings. Scale is fixed afterwards with one tape measurement. | Any phone, including iPhones |
-| **Practice scan** (new in V4) | The same capture, reconstruction and review screens driven by a simulated phone in a simulated L-shaped room. For learning the screen and for demonstrating scanning without AR hardware. Clearly labelled as simulated. | Anywhere |
-| **Tap the corners while walking (AR)** | WebXR hit-test: walk to each floor corner and tap *Place corner*. | Android, Chrome, ARCore |
-| **Walk along the walls** | Step counting from the accelerometer plus the compass. Tap at each corner, return to the start; the loop is closed and, optionally, squared to right angles. | Any phone with motion sensors |
-| **Type the size** | Rectangle or L-shape from its measurements. Exact. | Anywhere |
-| **Aim from one spot** | Stand still, enter phone height, aim at each floor corner and tap. | Phones; every corner must be in view |
+| Device | What happens |
+|---|---|
+| **iPhone app, with LiDAR** (Pro models, iOS 17) | A blue grid hangs over everything not measured yet and a white net (ARKit's mesh) covers what has been. Apple's RoomPlan finds walls, doors, windows and furniture as you walk; rooms follow one another and are joined into one plan. |
+| **iPhone app, without LiDAR** | RoomPlan does not exist there. The same screen and net, from ARKit's camera tracking; the person puts the + on each floor corner and on the two feet of each way out. Walls ARKit found correct the marked corners. |
+| **Android, Chrome** | The AR room scan: depth images or AR rays, walls fitted through them. |
+| **Any other phone browser** | Tracing the foot of each wall from one spot, with one tape measurement for the scale. |
+| **A computer** | Opens a scan file saved in the app, or runs the practice scan (a simulated room, labelled as such). |
 
-iPhones and iPads do not let a web page use AR, so the AR options are offered only where the browser supports them.
+Every scan becomes the same plan, seen in 3D or 2D. Furniture is kept as rough blocks of the measured size.
+
+**Doors, not cupboards** (`src/scan/roomplan/doors.ts`). A doorway counts when the person marks it, walks through it, or the
+scan saw well beyond it, or there is a scanned room on both sides. It does not count when a cupboard, fridge or oven stands in it,
+or it is too low, too narrow or starts above the floor. A shut door and a shut cupboard look the same to any scanner, so
+whatever is left is asked about, on a numbered map, before the plan can be used.
+
+A web page on an iPhone may not use AR, which is why the full scan is in the app (`npm run native:ios`, then run `ios/App` from Xcode).
 
 **What has and has not been measured about scanning.** On *simulated* rooms whose true shape is known (depth error growing
 with the square of the distance, about 4 cm at 3 m), the reconstruction puts corners within 6 to 8 cm for rectangular,
@@ -269,7 +274,7 @@ Help at any time) walks through one whole project on an example building.
 ```
 src/engine/            speed, doors, fast marching, grid, hazards (fire and smoke), agents, Monte Carlo (+ web worker)
 src/engine/disaster/   cyclone, earthquake, flood, hydrology, climate, evacuation orders, road graph, shelter plan
-src/scan/              AR (WebXR), step-counting, typed size, one-spot camera, calibration
+src/scan/              the one scan: the iPhone app's captures (roomplan/), AR in a browser (room/), calibration
 src/draw/ marking/     floor-plan editor and validation
 src/simulation/        live preview (flames, smoke, people)      src/results/  results, what-if
 src/map/               map wizard, MapLibre map, overlays, data loader

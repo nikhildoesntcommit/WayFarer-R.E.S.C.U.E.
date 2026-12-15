@@ -21,7 +21,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Space capture uses the camera and LiDAR scanner to measure the rooms you scan. Nothing it sees leaves the phone; only the measured walls, doors, windows and furniture are kept.</string>
+	<string>The scan uses the camera, and the LiDAR scanner if there is one, to measure the rooms you scan. Nothing it sees leaves the phone; only the measured walls, doors, windows and furniture are kept.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

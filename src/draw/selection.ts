@@ -9,6 +9,7 @@
 import type { Plan, WorldPoint, WorldPolygon } from '../types';
 import { boundingBox, pointInPolygon } from '../utils/geo';
 import { joinCollinear } from './junctions';
+import { heightsWith } from './model';
 
 export type SelKind = 'wall' | 'door' | 'obstacle' | 'zone' | 'area' | 'hotspot' | 'hazard' | 'assembly' | 'note';
 type Xf = (p: WorldPoint) => WorldPoint;
@@ -152,7 +153,7 @@ export function distribute(plan: Plan, ids: string[], axis: 'x' | 'y'): Plan {
 export interface Fragment {
   walls: NonNullable<Plan['wallSegments']>;
   doors: Plan['doors'];
-  obstacles: { poly: WorldPolygon; label: string }[];
+  obstacles: { poly: WorldPolygon; label: string; heightM?: number | null }[];
   zones: NonNullable<Plan['zones']>;
   areas: Plan['clusters'];
   hotspots: NonNullable<Plan['hotspots']>;
@@ -166,7 +167,7 @@ export function copySelection(plan: Plan, ids: string[]): Fragment {
   const wallIds = new Set(walls.map((s) => s.id));
   return {
     walls, doors: plan.doors.filter((d) => wallIds.has(d.wallId)),
-    obstacles: plan.obstaclesWorld.map((poly, k) => ({ poly, label: plan.obstacleLabels?.[k] ?? '' })).filter((_, k) => sel.has(`obstacle-${k}`)),
+    obstacles: plan.obstaclesWorld.map((poly, k) => ({ poly, label: plan.obstacleLabels?.[k] ?? '', heightM: plan.obstacleHeights?.[k] ?? null })).filter((_, k) => sel.has(`obstacle-${k}`)),
     zones: (plan.zones ?? []).filter((z) => sel.has(z.id)), areas: plan.clusters.filter((c) => sel.has(c.id)),
     hotspots: (plan.hotspots ?? []).filter((h) => sel.has(h.id)),
     // a blocked exit refers to a door: copied only as part of a plan, never on its own
@@ -197,6 +198,7 @@ export function pasteFragment(plan: Plan, f: Fragment, dx: number, dy: number, n
     wallSegments: [...(plan.wallSegments ?? []), ...walls], doors: [...plan.doors, ...doors],
     obstaclesWorld: [...plan.obstaclesWorld, ...f.obstacles.map((o) => poly(o.poly))],
     obstacleLabels: [...labels, ...f.obstacles.map((o) => o.label)], obstacleIds: [...obIds, ...f.obstacles.map(() => newId('obstacle'))],
+    ...heightsWith(plan, f.obstacles.map((o) => o.heightM ?? null)),
     zones: [...(plan.zones ?? []), ...zones], clusters: [...plan.clusters, ...areas], hotspots: [...(plan.hotspots ?? []), ...hotspots],
     hazards: [...plan.hazards, ...hazards], assemblyAreas: [...(plan.assemblyAreas ?? []), ...assembly],
   };
@@ -216,7 +218,7 @@ export function removeSelection(plan: Plan, ids: string[]): Plan {
     ...plan,
     wallSegments: (plan.wallSegments ?? []).filter((s) => !walls.has(s.id)),
     doors: plan.doors.filter((d) => !doorsGone.has(d.id)),
-    obstaclesWorld: plan.obstaclesWorld.filter((_, k) => keepOb[k]), obstacleLabels: pick(plan.obstacleLabels), obstacleIds: pick(plan.obstacleIds),
+    obstaclesWorld: plan.obstaclesWorld.filter((_, k) => keepOb[k]), obstacleLabels: pick(plan.obstacleLabels), obstacleIds: pick(plan.obstacleIds), ...(plan.obstacleHeights ? { obstacleHeights: pick(plan.obstacleHeights) } : {}),
     zones: plan.zones?.filter((z) => !sel.has(z.id)),
     clusters: plan.clusters.filter((c) => !sel.has(c.id)),
     hotspots: plan.hotspots?.filter((h) => !sel.has(h.id)),

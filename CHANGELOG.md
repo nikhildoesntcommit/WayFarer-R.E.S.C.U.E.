@@ -11,6 +11,23 @@ proves it where one applies.
 
 ## [Unreleased]
 
+### Added
+- **3D layout.** The editor's 3D view can now be built in, not only looked at: rooms of a typed size, a room beyond a wall,
+  doors, and furniture blocks that are dragged, turned, raised, copied and deleted, with the same undo as 2D. On Home as
+  *3D layout* (`src/view3d/layout.ts`, `layout.test.ts`, `e2e/view3d.spec.ts`).
+- **The scan shows its net.** In the iPhone app a blue grid clears as surfaces are captured and a white net covers them, with
+  a small plan in the corner (`ios/App/App/ScanNet.swift`). It also runs on iPhones without LiDAR, from ARKit's camera
+  tracking and marked corners (`src/scan/roomplan/planes.ts`). Built for a device; not yet tried in a real room.
+- **Doors told from cupboards**, and any doorway in doubt asked about before the plan is used (`src/scan/roomplan/doors.ts`).
+- **Furniture heights** are kept in the plan (`heightM`, optional in format version 3) and drawn in 3D.
+
+### Changed
+- **One way to scan.** *Start scan* picks the best the device has. Removed: tapping corners in AR, walking along the walls,
+  typing the size (use the 3D layout) and aiming from one spot. Their old addresses lead to the scan.
+
+### Fixed
+- The web page could never reach the iPhone's scanner: waiting for Capacitor's plug-in never ended (`native.ts`).
+
 ## [4.4.0] — 2026-12-07
 
 ### Added

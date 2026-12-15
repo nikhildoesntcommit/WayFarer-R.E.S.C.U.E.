@@ -70,7 +70,7 @@ export function planToProject(plan: Plan): ProjectFile {
       ...(d.selfClosing !== undefined ? { selfClosing: d.selfClosing } : {}), ...(d.capacityBasis !== undefined ? { capacityBasis: d.capacityBasis } : {}),
       ...(d.capacityPps !== undefined ? { capacityPps: d.capacityPps } : {}), ...(d.capacitySource !== undefined ? { capacitySource: d.capacitySource } : {}),
     })),
-    obstacles: plan.obstaclesWorld.map((o, k) => ({ id: ids[k]!, label: plan.obstacleLabels?.[k] ?? '', polygon: o.map(pt) })).filter((o) => o.polygon.length >= 3),
+    obstacles: plan.obstaclesWorld.map((o, k) => ({ id: ids[k]!, label: plan.obstacleLabels?.[k] ?? '', polygon: o.map(pt), ...(plan.obstacleHeights?.[k] ? { heightM: plan.obstacleHeights[k]! } : {}) })).filter((o) => o.polygon.length >= 3),
     slowZones: (plan.zones ?? []).filter((z) => z.polygonWorld.length >= 3).map((z) => ({ id: z.id, kind: z.kind, label: z.label, polygon: z.polygonWorld.map(pt), speedFactor: z.speedFactor })),
     ...((plan.annotations ?? []).length ? { annotations: plan.annotations!.map((n) => ({ id: n.id, kind: n.kind, a: pt(n.a), ...(n.b ? { b: pt(n.b) } : {}), ...(n.text !== undefined ? { text: n.text } : {}) })) } : {}),
     ...(plan.northDeg !== undefined ? { northDeg: plan.northDeg } : {}),
@@ -149,6 +149,7 @@ export function projectToPlan(file: ProjectFile, notes: string[] = []): Plan {
     obstaclesWorld: l.obstacles.map((o) => o.polygon.map(pt)),
     obstacleLabels: l.obstacles.map((o) => o.label),
     obstacleIds: l.obstacles.map((o) => o.id),
+    ...(l.obstacles.some((o) => o.heightM !== undefined) ? { obstacleHeights: l.obstacles.map((o) => o.heightM ?? null) } : {}),
     doors: l.openings.map((o) => ({
       id: o.id, wallId: o.wallId, startWorld: pt(o.a), endWorld: pt(o.b), widthM: o.widthM, isExit: false,
       ...(o.doorType !== undefined ? { doorType: o.doorType } : {}), ...(o.leaves !== undefined ? { leaves: o.leaves } : {}),

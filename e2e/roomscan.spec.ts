@@ -3,7 +3,7 @@ import { CHROMIUM_ONLY, expectOrientation, hasWebGL, NEEDS_WEBGL, standInDepthCa
 
 test('practice scan: a simulated room is scanned, reviewed and becomes an editable plan', async ({ page }) => {
   await page.goto('/scan');
-  await page.getByTestId('scan-opt-practice').click();
+  await page.getByTestId('scan-practice').click();
   await page.getByTestId('room-start').click();
   await expect(page.getByTestId('room-capture')).toBeVisible();
   await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
@@ -33,7 +33,7 @@ test('AR room scan: a stand-in depth camera turning in a 6 x 4 m room gives that
   await standInDepthCamera(page);
   await page.goto('/scan');
   test.skip(!(await hasWebGL(page)), NEEDS_WEBGL);
-  await page.getByTestId('scan-opt-room').click();
+  await page.getByTestId('scan-start').click();
   await page.getByTestId('room-start').click();
   await expect(page.getByTestId('room-stats')).toContainText('Depth camera');
   await expect(page.getByTestId('room-stats')).toContainText(/4 corners · 2[34]\.\d m²/, { timeout: 60_000 });
@@ -75,4 +75,14 @@ test('one-spot trace: sweeping the crosshair along the foot of the walls gives t
   await expect(page.getByTestId('room-review')).toContainText(/4 corners · 2[2-6]\.\d m²/);
   await page.getByTestId('room-use').click();
   await page.waitForURL('**/calibrate');
+  // one tape measurement across the room rescales the plan, and the scan's record says so (SCAN-09)
+  const canvas = (await page.getByTestId('plan-canvas').boundingBox())!;
+  await page.mouse.click(canvas.x + canvas.width * 0.3, canvas.y + canvas.height / 2);
+  await page.mouse.click(canvas.x + canvas.width * 0.7, canvas.y + canvas.height / 2);
+  await page.getByLabel('Real distance (m)').fill('2');
+  await page.getByRole('button', { name: 'Rescale plan' }).click();
+  await expect(page.getByTestId('calibrate-continue')).toHaveText('Continue to marking');
+  await page.getByTestId('calibrate-continue').click();
+  await page.waitForURL('**/mark');
+  await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
 });

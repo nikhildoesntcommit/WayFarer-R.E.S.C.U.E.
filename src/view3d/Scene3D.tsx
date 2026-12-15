@@ -1,7 +1,7 @@
 /**
  * RES-17. The 3-D view: the only module that imports the 3-D library, loaded on demand (View3D.tsx) so that the 2-D
- * first load and the offline bundle do not grow. A view only: it reads a plan's geometry and draws it; it never writes
- * to a plan or a result.
+ * first load and the offline bundle do not grow. It draws a plan's geometry; only with `onEdit` (the editor's 3-D layout)
+ * does it change the plan, and then through that function alone (layout.ts).
  */
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -9,7 +9,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildModel, type LevelInput, type Part } from './geometry';
 import { dollhouseFaded, glide, levelLift, levelShown } from './camera';
 import { areaRoutes, smokeAt } from './overlays';
-import { inspect, type PickKind } from './inspect';
+import { inspect } from './inspect';
+import type { PickKind } from './inspect';
+import { LayoutBar, type Picked } from './LayoutBar';
+import { moveDoor, moveFurniture, type Edit } from './layout';
 import { deliver, toGlb, toUsdz } from './export3d';
 import type { Plan, SimulationResult, WorldPoint } from '../types';
 import { COLOURS } from '../theme';
@@ -54,6 +57,8 @@ export interface Scene3DProps {
   onSlow?: (fps: number) => void;
   /** reduced motion: camera moves jump instead of gliding, and the view does not drift after a drag */
   still?: boolean;
+  /** the 3-D layout: given, the plan can be changed here (one plan only); every change goes through it, so undo works */
+  onEdit?: (fn: (p: Plan) => Plan, label: string, key?: string) => void;
   /** called when the scene is ready to take people and overlays */
   onReady?: () => void;
 }
@@ -96,9 +101,13 @@ interface Live {
   home: () => void;
   setDollhouse: (on: boolean) => void;
   setLevels: (chosen: number | 'all', explode: number) => void;
+  /** light what is picked, after it was chosen outside the view */
+  light: (p: Picked | null) => void;
+  /** the plan point the camera looks at */
+  centre: () => WorldPoint;
 }
 
-export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, overlay, ariaLabel, onSlow, still = false, onReady }, ref) {
+export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, overlay, ariaLabel, onSlow, still = false, onReady, onEdit }, ref) {
   const model = useMemo(() => buildModel(plan), [plan]);
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
@@ -106,12 +115,31 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   slowRef.current = onSlow;
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
-  const pickRef = useRef<(p: { kind: PickKind; id: string; level: number } | null) => void>(() => {});
+  const pickRef = useRef<(p: Picked | null) => void>(() => {});
   const [dollhouse, setDollhouse] = useState(true);
   const [floor, setFloor] = useState<number | 'all'>('all');
   const [explode, setExplode] = useState(0);
-  const [picked, setPicked] = useState<{ kind: PickKind; id: string; level: number } | null>(null);
-  pickRef.current = setPicked;
+  const [picked, setPicked] = useState<Picked | null>(null);
+  pickRef.current = (p) => { setPicked(p); setNote(null); };
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  const [note, setNote] = useState<string | null>(null);
+  // a change made here: worked out first, so that what cannot be done is said and leaves no step in the undo list
+  const run = (fn: (p: Plan) => Edit, label: string, key?: string) => {
+    if (!onEdit || Array.isArray(plan)) return;
+    const r = fn(plan);
+    if ('problem' in r) { setNote(r.problem); live.current?.markDirty(); return; }
+    setNote(null);
+    if (r.pick) setPicked({ ...r.pick, level: 0 }); else if (label.startsWith('Delete') || label === 'Add room') setPicked(null);
+    onEdit(() => r.plan, label, key);
+  };
+  const runRef = useRef(run);
+  runRef.current = run;
+  const editable = useRef(!!onEdit);
+  editable.current = !!onEdit && !Array.isArray(plan);
+  // the camera stays where it was while the same building is being changed
+  const eye = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  const measured = useRef(false);
   const [saving, setSaving] = useState<string | null>(null);
   const save = async (kind: 'glb' | 'usdz') => {
     const one = Array.isArray(plan) ? plan[0]?.plan : plan;
@@ -196,6 +224,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     camera.position.copy(homePos);
     const controls = new OrbitControls(camera, canvas);
     controls.target.copy(c);
+    if (eye.current) { camera.position.copy(eye.current.pos); controls.target.copy(eye.current.target); }
     controls.enableDamping = !still;
     controls.maxPolarAngle = Math.PI / 2 - 0.02;
     controls.minDistance = 1;
@@ -242,7 +271,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     // the frame-rate check times the drawing itself (finished on the GPU: one pixel is read back), so that a page busy
     // with other work does not count against 3-D; the median of 30 frames after 5 to warm up
     const drawMs: number[] = [];
-    let measuring = true;
+    let measuring = !measured.current;
     const gl = renderer.getContext();
     const px = new Uint8Array(4);
     const loop = () => {
@@ -269,6 +298,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         drawMs.push(performance.now() - td);
         if (drawMs.length >= 35) {
           measuring = false;
+          measured.current = true;
           const kept = drawMs.slice(5).sort((a, b) => a - b);
           const fps = 1000 / Math.max(1e-3, kept[Math.floor(kept.length / 2)]!);
           el.dataset.drawFps = fps.toFixed(0);
@@ -293,20 +323,63 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       }
       dirty = true;
     };
-    const pickAt = (cx: number, cy: number) => {
+    const hitAt = (cx: number, cy: number) => {
       size(); // the camera must match the canvas as it is now
       const r = canvas.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
       const targets: THREE.Object3D[] = [];
       levels.forEach((g) => { if (g.visible) g.children.forEach((o) => { const k = o.userData.kind; if ((o as THREE.Mesh).isMesh && k && k !== 'smoke') targets.push(o); }); });
-      const hit = ray.intersectObjects(targets, false).find((h) => {
+      return ray.intersectObjects(targets, false).find((h) => {
         const mt = (h.object as THREE.Mesh).material as THREE.Material;
         return h.object.userData.kind !== 'wall' || mt.opacity >= 1 || h.object === lit?.mesh;
       });
+    };
+    const pickAt = (cx: number, cy: number) => {
+      const hit = hitAt(cx, cy);
       const o = hit?.object as THREE.Mesh | undefined;
       highlight(o ?? null);
-      pickRef.current(o ? { kind: o.userData.kind as PickKind, id: o.userData.id as string, level: o.userData.level as number } : null);
+      pickRef.current(o && hit ? { kind: o.userData.kind as PickKind, id: o.userData.id as string, level: o.userData.level as number, at: { x: hit.point.x, y: -hit.point.z } } : null);
     };
+    // the 3-D layout: furniture or a door already picked is moved by dragging it; anything else turns the view
+    let drag: { mesh: THREE.Mesh; from: THREE.Vector3; home: THREE.Vector3; plane: THREE.Plane; along: THREE.Vector3 | null } | null = null;
+    const dragTo = (e: PointerEvent): THREE.Vector3 | null => {
+      const r = canvas.getBoundingClientRect(), v = new THREE.Vector3();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+      if (!drag || !ray.ray.intersectPlane(drag.plane, v)) return null;
+      v.sub(drag.from);
+      if (drag.along) return drag.along.clone().multiplyScalar(v.dot(drag.along));
+      return v.set(Math.round(v.x * 20) / 20, 0, Math.round(v.z * 20) / 20); // steps of 5 cm
+    };
+    // before the camera controls hear of it
+    canvas.addEventListener('pointerdown', (e) => {
+      const p = pickedRef.current;
+      if (!editable.current || !e.isPrimary || !p || (p.kind !== 'furniture' && p.kind !== 'door')) return;
+      const hit = hitAt(e.clientX, e.clientY);
+      const mesh = hit?.object as THREE.Mesh | undefined;
+      if (!hit || !mesh || mesh.userData.kind !== p.kind || mesh.userData.id !== p.id) return;
+      const along = p.kind === 'door' ? new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.quaternion) : null;
+      drag = { mesh, from: hit.point.clone(), home: mesh.position.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y), along };
+      controls.enabled = false;
+      canvas.setPointerCapture(e.pointerId);
+    }, { capture: true });
+    canvas.addEventListener('pointermove', (e) => {
+      const v = drag && dragTo(e);
+      if (drag && v) { drag.mesh.position.copy(drag.home).add(v); dirty = true; }
+    });
+    const drop = (e: PointerEvent, keep: boolean) => {
+      if (!drag) return;
+      const { mesh, home } = drag, v = keep ? dragTo(e) : null;
+      drag = null;
+      controls.enabled = true;
+      mesh.position.copy(home);
+      dirty = true;
+      if (!v || v.length() < 0.04) return;
+      const id = mesh.userData.id as string;
+      if (mesh.userData.kind === 'door') runRef.current((p) => moveDoor(p, id, { x: home.x + v.x, y: -(home.z + v.z) }), 'Move door');
+      else runRef.current((p) => moveFurniture(p, id, v.x, -v.z), 'Move furniture');
+    };
+    canvas.addEventListener('pointerup', (e) => drop(e, true));
+    canvas.addEventListener('pointercancel', (e) => drop(e, false));
     canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     canvas.addEventListener('pointerup', (e) => {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 600) pickAt(e.clientX, e.clientY);
@@ -379,6 +452,12 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         dirty = true;
       },
       markDirty: () => { dirty = true; },
+      light: (p) => {
+        let m: THREE.Mesh | null = null;
+        if (p) levels[p.level]?.children.forEach((o) => { if (o.userData.kind === p.kind && o.userData.id === p.id) m = o as THREE.Mesh; });
+        highlight(m);
+      },
+      centre: () => ({ x: controls.target.x, y: -controls.target.z }),
       top: () => moveTo(new THREE.Vector3(c.x, c.y + span * 1.6, c.z + 0.001), c.clone()),
       home: () => moveTo(homePos.clone(), c.clone()),
       setDollhouse: () => { dirty = true; },
@@ -388,6 +467,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       },
     };
     live.current.setLevels(settings.current.floor, settings.current.explode);
+    if (pickedRef.current) live.current.light(pickedRef.current);
     if (lastPeople.current) live.current.setPeople(lastPeople.current);
     readyRef.current?.();
 
@@ -402,6 +482,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
       });
       renderer.dispose();
+      eye.current = editable.current && model.parts.length ? { pos: camera.position.clone(), target: controls.target.clone() } : null;
       canvas.remove();
       live.current = null;
     };
@@ -414,6 +495,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     live.current.setOverlay(overlay && planOnly ? overlayGroupOf(overlay, planOnly, model) : null);
   }, [overlay, planOnly, model]);
 
+  useEffect(() => { live.current?.light(picked); }, [picked]);
   useEffect(() => { live.current?.setDollhouse(dollhouse); }, [dollhouse]);
   useEffect(() => { live.current?.setLevels(floor, explode); }, [floor, explode]);
 
@@ -444,9 +526,11 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
           <>
             <div className="view3d-inspect-head"><strong>{about.title}</strong><button className="btn small" aria-label="Close" onClick={() => { setPicked(null); live.current?.markDirty(); }}>×</button></div>
             <table><tbody>{about.rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table>
-            <p className="muted">To change it, switch to 2D: editing is done on the plan.</p>
+            {editable.current ? (picked?.kind === 'furniture' || picked?.kind === 'door' ? <p className="muted">Drag it to move it{picked.kind === 'door' ? ' along its wall' : ''}.</p> : null) : <p className="muted">To change it, open the plan in the editor.</p>}
           </>
-        ) : <p className="muted">Tap a wall, door, window or piece of furniture to see it. Editing is done in 2D.</p>}
+        ) : <p className="muted">{!editable.current ? 'Tap a wall, door, window or piece of furniture to see it.' : model.parts.length ? 'Tap a wall, door or piece of furniture to change it.' : 'Start with a room: type its size inside the walls.'}</p>}
+        {editable.current && !Array.isArray(plan) ? <LayoutBar plan={plan} picked={picked} centre={() => live.current?.centre() ?? { x: 0, y: 0 }} run={run} /> : null}
+        {note ? <p className="danger" role="alert" data-testid="layout-note">{note}</p> : null}
       </div>
     </div>
   );

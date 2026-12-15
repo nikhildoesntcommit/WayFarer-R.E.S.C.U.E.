@@ -44,7 +44,17 @@ export interface RPSurface {
   isOpen?: boolean;
   /** set on curved walls: RoomPlan's arc, which is drawn as its chord */
   curved?: boolean;
+  /** doors and openings: how far behind it the scan saw surfaces, m (absent: nothing was seen through it) */
+  beyondM?: number;
 }
+
+/** What the person, or their walk, said about a doorway while scanning, by place (RoomPlan renames elements when it joins rooms). */
+export interface RPMark {
+  /** a way out; not a door at all; the phone was carried through it */
+  kind: 'exit' | 'cupboard' | 'walked';
+  at: V3;
+}
+export type DoorAnswer = 'door' | 'none';
 
 export interface RPObject {
   id: string;
@@ -74,6 +84,13 @@ export interface RoomPlanCapture {
   windows: RPSurface[];
   openings: RPSurface[];
   objects: RPObject[];
+  /** what measured it: LiDAR (RoomPlan), or the camera alone (ARKit surfaces and marked corners, see planes.ts) */
+  sensor?: 'lidar' | 'camera';
+  /** set when no ceiling was seen: the walls' height is the app's default */
+  heightAssumed?: boolean;
+  marks?: RPMark[];
+  /** the answers given at the review, by door id */
+  answers?: Record<string, DoorAnswer>;
 }
 
 export class RoomPlanFormatError extends Error {}
@@ -97,6 +114,7 @@ function surface(v: unknown, what: string, i: number): RPSurface {
   if (v.confidence === 'low' || v.confidence === 'medium' || v.confidence === 'high') s.confidence = v.confidence;
   if (typeof v.isOpen === 'boolean') s.isOpen = v.isOpen;
   if (v.curved === true) s.curved = true;
+  if (fin(v.beyondM) && v.beyondM >= 0) s.beyondM = v.beyondM;
   return s;
 }
 
@@ -137,6 +155,14 @@ export function parseCapture(raw: unknown): RoomPlanCapture {
   };
   if (typeof raw.device === 'string') cap.device = raw.device.slice(0, 120);
   if (typeof raw.continues === 'string' && raw.continues.length <= 64) cap.continues = raw.continues;
+  if (raw.sensor === 'lidar' || raw.sensor === 'camera') cap.sensor = raw.sensor;
+  if (raw.heightAssumed === true) cap.heightAssumed = true;
+  const marks = list(raw, 'marks', 'Mark', (v) => v).filter((v): v is RPMark & Record<string, unknown> => isObj(v) && (v.kind === 'exit' || v.kind === 'cupboard' || v.kind === 'walked') && Array.isArray(v.at) && v.at.length === 3 && v.at.every(fin));
+  if (marks.length) cap.marks = marks.map((m) => ({ kind: m.kind, at: m.at }));
+  if (isObj(raw.answers)) {
+    const a = Object.entries(raw.answers).filter((e): e is [string, DoorAnswer] => ID.test(e[0]) && (e[1] === 'door' || e[1] === 'none'));
+    if (a.length) cap.answers = Object.fromEntries(a);
+  }
   if (cap.walls.length === 0) throw new RoomPlanFormatError('The capture has no walls: scan again, sweeping the phone across every wall.');
   return cap;
 }

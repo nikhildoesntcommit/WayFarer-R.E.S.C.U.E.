@@ -3,7 +3,7 @@
  * is in its own file under `tools/`; this file only routes pointer events to the active tool and draws what it asks.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DockedForms } from '../components/Modal';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { PlanView } from '../view3d/View3D';
@@ -44,7 +44,7 @@ const GRID_STEPS = [0.25, 0.05, 0] as const;
 const SNAP_KEY = 'wayfarer.editor.snapOff';
 
 export function Editor({ mode }: { mode: EditorMode }) {
-  const nav = useNavigate();
+  const nav = useNavigate(), [params] = useSearchParams();
   const plan = useApp((s) => s.plan);
   const hydrated = useApp((s) => s.hydrated);
   const setPlanStore = useApp((s) => s.setPlan);
@@ -365,7 +365,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
             {/* EDIT-19: on a phone the primary action sits within reach of the thumb */}
             <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Mark →' : 'Run →'}</button>
-            <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
+            <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating first={params.get('view') === '3d' ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}
             {mode === 'draw' && !outline ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(id, label) => edit((p) => applyIssueFix(p, id), label)} /> : null}

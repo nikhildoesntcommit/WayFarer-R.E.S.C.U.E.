@@ -123,6 +123,7 @@ function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
     obstaclesWorld,
     obstacleLabels: obstaclesWorld.map((_, k) => text(list(raw.obstacleLabels)[k], '', LIMITS.label)),
     ...(Array.isArray(raw.obstacleIds) ? { obstacleIds: obstaclesWorld.map((_, k) => safeId(list(raw.obstacleIds)[k], 'obstacle')) } : {}),
+    ...(Array.isArray(raw.obstacleHeights) ? { obstacleHeights: obstaclesWorld.map((_, k) => { const h = list(raw.obstacleHeights)[k]; return typeof h === 'number' && h > 0 ? h : null; }) } : {}),
     doors,
     clusters,
     hotspots,

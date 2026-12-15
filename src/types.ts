@@ -248,6 +248,8 @@ export interface Plan {
   origin?: 'drawn' | 'scan' | 'typed' | 'imported';
   /** Stable ids of the obstacles, parallel to obstaclesWorld. */
   obstacleIds?: string[];
+  /** How high each obstacle stands, m, parallel to obstaclesWorld; null or absent: not known. For the 3-D view only. */
+  obstacleHeights?: (number | null)[];
   /** Where this level sits in its project file (kept so that a file is written back as it was read). */
   container?: { buildingId: string; buildingName: string; levelId: string; levelName: string; elevationM: number; heightM?: number };
   /** Data a later version of the format stored in the file; kept and written back, never interpreted. */

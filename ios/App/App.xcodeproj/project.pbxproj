@@ -10,6 +10,9 @@
 		5CA7E1042F00000000000001 /* BridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0042F00000000000001 /* BridgeViewController.swift */; };
 		5CA7E1032F00000000000001 /* SpaceCapturePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0032F00000000000001 /* SpaceCapturePlugin.swift */; };
 		5CA7E1022F00000000000001 /* SpaceCaptureController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0022F00000000000001 /* SpaceCaptureController.swift */; };
+		5CA7E1102F00000000000001 /* CaptureCues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0102F00000000000001 /* CaptureCues.swift */; };
+		5CA7E1112F00000000000001 /* ScanNet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0112F00000000000001 /* ScanNet.swift */; };
+		5CA7E1122F00000000000001 /* CaptureMiniMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0122F00000000000001 /* CaptureMiniMap.swift */; };
 		5CA7E1012F00000000000001 /* SpaceCaptureExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7E0012F00000000000001 /* SpaceCaptureExport.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -27,6 +30,9 @@
 		5CA7E0042F00000000000001 /* BridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeViewController.swift; sourceTree = "<group>"; };
 		5CA7E0032F00000000000001 /* SpaceCapturePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceCapturePlugin.swift; sourceTree = "<group>"; };
 		5CA7E0022F00000000000001 /* SpaceCaptureController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceCaptureController.swift; sourceTree = "<group>"; };
+		5CA7E0102F00000000000001 /* CaptureCues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureCues.swift; sourceTree = "<group>"; };
+		5CA7E0112F00000000000001 /* ScanNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanNet.swift; sourceTree = "<group>"; };
+		5CA7E0122F00000000000001 /* CaptureMiniMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureMiniMap.swift; sourceTree = "<group>"; };
 		5CA7E0012F00000000000001 /* SpaceCaptureExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceCaptureExport.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -78,6 +84,9 @@
 				5CA7E0032F00000000000001 /* SpaceCapturePlugin.swift */,
 				5CA7E0022F00000000000001 /* SpaceCaptureController.swift */,
 				5CA7E0012F00000000000001 /* SpaceCaptureExport.swift */,
+				5CA7E0122F00000000000001 /* CaptureMiniMap.swift */,
+				5CA7E0112F00000000000001 /* ScanNet.swift */,
+				5CA7E0102F00000000000001 /* CaptureCues.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
@@ -175,6 +184,9 @@
 				5CA7E1032F00000000000001 /* SpaceCapturePlugin.swift in Sources */,
 				5CA7E1022F00000000000001 /* SpaceCaptureController.swift in Sources */,
 				5CA7E1012F00000000000001 /* SpaceCaptureExport.swift in Sources */,
+				5CA7E1122F00000000000001 /* CaptureMiniMap.swift in Sources */,
+				5CA7E1112F00000000000001 /* ScanNet.swift in Sources */,
+				5CA7E1102F00000000000001 /* CaptureCues.swift in Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,

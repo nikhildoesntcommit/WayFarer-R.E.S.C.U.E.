@@ -1,13 +1,8 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { Home } from './Home';
 import { HelpPage } from './HelpPage';
 import { SettingsRoute } from './SettingsRoute';
-import { CameraCapture } from './scan/CameraCapture';
-import { ScanMenu } from './scan/ScanMenu';
-import { SizeScan } from './scan/SizeScan';
 import { SpaceScan } from './scan/SpaceScan';
-import { WalkScan } from './scan/WalkScan';
-import { ArScan } from './scan/ArScan';
 import { RoomScan } from './scan/room/RoomScan';
 import { CalibrateStage } from './scan/CalibrateStage';
 import { FieldPage } from './scan/field/FieldPage';
@@ -27,15 +22,12 @@ export function AppRoutes() {
       <Route path="/" element={<Home />} />
       <Route path="/help" element={<HelpPage />} />
       <Route path="/settings" element={<SettingsRoute />} />
-      <Route path="/scan" element={<ScanMenu />} />
-      <Route path="/scan/camera" element={<CameraCapture />} />
+      <Route path="/scan" element={<SpaceScan />} />
       <Route path="/scan/room" element={<RoomScan source="ar" key="ar" />} />
       <Route path="/scan/practice" element={<RoomScan source="practice" key="practice" />} />
       <Route path="/scan/sweep" element={<RoomScan source="sweep" key="sweep" />} />
-      <Route path="/scan/ar" element={<ArScan />} />
-      <Route path="/scan/walk" element={<WalkScan />} />
-      <Route path="/scan/size" element={<SizeScan />} />
-      <Route path="/scan/space" element={<SpaceScan />} />
+      {/* every other way of scanning is now the one scan; links and bookmarks to them still arrive */}
+      <Route path="/scan/*" element={<Navigate to="/scan" replace />} />
       <Route path="/calibrate" element={<CalibrateStage />} />
       <Route path="/field" element={<FieldPage />} />
       <Route path="/draw" element={<EditorRoute />} />

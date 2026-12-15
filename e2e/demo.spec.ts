@@ -41,7 +41,7 @@ test.describe('demo flow', () => {
   test('scan path: a practice scan becomes a plan, is marked and simulated', async ({ page }) => {
     const errors = await noErrors(page);
     await page.goto('/scan');
-    await page.getByTestId('scan-opt-practice').click();
+    await page.getByTestId('scan-practice').click();
     await page.getByTestId('room-start').click();
     await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
     await page.getByTestId('room-finish').click();

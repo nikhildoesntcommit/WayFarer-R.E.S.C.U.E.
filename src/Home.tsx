@@ -16,8 +16,9 @@ import type { Plan } from './types';
 import { loadPlan } from './model/load';
 
 const START = [
-  { id: 'scan', kind: 'Building', to: '/scan', cls: 'exit-a', title: 'Scan a room', text: 'One room, one hall, one floor. Walk around with AR, walk the walls, or type the size.' },
+  { id: 'scan', kind: 'Building', to: '/scan', cls: 'exit-a', title: 'Scan a space', text: 'Walk round with the phone. Walls, ways out and furniture become a plan in 2D and 3D.' },
   { id: 'draw', kind: 'Building or site', to: '/draw', cls: 'exit-b', title: 'Draw a layout', text: 'Draw the plan from scratch or trace a picture of one.' },
+  { id: 'layout', kind: 'Building', to: '/draw?view=3d', cls: 'exit-d', title: '3D layout', text: 'Build it in 3D: add rooms, doors and furniture blocks, and drag them into place.' },
   { id: 'map', kind: 'Region', to: '/map', cls: 'exit-c', title: 'Use the map', text: 'A natural disaster: pick an area, the disaster type and where it began.' },
 ] as const;
 

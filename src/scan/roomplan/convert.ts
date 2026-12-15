@@ -20,8 +20,17 @@ import { planFileText } from '../../model/load';
 import type { Door, Plan, RoomInfo, SpeedZone, WallSegment, WindowOpening, WorldPoint, WorldPolygon } from '../../types';
 import { closestOnSegment, dist, pointInPolygon, polygonArea, polygonCentroid } from '../../utils/geo';
 import { parseCapture, RoomPlanFormatError, storiesOf, type RoomPlanCapture, type RPSurface } from './capture';
+import { judgeDoor, type DoorVerdict } from './doors';
+import { capturePlanes, isPlanesFile } from './planes';
 
 export const SPACE_METHOD = 'Space capture (RoomPlan, LiDAR)';
+export const CAMERA_METHOD = 'Space capture (camera, no LiDAR)';
+
+/** A scan file of either kind, as the app's scan screen writes it -> a checked capture. */
+export const readScan = (raw: unknown): RoomPlanCapture => parseCapture(isPlanesFile(raw) ? capturePlanes(raw) : raw);
+
+/** One doorway the scan reported, and what it was taken for (doors.ts). `ask`: only a person can tell. */
+export interface DoorCheck { id: string; verdict: DoorVerdict; why: string; widthM: number; isExit: boolean; at: WorldPoint }
 /** wall ends closer than this are joined (RoomPlan leaves a few centimetres between walls; half-wall moves add more) */
 export const JOIN_M = 0.4;
 
@@ -44,6 +53,8 @@ export interface ConvertReport {
   /** the drawing checks still open after the repair (texts) */
   issues: string[];
   lowConfidence: number;
+  /** every doorway in the scan: ways out, inside doors, and what was taken for a cupboard */
+  doorChecks: DoorCheck[];
 }
 
 const ROOM_LABEL: Record<string, string> = {
@@ -67,6 +78,9 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
   const onStory = (s: { story?: number; room?: string }) => (s.story ?? (s.room ? roomStory.get(s.room) : undefined) ?? 0) === story;
   const dropped: string[] = [];
   const assumed: string[] = [];
+  const camera = cap.sensor === 'camera';
+  const by = camera ? 'the scan' : 'RoomPlan';
+  if (cap.heightAssumed) assumed.push('No ceiling was seen: the walls are drawn at the default height.');
 
   // ---- frame: RoomPlan (x, y up, z) -> plan (x, -z); turned so the walls run along the axes; corner at the origin ----
   const walls3 = cap.walls.filter(onStory);
@@ -114,7 +128,7 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
     s.a = { x: s.a.x + n.x * k, y: s.a.y + n.y * k };
     s.b = { x: s.b.x + n.x * k, y: s.b.y + n.y * k };
   }
-  assumed.push(`Walls are drawn ${Math.round(T * 100)} cm thick (the app's default): RoomPlan does not measure thickness. A wall with a scanned room on one side only has its inner face where RoomPlan measured it.`);
+  assumed.push(`Walls are drawn ${Math.round(T * 100)} cm thick (the app's default): the scan does not measure thickness. A wall with a scanned room on one side only has its inner face where ${by} measured it.`);
 
   // ---- repair: join wall ends into corners and T-junctions ----
   const joined = joinWalls(segs);
@@ -135,20 +149,25 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
     return own ?? nearestSegment(plan, at(o.t), 0.6)?.segment ?? null;
   };
   const doors: Door[] = [];
+  const checks: DoorCheck[] = [];
   let twice = 0;
   for (const [list, opening] of [[cap.doors, false], [cap.openings, true]] as const) {
     for (const o of list.filter(onStory)) {
+      const judged = judgeDoor(o, opening, cap, floorY);
+      const check = { id: o.id, ...judged, widthM: r3(o.w), isExit: false, at: at(o.t) };
+      if (judged.verdict === 'cupboard') { checks.push(check); continue; }
       const wall = wallFor(o);
       const d = wall ? placeDoor(plan, wall.id, at(o.t), r3(o.w)) : null;
       if (!d) { dropped.push(`${opening ? 'An opening' : 'A door'} ${Math.round(o.w * 100)} cm wide that is ${wall ? 'wider than its wall' : 'on no wall'}.`); continue; }
       // the same doorway seen from both rooms of a partition: counted once
       const mid = (x: Door) => ({ x: (x.startWorld.x + x.endWorld.x) / 2, y: (x.startWorld.y + x.endWorld.y) / 2 });
       if (doors.some((x) => x.wallId === d.wallId && dist(mid(x), mid(d)) < Math.max(x.widthM, d.widthM) / 2)) { twice++; continue; }
+      checks.push(check);
       doors.push({ ...d, id: o.id, ...(opening ? { doorType: 'opening' as const } : {}) });
     }
   }
   if (twice) assumed.push(`${twice} doorway(s) seen from both sides counted once.`);
-  if (cap.doors.some(onStory)) assumed.push("Door widths are RoomPlan's measured openings; the clear width past the leaf can be smaller. How each door opens is not known: they count as plain doorways.");
+  if (cap.doors.some(onStory)) assumed.push("Door widths are the measured openings; the clear width past the leaf can be smaller. How each door opens is not known: they count as plain doorways.");
 
   // ---- windows, with the sill above the floor ----
   const windows: WindowOpening[] = [];
@@ -161,7 +180,7 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
   }
 
   // ---- furniture as obstacles; stairs as a slow zone ----
-  const obstaclesWorld: WorldPolygon[] = [], obstacleLabels: string[] = [], obstacleIds: string[] = [];
+  const obstaclesWorld: WorldPolygon[] = [], obstacleLabels: string[] = [], obstacleIds: string[] = [], obstacleHeights: number[] = [];
   const zones: SpeedZone[] = [];
   let furniture = 0, stairs = 0;
   for (const o of cap.objects.filter(onStory)) {
@@ -175,6 +194,8 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
       obstaclesWorld.push(box);
       obstacleLabels.push(OBJECT_LABEL[o.category] ?? 'Furniture');
       obstacleIds.push(o.id);
+      // a rough block: as high as it reaches above the floor
+      obstacleHeights.push(Math.round(Math.min(10, Math.max(0.1, o.t[13]! + o.h / 2 - floorY)) * 100) / 100);
       furniture++;
     }
   }
@@ -185,7 +206,7 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
     const own = kept.filter((s) => s.room === r.id);
     const atP = f && polygonArea(f) > 0.5 ? polygonCentroid(f) : own.length ? polygonCentroid(own.flatMap((s) => [s.a, s.b])) : { x: 0, y: 0 };
     const h = own.length ? median(own.map((s) => s.h)) : H;
-    return { id: r.id, label: (r.label && ROOM_LABEL[r.label]) || `Room ${i + 1}`, heightM: Math.round(h * 100) / 100, at: { x: r3(atP.x), y: r3(atP.y) } };
+    return { id: r.id, label: (r.label && ROOM_LABEL[r.label]) || `Room ${i + 1}`, ...(cap.heightAssumed ? {} : { heightM: Math.round(h * 100) / 100 }), at: { x: r3(atP.x), y: r3(atP.y) } };
   });
 
   const lowConfidence = [...kept.map((s) => s.conf), ...cap.doors.filter(onStory).map((d) => d.confidence)].filter((c) => c === 'low').length;
@@ -195,15 +216,15 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
     ...plan,
     doors,
     windows,
-    obstaclesWorld, obstacleLabels, obstacleIds,
+    obstaclesWorld, obstacleLabels, obstacleIds, obstacleHeights,
     zones,
     rooms: roomInfo,
-    container: { buildingId: uid('building'), buildingName: name, levelId: `story-${story}`, levelName: story === 0 ? 'Scanned floor' : `Floor ${story} of the scan`, elevationM: 0, ...(Number.isFinite(H) ? { heightM: H } : {}) },
+    container: { buildingId: uid('building'), buildingName: name, levelId: `story-${story}`, levelName: story === 0 ? 'Scanned floor' : `Floor ${story} of the scan`, elevationM: 0, ...(Number.isFinite(H) && !cap.heightAssumed ? { heightM: H } : {}) },
     scanInfo: {
-      method: SPACE_METHOD, capturedAt: cap.capturedAt || Date.now(), sensor: 'depth', walls: kept.length, measuredFace: 'inner',
+      method: camera ? CAMERA_METHOD : SPACE_METHOD, capturedAt: cap.capturedAt || Date.now(), sensor: camera ? 'rays' : 'depth', walls: kept.length, measuredFace: 'inner',
       ...(cap.device ? { device: cap.device } : {}),
       // the project file keeps up to 500 characters: the short version of what was assumed
-      note: `Measured by device scan (RoomPlan): ${rooms.length || 1} room(s). Wall thickness is the app's default (${Math.round(T * 100)} cm), not measured; a wall with a scanned room on one side has its inner face where RoomPlan measured it. Door widths are the measured openings; how doors open is not known.${others.length ? ` ${others.length} other floor(s) of the capture not drawn.` : ''}`.slice(0, 500),
+      note: `Measured by device scan (${camera ? 'camera tracking and marked corners, no LiDAR' : 'RoomPlan'}): ${rooms.length || 1} room(s). Wall thickness is the app's default (${Math.round(T * 100)} cm), not measured; a wall with a scanned room on one side has its inner face where it was measured. Door widths are the measured openings; how doors open is not known.${others.length ? ` ${others.length} other floor(s) of the capture not drawn.` : ''}`.slice(0, 500),
     },
   });
 
@@ -211,11 +232,19 @@ export function convertCapture(cap: RoomPlanCapture, opts: { story?: number; nam
   // what the walls can be drawn again from
   plan = { ...plan, scanEvidence: JSON.stringify(cap) };
 
+  // a doorway with a scanned room on both sides is a door, whatever the scan could tell by itself
+  for (const c of checks) {
+    const d = plan.doors.find((x) => x.id === c.id);
+    if (!d) continue;
+    c.isExit = d.isExit;
+    if (c.verdict === 'ask' && !d.isExit) { c.verdict = 'door'; c.why = 'There is a scanned room on both sides of it.'; }
+  }
+
   // ---- through the project file's validator, as every imported plan is ----
   plan = loadPlan(JSON.parse(planFileText(plan))).plan;
   const report: ConvertReport = {
     story, otherStories: others, rooms: roomInfo.length, walls: kept.length, doors: doors.length, windows: windows.length, furniture, stairs,
-    joined, dropped, assumed, issues: drawingIssues(plan).map((i) => i.text), lowConfidence,
+    joined, dropped, assumed, issues: drawingIssues(plan).map((i) => i.text), lowConfidence, doorChecks: checks,
   };
   return { plan, report };
 }
@@ -250,7 +279,7 @@ export function redrawFromCapture(plan: Plan): { plan: Plan } | { problem: strin
       buildingPerimeterWorld: fresh.buildingPerimeterWorld,
       doors,
       windows: fresh.windows,
-      obstaclesWorld: fresh.obstaclesWorld, obstacleLabels: fresh.obstacleLabels, obstacleIds: fresh.obstacleIds,
+      obstaclesWorld: fresh.obstaclesWorld, obstacleLabels: fresh.obstacleLabels, obstacleIds: fresh.obstacleIds, obstacleHeights: fresh.obstacleHeights,
       zones: [...(plan.zones ?? []).filter((z) => !capIds.has(z.id)), ...(fresh.zones ?? [])],
       rooms: (fresh.rooms ?? []).map((r) => { const o = oldRoom.get(r.id); return o ? { ...r, label: o.label, ...(o.use ? { use: o.use } : {}) } : r; }),
       scanInfo: { ...fresh.scanInfo!, capturedAt: plan.scanInfo?.capturedAt ?? fresh.scanInfo!.capturedAt },

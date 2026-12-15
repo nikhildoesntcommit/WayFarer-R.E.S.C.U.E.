@@ -12,7 +12,7 @@
  *  - the level's floor-to-ceiling height: `container.heightM` (format level height), else 2.7 m;
  *  - doors: no head height is recorded; drawn 2.1 m high (or 0.1 m below the ceiling in a lower room);
  *  - windows: the sill is recorded (`sillM`) or 0.9 m; the head is 2.1 m;
- *  - furniture: no height is recorded; drawn at a height chosen from its label (`furnitureHeight`);
+ *  - furniture: the height a scan or the 3-D layout recorded (`obstacleHeights`), else one chosen from its label (`furnitureHeight`);
  *  - stairs rise one storey along their longer side; ramps rise 1 in 12 along it, at most one storey.
  */
 import type { Plan, WallSegment, WorldPoint, WorldPolygon } from '../types';
@@ -329,8 +329,9 @@ export function buildModel(input: Plan | LevelInput[]): Model3D {
     // furniture
     plan.obstaclesWorld.forEach((poly, k) => {
       const m: Mesh = { positions: [], indices: [] };
-      prism(m, poly, z0, z0 + furnitureHeight(plan.obstacleLabels?.[k], H));
-      assumed.furniture = true;
+      const known = plan.obstacleHeights?.[k];
+      prism(m, poly, z0, z0 + (known ? Math.min(known, H) : furnitureHeight(plan.obstacleLabels?.[k], H)));
+      if (!known) assumed.furniture = true;
       if (m.indices.length) parts.push({ kind: 'furniture', id: plan.obstacleIds?.[k] ?? `obstacle-${k}`, level: li, ...m });
     });
 

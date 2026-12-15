@@ -8,19 +8,21 @@ test.describe('Space capture (SCAN-23)', () => {
   test('outside the iPhone app it says so, and a capture file opens into a reviewed plan', async ({ page }) => {
     await page.goto('/');
     await page.goto('/scan');
-    await page.getByTestId('scan-opt-space').click();
-    await expect(page.getByText('Not on this device')).toBeVisible();
+    await expect(page.getByText('No scanner on this device')).toBeVisible();
     await expect(page.getByText(/runs in the WayFarer iPhone app/)).toBeVisible();
 
     await page.getByTestId('space-file').setInputFiles(join(FIX, 'flat-two-rooms.json'));
     const review = page.getByTestId('space-review');
-    await expect(review).toContainText('Measured by device scan');
-    await expect(page.getByTestId('space-summary')).toContainText('2 rooms, 7 walls, 2 doors and openings, 2 windows, 5 pieces of furniture; 1 leads outside. Ceiling height 2.70 m (measured)');
+    await expect(page.getByTestId('space-summary')).toContainText('2 rooms, 7 walls, 2 doors and openings, 2 windows, 5 pieces of furniture. Ceiling height 2.70 m (measured)');
     await expect(page.getByTestId('space-assumed')).toContainText("app's default");
     await expect(page.getByTestId('space-issues')).toHaveCount(0);
     await page.getByTestId('space-furniture').click();
     await expect(page.getByTestId('space-summary')).toContainText('0 pieces of furniture');
 
+    // the shut outer door could be a cupboard: the plan waits for the answer
+    await expect(page.getByTestId('space-use')).toBeDisabled();
+    await expect(review.getByTestId('space-doorway')).toContainText('Is this a way out?');
+    await page.getByTestId('doorway-yes').click();
     await page.getByTestId('space-use').click();
     await page.waitForURL('**/mark');
     await expect(page.getByTestId('plan-canvas')).toBeVisible();
@@ -45,7 +47,7 @@ test.describe('Space capture (SCAN-23)', () => {
 
   test('a capture of two floors offers the choice; a file that is not a capture is refused in words', async ({ page }) => {
     await page.goto('/');
-    await page.goto('/scan/space');
+    await page.goto('/scan');
     await page.getByTestId('space-file').setInputFiles(join(FIX, 'office-two-faces.json'));
     await expect(page.getByTestId('space-summary')).toContainText('2 rooms, 7 walls, 2 doors and openings, 0 windows, 2 pieces of furniture, 1 stairs');
     await expect(page.getByTestId('space-assumed')).toContainText('seen from both sides');

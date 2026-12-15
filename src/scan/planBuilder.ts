@@ -154,6 +154,7 @@ export function reprocessScan(plan: Plan): { plan: Plan } | { problem: string } 
       obstaclesWorld: fresh.obstaclesWorld,
       obstacleLabels: fresh.obstacleLabels,
       obstacleIds: fresh.obstacleIds,
+      obstacleHeights: undefined,
       scanInfo: info,
       updatedAt: Date.now(),
     }),

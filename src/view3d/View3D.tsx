@@ -16,8 +16,9 @@ export function storedViewMode(): ViewMode {
   try { return localStorage.getItem(KEY) === '3d' ? '3d' : '2d'; } catch { return '2d'; }
 }
 
-export function useViewMode(): [ViewMode, (m: ViewMode) => void] {
-  const [mode, setMode] = useState<ViewMode>(storedViewMode);
+/** `first`: open in this view whatever was last chosen (it is not remembered until the person switches). */
+export function useViewMode(first?: ViewMode): [ViewMode, (m: ViewMode) => void] {
+  const [mode, setMode] = useState<ViewMode>(() => first ?? storedViewMode());
   const set = (m: ViewMode) => {
     setMode(m);
     try { localStorage.setItem(KEY, m); } catch { /* private mode: the choice lasts for this page only */ }
@@ -75,10 +76,11 @@ export function View3D({ fallback, sceneRef, still = motionReduced(), ...props }
 
 /**
  * A plan view with its own 2-D | 3-D switch: `children` is the 2-D view. `floating` puts the switch over the view (the
- * editor); in 3-D the editor's 2-D tools are hidden by CSS (the canvas area holds a `.view3d-host`).
+ * editor); in 3-D the editor's 2-D tools are hidden by CSS (the canvas area holds a `.view3d-host`). With `onEdit` the 3-D
+ * view is the 3-D layout: the plan can be built and changed there.
  */
-export function PlanView({ plan, label, testId, floating, children }: { plan: Plan; label: string; testId: string; floating?: boolean; children: ReactNode }) {
-  const [mode, setMode] = useViewMode();
+export function PlanView({ plan, label, testId, floating, first, onEdit, children }: { plan: Plan; label: string; testId: string; floating?: boolean; first?: ViewMode; onEdit?: Scene3DProps['onEdit']; children: ReactNode }) {
+  const [mode, setMode] = useViewMode(first);
   const sw = <ViewSwitch mode={mode} onChange={setMode} testId={testId} />;
-  return <>{floating ? <div className="view-switch-float">{sw}</div> : sw}{mode === '3d' ? <View3D plan={plan} ariaLabel={label} fallback={children} /> : children}</>;
+  return <>{floating ? <div className="view-switch-float">{sw}</div> : sw}{mode === '3d' ? <View3D plan={plan} ariaLabel={label} onEdit={onEdit} fallback={children} /> : children}</>;
 }

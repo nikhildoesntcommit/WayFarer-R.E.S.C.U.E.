@@ -100,7 +100,7 @@ function Guide() {
     <div data-testid="help-guide">
       <h2 id={sectionAnchor('steps')}>The five steps</h2>
       <ol>
-        <li><strong>Describe the space</strong> (three ways, below).</li>
+        <li><strong>Describe the space</strong> (four ways, below).</li>
         <li><strong>Mark it</strong>: where the exits are, where people are, where fire starts.</li>
         <li><strong>Simulate</strong>: {MONTE_CARLO.defaultRuns} trials run on your device.</li>
         <li><strong>Read the findings</strong>: plain-language problems, each with a “Why?” that shows the numbers behind it.</li>
@@ -108,18 +108,14 @@ function Guide() {
       </ol>
 
       <h2>1 · Describe the space</h2>
-      <h3 id={sectionAnchor('scan')}>Scan a room (phone)</h3>
-      <p>Several ways, from most complete to simplest. All of them end in the same plan, which you can correct afterwards.</p>
+      <h3 id={sectionAnchor('scan')}>Scan a space (phone)</h3>
+      <p>One button: <strong>Start scan</strong>. It uses the best your device has.</p>
       <ol>
-        <li><strong>Scan the whole room (Android, Chrome):</strong> press Start and walk slowly round the room with the camera on the walls, tilting up and down so it sees the walls above the furniture and the floor. The small plan fills in as you go: green walls are measured, red dashed walls are guesses, so go back to anything red. Look through each doorway for a moment. On the check screen you can square up the corners and keep or drop each doorway and the furniture. This has been tested on simulated rooms, not yet on a real phone: check one wall with a tape.</li>
-        <li><strong>Trace the walls from one spot (any phone, including iPhones):</strong> stand still, type the phone’s height, hold <em>Trace</em> and run the crosshair along the line where the walls meet the floor. Let go where furniture hides the line. Afterwards fix the scale with one tape measurement.</li>
-        <li><strong>Practice scan:</strong> the same screens on a simulated room, to learn how it works.</li>
-        <li><strong>AR scan (Android, Chrome):</strong> press Start, move the phone slowly until the circle turns green, walk to each corner and tap <em>Place corner</em>. It works in large rooms because the phone tracks its own movement. iPhones do not allow this in a web page.</li>
-        <li><strong>Walk along the walls (any phone):</strong> hold the phone flat, stand in a corner, press <em>Start here</em>, walk along each wall tapping <em>Corner</em>, then return to the start and press <em>Finish</em>. Steps are counted for distance. Press <em>Measure it</em> once to teach it your step length.</li>
-        <li><strong>Type the size:</strong> a rectangle or an L-shape from its measurements. Exact and instant.</li>
-        <li><strong>Aim from one spot:</strong> enter your phone height, aim at each floor corner and tap. Every corner must be visible from where you stand.</li>
+        <li><strong>In the WayFarer iPhone app, with LiDAR (Pro models):</strong> walk round each room 1 to 2 m from the walls. A blue grid hangs over everything not measured yet; a white net covers what has been. Walls, doors, windows and furniture are found by themselves. Press <em>Next room</em> as you go through a doorway, and <em>Finish</em> at the end.</li>
+        <li><strong>In the app, without LiDAR:</strong> point the phone at the floor first. Then put the <strong>+</strong> where two walls meet the floor and press <em>Corner</em>, round the room and back to the first corner. Mark each way out by its two feet. Tables, seats and cupboards the camera recognises are kept as blocks.</li>
+        <li><strong>In a browser:</strong> an Android phone with Chrome uses AR; other phones trace the foot of each wall from one spot, and you fix the scale afterwards with one tape measurement.</li>
       </ol>
-      <p>After scanning you may set the true scale by tapping two points whose real distance you know (a door is about 0.9 m), or skip it if the size already looks right.</p>
+      <p><strong>Doors and cupboards.</strong> A shut door and a shut cupboard look the same to a scanner. Walk through doorways, or leave them open, while you scan; press <em>Way out</em> or <em>Not a door</em> when one is under the +. Any doorway still in doubt is asked about before the plan can be used. This has not been checked in real rooms yet: measure one wall with a tape.</p>
       <h3 id={sectionAnchor('draw')}>Draw a layout</h3>
       <ol>
         <li><em>Wall</em>: drag to draw one, or tap points to chain walls; tap the last point again to stop. Draw the <strong>outer shell first</strong> and close it.</li>
@@ -130,6 +126,8 @@ function Guide() {
         <li><em>Calibrate</em>: if you traced a picture, tap two points whose real distance you know.</li>
         <li>Continue to marking when the outline is closed.</li>
       </ol>
+      <h3 id={sectionAnchor('layout')}>3D layout</h3>
+      <p>Build or change a plan in 3D. Choose <em>3D layout</em> on Home, or press <em>3D</em> in the editor. Type a room’s size and add it; tap a wall for <em>Door here</em> or <em>Room beyond</em>; add furniture blocks; drag a block or a door that you have tapped to move it. It is the same plan as in 2D, with the same undo.</p>
       <h3 id={sectionAnchor('map')}>Use the map (disasters)</h3>
       <ol>
         <li>Choose the disaster: flood, cyclone or earthquake.</li>

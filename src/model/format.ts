@@ -58,7 +58,7 @@ const opening = obj({
   capacityPps: num(0.01, 100, 'Measured or code basis: persons per second through the whole door.'),
   capacitySource: str(LIMITS.label, 'Measured or code basis: where the value comes from.'),
 }, ['doorType', 'leaves', 'swing', 'lockedFromS', 'selfClosing', 'capacityBasis', 'capacityPps', 'capacitySource'], 'A door or other opening. Whether it is a final exit is worked out from where it sits, never stored.');
-const obstacle = obj({ id: id(), label: str(LIMITS.label), polygon: polygon() }, [], 'Furniture or a fixed object that people walk round.');
+const obstacle = obj({ id: id(), label: str(LIMITS.label), polygon: polygon(), heightM: num(0.05, 100, 'How high it stands (only drawn, never used by the simulation).') }, ['heightM'], 'Furniture or a fixed object that people walk round.');
 const slowZone = obj({
   id: id(), kind: oneOf(['stairs', 'ramp', 'seating', 'rough']), label: str(LIMITS.label), polygon: polygon(),
   speedFactor: num(0.2, 1, 'Walking speed here as a share of open level floor.'),
@@ -164,7 +164,7 @@ export interface FileLevel {
     doorType?: import('../types').DoorType; leaves?: 1 | 2; swing?: 'left' | 'right' | 'none'; lockedFromS?: number; selfClosing?: boolean;
     capacityBasis?: import('../types').CapacityBasis; capacityPps?: number; capacitySource?: string;
   }[];
-  obstacles: { id: string; label: string; polygon: FilePoint[] }[];
+  obstacles: { id: string; label: string; polygon: FilePoint[]; heightM?: number }[];
   slowZones: { id: string; kind: 'stairs' | 'ramp' | 'seating' | 'rough'; label: string; polygon: FilePoint[]; speedFactor: number }[];
   assemblyAreas?: { id: string; label: string; polygon: FilePoint[]; capacity?: number }[];
   windows?: { id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number; sillM?: number }[];
