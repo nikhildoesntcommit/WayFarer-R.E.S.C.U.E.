@@ -74,8 +74,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24 # the Capacitor 9 command line needs Node 24
           cache: npm
       - run: npm ci
       - run: npm run native:ios
       - run: npm run native:ios:build
+      # SCAN-25: the capture cue rules (Swift, run on the Mac)
+      - run: swift test --package-path ios/CaptureCuesTests
