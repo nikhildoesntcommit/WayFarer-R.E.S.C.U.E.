@@ -10,6 +10,7 @@ import '@fontsource/ibm-plex-mono/400.css';
 import './styles/tokens.css';
 import './styles/global.css';
 import './styles/components.css';
+import './styles/v5.css';
 import { App } from './App';
 import { initSettings } from './settings';
 import { installGlobalHandlers, logEvent } from './diagnostics/log';

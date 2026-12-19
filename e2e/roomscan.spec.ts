@@ -33,7 +33,7 @@ test('AR room scan: a stand-in depth camera turning in a 6 x 4 m room gives that
   await standInDepthCamera(page);
   await page.goto('/scan');
   test.skip(!(await hasWebGL(page)), NEEDS_WEBGL);
-  await page.getByTestId('scan-start').click();
+  await page.getByTestId('scan-ar').click();
   await page.getByTestId('room-start').click();
   await expect(page.getByTestId('room-stats')).toContainText('Depth camera');
   await expect(page.getByTestId('room-stats')).toContainText(/4 corners · 2[34]\.\d m²/, { timeout: 60_000 });

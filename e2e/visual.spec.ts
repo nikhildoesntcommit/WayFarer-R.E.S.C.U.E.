@@ -10,7 +10,7 @@ for (const vp of [{ name: 'desktop', width: 1100, height: 760 }, { name: 'phone'
     if (shots) await page.screenshot({ path: `test-results/screens/${vp.name}-home.png` });
     await buildRoom(page);
     if (shots) await page.screenshot({ path: `test-results/screens/${vp.name}-mark.png` });
-    await page.getByTestId('next').click();
+    await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
     await toResults(page, 90_000);
     await page.waitForURL('**/results');
     await page.waitForTimeout(1200);

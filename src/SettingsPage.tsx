@@ -26,7 +26,7 @@ export function SettingsPage({ extra }: { extra?: ReactNode }) {
   return (
     <div className="screen">
       <header className="topbar">
-        <Link to="/" className="btn small" data-testid="settings-back">← Home</Link>
+        <Link to="/" className="btn small hide-wide" data-testid="settings-back">← Home</Link>
         <h2>Settings</h2>
         <button className="btn small" onClick={reset} data-testid="settings-reset">Reset all</button>
       </header>

@@ -66,7 +66,7 @@ test('panning and zooming work with every input a person might use', async ({ pa
 
 test('the simulation preview can be panned with a plain drag', async ({ page }) => {
   await buildRoom(page);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   const canvas = page.getByTestId('plan-canvas');
   await canvas.waitFor();

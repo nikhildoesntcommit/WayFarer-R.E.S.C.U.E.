@@ -25,7 +25,7 @@ test('a fire spreads in the preview: flames and smoke are drawn and people are h
   const [cx, cy, scale, w, h] = raw.split(',').map(Number) as [number, number, number, number, number];
   await page.mouse.click(box.x + w / 2 + (6 - cx) * scale, box.y + h / 2 - (5 - cy) * scale);
   await page.getByRole('button', { name: 'OK' }).click().catch(() => undefined);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   // look for smoke-grey or flame-red pixels in the preview canvas once the animation is under way
   await expect

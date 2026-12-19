@@ -25,9 +25,9 @@ test('replaying 1,000 people in 3-D (RES-17, A6)', async ({ page, browserName },
   await page.getByRole('link', { name: /Draw a layout/i }).click();
   await page.getByTestId('more').click();
   await page.getByTestId('open-file-input').setInputFiles(file);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/mark');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 540_000);
   const renderer = await page.evaluate(() => {

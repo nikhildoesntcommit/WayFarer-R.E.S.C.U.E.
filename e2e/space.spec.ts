@@ -8,8 +8,7 @@ test.describe('Space capture (SCAN-23)', () => {
   test('outside the iPhone app it says so, and a capture file opens into a reviewed plan', async ({ page }) => {
     await page.goto('/');
     await page.goto('/scan');
-    await expect(page.getByText('No scanner on this device')).toBeVisible();
-    await expect(page.getByText(/runs in the WayFarer iPhone app/)).toBeVisible();
+    await expect(page.getByTestId('scan-way')).toContainText('Mesh scans run in the WayFarer iPhone app');
 
     await page.getByTestId('space-file').setInputFiles(join(FIX, 'flat-two-rooms.json'));
     const review = page.getByTestId('space-review');

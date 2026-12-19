@@ -20,12 +20,13 @@ test.describe('the one scan', () => {
   test('a computer has no scanner: it says where the scan runs; every old way of scanning leads here', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: /Scan a space/i }).click();
-    await expect(page.getByTestId('scan-way')).toContainText('runs in the WayFarer iPhone app');
-    await expect(page.getByTestId('scan-start')).toHaveCount(0);
-    for (const old of ['camera', 'ar', 'walk', 'size', 'space']) {
+    await expect(page.getByTestId('scan-way')).toContainText('run in the WayFarer iPhone app');
+    // the camera scan is offered everywhere; on a computer it says to open it on a phone
+    await expect(page.getByTestId('scan-start')).toHaveAttribute('href', /\/scan\/camera$/);
+    for (const old of ['ar', 'walk', 'size', 'space']) {
       await page.goto(`/scan/${old}`);
       await page.waitForURL(/\/scan$/);
-      await expect(page.getByRole('heading', { name: 'Scan a space' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Scan a room' })).toBeVisible();
     }
   });
 
@@ -42,7 +43,7 @@ test.describe('the one scan', () => {
     }, SCAN);
     await page.goto('/scan');
     await expect(page.getByTestId('scan-way')).toContainText('no LiDAR scanner');
-    await page.getByTestId('scan-start').click();
+    await page.getByTestId('scan-native').click();
     await expect(page.getByTestId('space-summary')).toContainText('1 room, 4 walls, 2 doors and openings, 0 windows, 1 pieces of furniture. Ceiling height not measured.');
     const doorways = page.getByTestId('space-doorway');
     await expect(doorways).toHaveCount(2);
@@ -61,13 +62,14 @@ test.describe('the one scan', () => {
 
 test.describe('a phone browser without AR', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 780 } });
-  test('Start scan traces the walls from one spot', async ({ page }) => {
+  test('Start scan opens the camera corner scan', async ({ page }) => {
     await page.addInitScript(() => {
       const real = window.matchMedia.bind(window);
       window.matchMedia = (q: string) => (q === '(pointer: coarse)' ? ({ ...real('all'), matches: true } as MediaQueryList) : real(q));
     });
     await page.goto('/scan');
     await page.getByTestId('scan-start').click();
-    await page.waitForURL('**/scan/sweep');
+    await page.waitForURL('**/scan/camera');
+    await expect(page.getByTestId('corner-start')).toBeVisible();
   });
 });

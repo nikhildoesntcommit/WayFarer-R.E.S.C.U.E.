@@ -342,7 +342,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
         mode={mode} plan={plan} rename={(name) => patchPlan((p) => ({ ...p, name }))} canUndo={history.canUndo} canRedo={history.canRedo}
         undoLabel={history.undoLabel} redoLabel={history.redoLabel} undoList={history.undoList} undoSteps={(n) => { history.back(n); cancelDraft(); }}
         undo={undo} redo={redo} fit={fitPlan} more={more} toggleMore={() => setMore((m) => !m)} nextOk={nextOk}
-        next={() => nav(mode === 'draw' ? '/mark' : '/simulate')} back={() => nav('/')}
+        next={() => nav(mode === 'draw' ? '/mark' : '/simulate')} back={() => nav('/plans')}
         layer={(m) => { if (m !== mode) { cancelDraft(); nav(m === 'draw' ? '/draw' : '/mark'); } }}
         peopleBlocked={validation?.canMark ? null : 'Close the outer wall first: people and exits are placed inside a closed building.'}
         outline={outline} toggleOutline={() => setOutline((o) => !o)}
@@ -364,7 +364,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
         <div className="editor-col">
           <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
             {/* EDIT-19: on a phone the primary action sits within reach of the thumb */}
-            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Mark →' : 'Run →'}</button>
+            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people →' : 'Run simulation →'}</button>
             <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating first={params.get('view') === '3d' ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}

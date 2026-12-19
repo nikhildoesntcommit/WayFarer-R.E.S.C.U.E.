@@ -9,16 +9,16 @@ export type ColourKey = 'paper' | 'paperEdge' | 'ink' | 'inkSoft' | 'inkFaint' |
 export type Palette = Record<ColourKey, string>;
 
 export const STANDARD: Palette = {
-  paper: '#F3F4F6',
-  paperEdge: '#E3E6EB',
-  ink: '#0B1220',
-  inkSoft: '#2B3646',
-  inkFaint: '#5B6675',
-  rule: '#B4BBC6',
-  vermillion: '#D01030', // danger / fire
-  brass: '#B35C00', // caution / selection (kept under its V1 name)
-  olive: '#0B7A3B', // exit / safe (kept under its V1 name)
-  signal: '#FFC20E', // hazard-tape yellow: highlights on dark bars
+  paper: '#F4F6F9',
+  paperEdge: '#E9EDF3',
+  ink: '#0E1726',
+  inkSoft: '#3A4658',
+  inkFaint: '#667284',
+  rule: '#D3D9E2',
+  vermillion: '#D7263D', // danger / fire
+  brass: '#C26A00', // caution / selection (kept under its V1 name)
+  olive: '#0F8A4A', // exit / safe (kept under its V1 name)
+  signal: '#FFC20E', // hazard yellow: the one action to take
 };
 
 export const HIGH_CONTRAST: Palette = {

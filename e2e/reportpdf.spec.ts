@@ -8,7 +8,7 @@ async function toReport(page: Page, template = 'classroom-block') {
   await page.getByTestId('show-templates').click();
   await page.getByTestId(`use-${template}`).click();
   await page.waitForURL('**/mark');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 150_000);
   await page.getByTestId('open-report').click();
   await page.waitForURL('**/report');

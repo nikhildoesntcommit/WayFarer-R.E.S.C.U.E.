@@ -50,7 +50,7 @@ export async function buildRoom(page: Page) {
   await tapWorld(page, canvas, 14, 5.5);
   await page.getByRole('button', { name: 'OK' }).click();
 
-  await page.getByTestId('next').click(); // Continue to marking
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click(); // Continue to marking
   await page.waitForURL('**/mark');
   const mark = page.getByTestId('plan-canvas');
   await page.getByTestId('tool-area').click();

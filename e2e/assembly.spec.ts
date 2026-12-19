@@ -14,7 +14,7 @@ test('assembly area: drawn outside, and results give the time everyone is there 
   await page.getByTestId('target-time').fill('0.5');
   await page.getByTestId('target-source').fill('Test target');
   await page.getByRole('button', { name: 'OK' }).click();
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
   await expect(page.getByTestId('assembly-p95')).toBeVisible();

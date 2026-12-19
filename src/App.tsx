@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FaultProbe } from './diagnostics/faults';
 import { AppRoutes } from './routes';
+import { AppShell } from './shell/AppShell';
 import { exportPlanJSON, initPersistence } from './persistence/db';
 import { useApp } from './store';
 import { downloadText } from './utils/download';
@@ -54,7 +55,9 @@ export function App() {
       <IntendedUseNotice />
       <ErrorBoundary resetKey={pathname}>
         <FaultProbe />
-        <AppRoutes />
+        <AppShell>
+          <AppRoutes />
+        </AppShell>
       </ErrorBoundary>
       <Coach />
     </>

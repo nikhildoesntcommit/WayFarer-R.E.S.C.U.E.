@@ -11,7 +11,26 @@ proves it where one applies.
 
 ## [Unreleased]
 
+### Changed: one app (exhibition build)
+- **One frame round every screen.** A side bar on a laptop and a tab bar on a phone (Home, Scan, Plans, S.C.O.U.T.,
+  Science), a new look (white surfaces, rounded cards, one yellow action per screen) and a narrow rail while a plan is
+  being worked on (`src/shell/AppShell.tsx`, `src/styles/v5.css`).
+- **Home asks the question first** and leads to every way in; the full project library moved to **Plans**
+  (`src/Home.tsx`, `src/library/PlansPage.tsx`).
+- **Results open on the answer**: when everyone is out, how sure, and the one change that would help most, then the
+  crowd-density map (`src/results/ResultHero.tsx`).
+- **The editor on a phone**: two rows at the top (name; layers, undo, redo, more), tools along the bottom, the run
+  button by the thumb.
+
 ### Added
+- **Camera room scan for every phone.** Aim at each floor corner and both sides of each doorway; the phone's tilt and
+  heading give each point (d = h ÷ tan θ). Corners are squared, one tape measurement rescales the room, and the plan
+  goes straight to the simulation (`src/scan/corner/`, `model.test.ts`). The full 3-D mesh scan stays in the iPhone
+  app (`docs/iphone-app.md`).
+- **Science**: the question, hypothesis, the four pieces of mathematics with something to play with for each, the
+  classroom experiment run live, S.C.O.U.T., verification and limits; and a presenter for the stall's big screen
+  (`src/science/`).
+- **S.C.O.U.T. on an Arduino Uno** with a 16×2 LCD and one ultrasonic sensor (`firmware/scout-uno/`).
 - **3D layout.** The editor's 3D view can now be built in, not only looked at: rooms of a typed size, a room beyond a wall,
   doors, and furniture blocks that are dragged, turned, raised, copied and deleted, with the same undo as 2D. On Home as
   *3D layout* (`src/view3d/layout.ts`, `layout.test.ts`, `e2e/view3d.spec.ts`).

@@ -4,7 +4,7 @@ import { buildRoom, toResults } from './helpers';
 
 test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName }) => {
   await buildRoom(page);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
@@ -39,7 +39,7 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName
 
   // REP-04: the JSON copy verifies against the plan in the library
   const reportPath = await download.path();
-  await page.goto('/');
+  await page.goto('/plans');
   await page.getByTestId('verify-report-file').setInputFiles(reportPath!);
   await expect(page.getByTestId('verify-result')).toContainText('The report is intact');
   await page.goBack();

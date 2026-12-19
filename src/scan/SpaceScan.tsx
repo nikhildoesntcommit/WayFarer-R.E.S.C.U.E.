@@ -93,33 +93,75 @@ export function SpaceScan() {
     nav('/mark');
   };
 
+  const fileInput = (
+    <input id="space-file-input" type="file" accept=".json,application/json" hidden data-testid="space-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(load); e.target.value = ''; }} />
+  );
   return (
-    <div className="screen">
-      <header className="topbar">
-        <Link to="/" className="btn small" data-testid="scan-back">← Home</Link>
-        <h2>Scan a space</h2>
-      </header>
+    <div className="scroll">
       <main className="page" aria-label="Scan a space">
-        {cap ? null : <CameraPrivacy />}
-        <div className="setting">
-          <div className="ctl">
-            {way === null || way === 'none'
-              ? <span className="btn" aria-disabled="true">{way === null ? 'Checking…' : 'No scanner on this device'}</span>
-              : <button className={cap ? 'btn' : 'btn primary'} onClick={() => void start()} disabled={busy} data-testid="scan-start">{busy ? 'Scanning…' : cap ? 'Scan again' : 'Start scan'}</button>}
-            {' '}
-            <label className="btn" data-testid="space-open">
-              Open a scan file
-              <input type="file" accept=".json,application/json" hidden data-testid="space-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(load); e.target.value = ''; }} />
-            </label>
+        <div className="page-head">
+          <div>
+            <p className="eyebrow">Room scanning</p>
+            <h1>Scan a room</h1>
+            <p>Turn a real room into a plan the simulator can run, in about a minute.</p>
+            <p className="small muted" data-testid="scan-way">{way === 'app'
+              ? app?.lidar
+                ? 'This iPhone has a LiDAR scanner: the full 3-D mesh scan finds walls, doors, windows and furniture as you walk round.'
+                : 'This phone has no LiDAR scanner, so for the full 3-D scan the camera makes the net as you walk round.'
+              : way === 'ar' ? 'This phone can also do a depth scan with its AR camera.'
+              : way === 'none' ? 'On a computer: open this page on a phone to scan. Mesh scans run in the WayFarer iPhone app, and its scan files open here.'
+              : way === 'trace' ? 'The camera scan works in this browser. Full 3-D mesh scans run in the WayFarer iPhone app.' : 'Checking what this device can do…'}</p>
           </div>
-          <p data-testid="scan-way">{way === 'app'
-            ? app?.lidar
-              ? 'Walk round each room. The blue grid clears and a white net covers every surface the LiDAR scanner has measured; walls, doors, windows and furniture are found as you go. Press Next room at each doorway, then Finish.'
-              : 'This phone has no LiDAR scanner, so the camera makes the net: walk round each room until no blue is left, from floor to ceiling. Press Way out at each door that leads outside, Next room as you go through a doorway, then Finish.'
-            : way === 'ar' ? 'Walk round the room with the camera on the walls. The plan fills in as you go.'
-            : way === 'trace' ? 'This browser has no AR, so you trace the foot of each wall from one spot. For the full scan with the net, use the WayFarer iPhone app.'
-            : way === 'none' ? 'The full scan runs in the WayFarer iPhone app. A scan saved there opens here.' : 'Checking what this device can do…'}</p>
+          {cap ? <span style={{ display: 'flex', gap: 8 }}><label className="btn" htmlFor="space-file-input">Open another file</label><button className="btn" onClick={() => { setCap(null); setText(null); }} data-testid="scan-again">Back to scanning</button></span> : null}
+          {fileInput}
         </div>
+        {cap ? null : (
+          <div className="scan-hero">
+            <section className="big-choice" aria-label="Camera room scan">
+              <span className="chip yellow" style={{ alignSelf: 'flex-start' }}>Works on every phone</span>
+              <h2>Camera room scan</h2>
+              <p>Stand in the room and aim the crosshair at each floor corner and each doorway. The phone’s motion sensors measure the room by trigonometry.</p>
+              <ol>
+                <li>Hold the phone upright at a known height</li>
+                <li>Aim at every corner, then both sides of every door</li>
+                <li>Check the sizes, then simulate</li>
+              </ol>
+              {phone
+                ? <Link to="/scan/camera" className="btn go big" data-testid="scan-start">Start the camera scan</Link>
+                : <>
+                    <Link to="/scan/camera" className="btn go big" data-testid="scan-start">Open the camera scan</Link>
+                    <p className="small" style={{ color: '#c9d2de' }}>This needs a phone’s motion sensors: open WayFarer on the phone you will scan with, at <strong style={{ color: '#fff' }}>{typeof location !== 'undefined' ? location.host + location.pathname.replace(/scan$/, '') : ''}</strong></p>
+                  </>}
+            </section>
+            <div className="scan-choice">
+              {way === 'app' ? (
+                <button type="button" className="tile t-green" onClick={() => void start()} disabled={busy} data-testid="scan-native">
+                  <h3>{busy ? 'Scanning…' : 'Full 3-D mesh scan'}</h3>
+                  <p>{app?.lidar ? 'LiDAR and RoomPlan: walls, doors, windows and furniture found as you walk round.' : 'The camera builds a net over every surface as you walk round, like Polycam’s Space mode.'}</p>
+                </button>
+              ) : null}
+              {way === 'ar' ? (
+                <Link to="/scan/room" className="tile t-blue" data-testid="scan-ar">
+                  <h3>Depth scan (Android)</h3>
+                  <p>Walk round with the camera on the walls: the phone’s depth sensing draws the plan as you go.</p>
+                </Link>
+              ) : null}
+              <label className="tile" htmlFor="space-file-input" data-testid="space-open">
+                <h3>Open a scan file</h3>
+                <p>A scan saved by the WayFarer iPhone app, or by another WayFarer.</p>
+              </label>
+              <Link to="/scan/practice" className="tile" data-testid="scan-practice">
+                <h3>Practice scan</h3>
+                <p>Try scanning a simulated room on any screen, no camera needed.</p>
+              </Link>
+              <Link to="/draw?view=3d" className="tile" data-testid="scan-layout">
+                <h3>Know the sizes?</h3>
+                <p>Type them into the 3-D layout instead.</p>
+              </Link>
+            </div>
+          </div>
+        )}
+        {cap ? null : <div style={{ marginTop: 16 }}><CameraPrivacy /></div>}
         {problem ? <p className="danger" role="alert" data-testid="space-problem">{problem}</p> : null}
         {converted && 'error' in converted ? <p className="danger" role="alert" data-testid="space-problem">The scan could not be turned into a plan: {converted.error}</p> : null}
         {r ? (
@@ -158,13 +200,7 @@ export function SpaceScan() {
             </div>
           </section>
         ) : null}
-        {cap ? null : (
-          <p className="muted">
-            <Link to="/scan/practice" data-testid="scan-practice">Practice scan (simulated room)</Link>{' · '}
-            <Link to="/draw?view=3d" data-testid="scan-layout">Know the sizes? Build it in the 3D layout</Link>{' · '}
-            <Link to="/field" data-testid="scan-field">Field test of the scanner</Link>
-          </p>
-        )}
+        {cap ? null : <p className="small muted" style={{ marginTop: 12 }}><Link to="/field" data-testid="scan-field">Field test of the scanner</Link> · measure how accurate a scan is against a tape.</p>}
       </main>
     </div>
   );

@@ -250,7 +250,7 @@ export function HelpPage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <Link to="/" className="btn small" data-testid="help-back">← Home</Link>
+        <Link to="/" className="btn small hide-wide" data-testid="help-back">← Home</Link>
         <h2>Help</h2>
       </header>
       <main className="page help" aria-label="Help">

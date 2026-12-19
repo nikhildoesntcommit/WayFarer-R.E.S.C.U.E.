@@ -17,7 +17,7 @@ test('network silence: the whole building and map workflow talks only to its own
   page.context().on('request', watch); // workers and the service worker too
 
   await buildRoom(page);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
   for (const tab of ['time', 'spread', 'doors', 'replay', 'tables']) await page.getByTestId(`tab-${tab}`).click();

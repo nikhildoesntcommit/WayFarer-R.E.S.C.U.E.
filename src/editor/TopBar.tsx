@@ -48,17 +48,17 @@ export interface TopBarProps {
 
 export function TopBar(p: TopBarProps) {
   return (
-    <header className="topbar">
-      <button className="btn small" onClick={p.back} aria-label="Back to the library">← Library</button>
+    <header className="topbar editor-topbar">
+      <button className="btn small tb-back" onClick={p.back} aria-label="Back to your plans">← Plans</button>
       <input aria-label="Plan name" className="plan-name" value={p.plan.name} onChange={(e) => p.rename(e.target.value)} />
-      <span className="seg layers" role="group" aria-label="Layer">
+      <span className="seg layers tb-layers" role="group" aria-label="Layer">
         <button className={`btn small${p.mode === 'draw' ? ' active' : ''}`} aria-pressed={p.mode === 'draw'} onClick={() => p.layer('draw')} data-testid="layer-building">Building</button>
-        <button className={`btn small${p.mode === 'mark' ? ' active' : ''}`} aria-pressed={p.mode === 'mark'} disabled={p.mode === 'draw' && !!p.peopleBlocked} title={p.peopleBlocked ?? undefined} onClick={() => p.layer('mark')} data-testid="layer-people">People and hazards</button>
+        <button className={`btn small${p.mode === 'mark' ? ' active' : ''}`} aria-pressed={p.mode === 'mark'} disabled={p.mode === 'draw' && !!p.peopleBlocked} title={p.peopleBlocked ?? undefined} onClick={() => p.layer('mark')} data-testid="layer-people">People<span className="long"> &amp; hazards</span></button>
       </span>
-      <button className="btn small" onClick={p.undo} disabled={!p.canUndo} data-testid="undo" title={p.undoLabel ? `Undo ${p.undoLabel}` : 'Nothing to undo'} aria-label={p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo'}>Undo</button>
-      <button className="btn small" onClick={p.redo} disabled={!p.canRedo} data-testid="redo" title={p.redoLabel ? `Redo ${p.redoLabel}` : 'Nothing to redo'} aria-label={p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo'}>Redo</button>
+      <button className="btn small tb-undo" onClick={p.undo} disabled={!p.canUndo} data-testid="undo" title={p.undoLabel ? `Undo ${p.undoLabel}` : 'Nothing to undo'} aria-label={p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo'}>Undo</button>
+      <button className="btn small tb-redo" onClick={p.redo} disabled={!p.canRedo} data-testid="redo" title={p.redoLabel ? `Redo ${p.redoLabel}` : 'Nothing to redo'} aria-label={p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo'}>Redo</button>
       {p.undoList.length > 0 ? (
-        <details className="history-list" data-testid="history">
+        <details className="history-list tb-hist" data-testid="history">
           <summary className="btn small">History</summary>
           <ol aria-label="Undo back to">
             {p.undoList.map((label, i) => (
@@ -67,10 +67,10 @@ export function TopBar(p: TopBarProps) {
           </ol>
         </details>
       ) : null}
-      <button className={`btn small${p.outline ? ' active' : ''}`} onClick={p.toggleOutline} aria-pressed={p.outline} aria-keyshortcuts="O" title="The plan as lists, edited by keyboard (O)" data-testid="outline-toggle">Outline</button>
-      <button className="btn small" onClick={p.fit}>Fit</button>
-      <button className={`btn small${p.more ? ' active' : ''}`} onClick={p.toggleMore} aria-expanded={p.more} data-testid="more">More</button>
-      <button className="btn primary" disabled={!p.nextOk} onClick={p.next} data-testid="next">{p.mode === 'draw' ? 'Continue to marking' : 'Run simulation'}</button>
+      <button className={`btn small tb-outline${p.outline ? ' active' : ''}`} onClick={p.toggleOutline} aria-pressed={p.outline} aria-keyshortcuts="O" title="The plan as lists, edited by keyboard (O)" data-testid="outline-toggle">Outline</button>
+      <button className="btn small tb-fit" onClick={p.fit}>Fit</button>
+      <button className={`btn small tb-more${p.more ? ' active' : ''}`} onClick={p.toggleMore} aria-expanded={p.more} data-testid="more">More</button>
+      <button className="btn go tb-next" disabled={!p.nextOk} onClick={p.next} data-testid="next">{p.mode === 'draw' ? 'Continue to marking' : 'Run simulation'}</button>
     </header>
   );
 }

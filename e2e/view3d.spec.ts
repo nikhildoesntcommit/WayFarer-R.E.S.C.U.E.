@@ -116,7 +116,7 @@ test.describe('2-D | 3-D view (RES-17)', () => {
 
   test('the 3-D layout: a room, a door, furniture moved by dragging, a second room; undo takes it back', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: /3D layout/ }).click();
+    await page.goto('/draw?view=3d');
     test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL2: the fallback is tested below');
     const host = page.getByTestId('view3d'), canvas = page.getByTestId('view3d-canvas'), panel = page.getByTestId('view3d-inspect');
     await expect(host).toHaveAttribute('data-polar', /\d/, { timeout: 20_000 });
@@ -195,7 +195,7 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     const [cx, cy, scale, w, h] = (await mark.getAttribute('data-view'))!.split(',').map(Number) as [number, number, number, number, number];
     await page.mouse.click(box.x + w / 2 + (6 - cx) * scale, box.y + h / 2 - (5 - cy) * scale);
     await page.getByRole('button', { name: 'OK' }).click().catch(() => undefined);
-    await page.getByTestId('next').click();
+    await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
     await page.waitForURL('**/simulate');
     await toResults(page, 120_000);
     const gl2 = await hasWebGL2(page);

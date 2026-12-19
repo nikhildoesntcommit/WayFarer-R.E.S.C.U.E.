@@ -46,7 +46,7 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
   await page.getByLabel('Columns').fill('4');
   await page.getByRole('button', { name: 'OK' }).click();
 
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/mark');
   const mark = page.getByTestId('plan-canvas');
 
@@ -70,7 +70,7 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
   await page.getByRole('button', { name: 'OK' }).click();
   await expect(page.getByTestId('scenario')).toContainText(/Drilled/);
 
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 90_000);
   await expect(page.getByTestId('range')).toBeVisible();
@@ -460,7 +460,7 @@ test('notes: text, dimension, arrow, title block and north arrow, printed with t
   await page.getByTestId('note-edit').press('Enter');
   // run it and open the report: the plan it prints carries the notes
   await page.getByTestId('layer-people').click();
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 120_000);
   await page.getByTestId('open-report').click();
   await page.waitForURL('**/report');

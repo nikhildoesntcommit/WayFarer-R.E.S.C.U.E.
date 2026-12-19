@@ -3,7 +3,7 @@ import { buildRoom, toResults } from './helpers';
 
 test('results workspace: curves, spread, doors, replay, tables, export and the why behind every number', async ({ page }) => {
   await buildRoom(page);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 90_000);
   await page.waitForURL('**/results');

@@ -26,7 +26,7 @@ test('a screen that throws while rendering shows a recovery screen, the plan sur
 test('a simulation worker that dies part-way is replaced and the run still completes with every trial', async ({ page }) => {
   await buildRoom(page);
   await fault(page, 'worker-once');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 120_000);
   // 200 trials, none lost and none counted twice; 40 people out in each
@@ -39,7 +39,7 @@ test('a simulation worker that dies part-way is replaced and the run still compl
 test('if every worker keeps dying the run stops with a message a person can act on', async ({ page }) => {
   await buildRoom(page);
   await fault(page, 'worker-always');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await expect(page.getByRole('alert')).toContainText(/background worker failed/, { timeout: 60_000 });
   await expect(page.getByRole('button', { name: /Back to marking/ })).toBeVisible();

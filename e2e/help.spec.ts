@@ -37,7 +37,7 @@ test('every results view and the simulation figures say what they are (DOC-02)',
   await page.getByTestId('show-templates').click();
   await page.getByTestId('use-classroom-block').click();
   await page.waitForURL('**/mark');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await page.getByTestId('info-sim.p95').locator('summary').click();
   await expect(page.getByTestId('info-sim.p95').getByRole('note')).toContainText('95 out of 100');

@@ -19,7 +19,7 @@ test('DOC-01: the guided project from the offer to a tested change, then replaye
   // 2: run it
   await expect(coach).toHaveAttribute('data-step', 'run');
   await expect(coach).toContainText('Step 2 of 4');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await expect(coach).toContainText('View results');
   await toResults(page, 150_000);

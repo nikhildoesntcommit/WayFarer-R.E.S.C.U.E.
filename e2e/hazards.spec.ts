@@ -14,7 +14,7 @@ test('hazard tools: block an exit and close a zone; the results separate trapped
   await page.getByTestId('zone-effect-closed').check();
   await page.getByLabel(/In force from/i).fill('0');
   await page.getByRole('button', { name: 'OK' }).click();
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   // with nobody able to move the preview is over at once and the app goes to the results by itself
   await toResults(page, 120_000);

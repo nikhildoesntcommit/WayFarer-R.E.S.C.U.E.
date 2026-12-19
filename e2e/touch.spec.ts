@@ -19,7 +19,8 @@ test('touch: a loupe while placing a point, a long-press menu, two fingers turn 
   await canvas.waitFor();
   // every button of the top bar is on the screen (it wraps rather than cutting buttons off)
   for (const b of await page.locator('header.topbar button').all()) {
-    const box = (await b.boundingBox())!;
+    const box = await b.boundingBox();
+    if (!box) continue; // a button the phone layout leaves out (the run button is by the thumb instead)
     expect(box.x + box.width, await b.innerText()).toBeLessThanOrEqual(390 + 1);
   }
   await expect(page.getByTestId('next-fab')).toBeVisible();

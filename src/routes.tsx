@@ -16,6 +16,9 @@ import { DiagnosticsPage } from './diagnostics/DiagnosticsPage';
 import { ProjectPage } from './library/ProjectPage';
 import { ComparePage } from './compare/ComparePage';
 import { ScoutPage } from './scout/ScoutPage';
+import { CornerScan } from './scan/corner/CornerScan';
+import { PlansPage } from './library/PlansPage';
+import { Presenter, SciencePage } from './science/SciencePage';
 
 export function AppRoutes() {
   return (
@@ -26,6 +29,7 @@ export function AppRoutes() {
       <Route path="/scan" element={<SpaceScan />} />
       <Route path="/scan/room" element={<RoomScan source="ar" key="ar" />} />
       <Route path="/scan/practice" element={<RoomScan source="practice" key="practice" />} />
+      <Route path="/scan/camera" element={<CornerScan />} />
       <Route path="/scan/sweep" element={<RoomScan source="sweep" key="sweep" />} />
       {/* every other way of scanning is now the one scan; links and bookmarks to them still arrive */}
       <Route path="/scan/*" element={<Navigate to="/scan" replace />} />
@@ -43,6 +47,9 @@ export function AppRoutes() {
       <Route path="/project/:id" element={<ProjectPage />} />
       <Route path="/compare" element={<ComparePage />} />
       <Route path="/scout" element={<ScoutPage />} />
+      <Route path="/plans" element={<PlansPage />} />
+      <Route path="/science" element={<SciencePage />} />
+      <Route path="/science/present" element={<Presenter />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

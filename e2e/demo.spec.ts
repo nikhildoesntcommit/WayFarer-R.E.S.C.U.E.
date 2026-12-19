@@ -18,7 +18,7 @@ async function templateToReport(page: Page): Promise<void> {
   await page.getByTestId('show-templates').click();
   await page.getByTestId('use-classroom-block').click();
   await page.waitForURL('**/mark');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 120_000);
   await page.waitForURL('**/results');
@@ -48,7 +48,7 @@ test.describe('demo flow', () => {
     await page.getByTestId('room-use').click();
     await page.waitForURL('**/draw');
     await expect(page.getByTestId('next')).toBeEnabled();
-    await page.getByTestId('next').click();
+    await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
     await page.waitForURL('**/mark');
     // fill the scanned room with people: whole-room area, tapped somewhere inside the room
     await page.getByTestId('tool-area').click();
@@ -62,7 +62,7 @@ test.describe('demo flow', () => {
     }
     await field.fill('25');
     await page.getByRole('button', { name: 'OK' }).click();
-    await page.getByTestId('next').click();
+    await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
     await page.waitForURL('**/simulate');
     await toResults(page, 120_000);
     await page.waitForURL('**/results');

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../store';
 import { downloadText } from '../utils/download';
 import { analyseDrill, drillCsv, type DrillResult } from './drill';
@@ -149,7 +149,6 @@ export function ScoutPage() {
   return (
     <div className={`screen scout ${big ? 'scout-big' : ''}`}>
       <header className="topbar">
-        <Link to="/" className="btn small">← Home</Link>
         <h2>S.C.O.U.T. · live doorway counter</h2>
         <span className={`scout-badge ${live && !stale ? 'on' : s.status === 'lost' || stale ? 'lost' : ''}`} data-testid="scout-status">
           {s.status === 'connecting' ? 'Connecting…' : live ? (stale ? 'No signal' : s.linkKind === 'demo' ? 'Practice device' : s.linkKind === 'manual' ? 'Typed in' : `${s.deviceId || 'Device'} · ${s.linkKind === 'usb' ? 'USB' : 'Wi-Fi'}`) : s.status === 'lost' ? 'Disconnected' : 'Not connected'}
@@ -160,11 +159,11 @@ export function ScoutPage() {
         {!s.link ? (
           <section className="panel" aria-label="Connect">
             <h3>Connect S.C.O.U.T.</h3>
-            <p className="small">Two ultrasonic sensors across a doorway tell which way each person walks. The count comes here, and the model says what it means if the alarm sounds now.</p>
+            <p className="small">Our Arduino Uno with an ultrasonic sensor counts people through a doorway and shows them on its LCD. The count comes here, and the model says what it means if the alarm sounds now.</p>
             <div className="scout-connect">
               <div>
                 <button className="btn primary" disabled={!hasWebSerial()} onClick={() => s.connect('usb')} data-testid="scout-usb">Connect by USB cable</button>
-                <p className="small muted">{hasWebSerial() ? 'Plug the device into this laptop, press, then pick its port (CP2102 or CH340).' : 'Needs Chrome or Edge on a computer. This browser cannot open a USB device.'}</p>
+                <p className="small muted">{hasWebSerial() ? 'Plug the device into this laptop, press, then pick the Arduino’s port (usbmodem on a Mac, COM on Windows). Close the Arduino IDE’s Serial Monitor first.' : 'Needs Chrome or Edge on a computer. This browser cannot open a USB device.'}</p>
               </div>
               <div>
                 <div className="row-gap">
@@ -257,8 +256,8 @@ export function ScoutPage() {
           <OccupancyChart history={s.history} cap={s.cap} safe={safe} />
           {s.linkKind === 'usb' || s.linkKind === 'wifi' ? (
             <div className="scout-sensors">
-              <SensorBar label="Sensor A (outer)" d={s.distA} b={s.baseA} />
-              <SensorBar label="Sensor B (inner)" d={s.distB} b={s.baseB} />
+              <SensorBar label={s.distB ? "Sensor A (outer)" : "Ultrasonic sensor"} d={s.distA} b={s.baseA} />
+              {s.distB ? <SensorBar label="Sensor B (inner)" d={s.distB} b={s.baseB} /> : null}
             </div>
           ) : null}
           <ol className="scout-log" reversed data-testid="scout-log">
@@ -292,7 +291,7 @@ export function ScoutPage() {
           ) : null}
         </section>
 
-        <p className="small muted">How it counts: sensor A faces across the outer half of the doorway and sensor B the inner half. A person blocks A then B when walking in, and B then A when walking out. With one sensor, a button on the device sets whether people are counted in or out. Build notes, wiring and firmware: firmware/scout-uno (Arduino Uno) and firmware/scout (ESP8266) in the project.</p>
+        <p className="small muted">How it counts: the ultrasonic sensor looks across the doorway at waist height; each person who passes makes the distance drop and then return, and the Arduino counts them once the doorway is clear. The button on the device sets whether people are counted in or out. (With a second sensor it tells the direction by itself: walking in blocks the outer sensor first.) Build notes, wiring and firmware: firmware/scout-uno (Arduino Uno) and firmware/scout (ESP8266) in the project.</p>
       </main>
     </div>
   );

@@ -6,6 +6,7 @@ import { NumbersPanel } from './NumbersPanel';
 import { WhatIfPanel } from './WhatIfPanel';
 import { MapResultPanel } from '../map/MapResultPanel';
 import { SummaryCard } from './SummaryCard';
+import { ResultHero } from './ResultHero';
 import { useAnalysis } from './Indicators';
 import { Workspace } from './Workspace';
 import { standardChanges } from './standardChanges';
@@ -36,17 +37,18 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
         <button className="btn small" onClick={() => nav(isMap ? '/map' : '/mark')}>← Back</button>
         <h2>Results</h2>
         <button className="btn small" onClick={() => setWhatIf({ open: true, pick: null })} disabled={!plan || actionable.length === 0} data-testid="open-whatif">What-if</button>
-        <button className="btn primary" onClick={() => nav('/report')} data-testid="open-report">Report</button>
+        <button className="btn small" onClick={() => nav('/report')} data-testid="open-report">Report</button>
       </header>
       <div className="results">
+        {isMap ? null : <ResultHero result={result} findings={findings} plan={plan} canTry={!!plan && actionable.length > 0} onTry={() => setWhatIf({ open: true, pick: null })} />}
         <div>
-          <SummaryCard result={result} findings={findings} plan={plan} scenario={scenario} />
-          <NumbersPanel plan={plan} result={result} findings={findings} />
           {isMap ? <MapResultPanel result={result} /> : plan ? (
             <div className="panel">
               <ContourMap plan={plan} result={result} />
             </div>
           ) : null}
+          <SummaryCard result={result} findings={findings} plan={plan} scenario={scenario} />
+          <NumbersPanel plan={plan} result={result} findings={findings} />
           {!isMap && plan ? <Workspace plan={plan} result={result} analysis={analysis} /> : null}
         </div>
         <FindingsPanel findings={findings} plan={plan} runs={result.runs} onTry={(finding, action) => setWhatIf({ open: true, pick: { finding, action } })} />

@@ -4,7 +4,7 @@ import { buildRoom, toResults } from './helpers';
 test('library: a run is stored and reopens at once; scenarios run unattended and compare; delete has undo', async ({ page }) => {
   page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Narrow exit' : undefined));
   await buildRoom(page);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
   const p95 = await page.getByTestId('p95').innerText();
@@ -16,7 +16,7 @@ test('library: a run is stored and reopens at once; scenarios run unattended and
   await expect(page.getByTestId('p95')).toHaveText(p95, { timeout: 5_000 });
 
   // MODEL-05: the library lists it, with its result
-  await page.goto('/');
+  await page.goto('/plans');
   await expect(page.getByTestId('project')).toHaveCount(1);
   await expect(page.getByTestId('project-status')).toContainText('Last out by');
 
@@ -34,7 +34,7 @@ test('library: a run is stored and reopens at once; scenarios run unattended and
   await page.getByTestId('response-slow').check();
   await page.getByRole('button', { name: 'OK' }).click();
   await page.waitForTimeout(800);
-  await page.goto('/');
+  await page.goto('/plans');
   await page.getByTestId('project-scenarios').click();
   await expect(page.getByTestId('scenario-row').nth(1)).toContainText(/out of date|not run/);
   await page.getByTestId('run-all').click();
@@ -51,7 +51,7 @@ test('library: a run is stored and reopens at once; scenarios run unattended and
   await expect(page.getByTestId('compare-chart')).toBeVisible();
 
   // delete with undo
-  await page.goto('/');
+  await page.goto('/plans');
   await page.getByTestId('project-delete').click();
   await expect(page.getByTestId('project')).toHaveCount(0);
   await page.getByTestId('undo-delete').click();
@@ -68,36 +68,36 @@ test('storage settings: backup, remove everything, restore', async ({ page }) =>
   page.once('dialog', (d) => d.accept('DELETE'));
   await page.getByTestId('storage-wipe').click();
   await expect(page.getByTestId('storage-msg')).toContainText('removed');
-  await page.goto('/');
+  await page.goto('/plans');
   await expect(page.getByTestId('library-empty')).toBeVisible();
   await page.goto('/settings');
   await page.getByTestId('storage-restore-file').setInputFiles(path!);
   await expect(page.getByTestId('storage-msg')).toContainText('1 plan added');
-  await page.goto('/');
+  await page.goto('/plans');
   await expect(page.getByTestId('project')).toHaveCount(1);
 });
 
 test('templates: a gallery of example buildings; one opens as a new project and runs', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/plans');
   await page.getByTestId('show-templates').click();
   await expect(page.getByTestId('templates').locator('li')).toHaveCount(11);
   await page.getByTestId('use-classroom-block').click();
   await page.waitForURL('**/mark');
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
-  await page.goto('/');
+  await page.goto('/plans');
   await expect(page.getByTestId('project-name')).toContainText('Classroom block');
 });
 
 test('project file: export a project with its result, import it again as a copy that is current (MODEL-08)', async ({ page }) => {
   await buildRoom(page);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
   const p95 = await page.getByTestId('p95').innerText();
   await page.waitForTimeout(800);
-  await page.goto('/');
+  await page.goto('/plans');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-export').click()]);
   expect(dl.suggestedFilename()).toMatch(/\.wayfarer$/);
   await page.getByTestId('open-project-input').setInputFiles((await dl.path())!);
@@ -113,11 +113,11 @@ test('scenario manager: ten scenarios run unattended, one after another, and tab
   let n = 0;
   page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? `Variant ${++n}` : undefined));
   await buildRoom(page);
-  await page.getByTestId('next').click();
+  await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
   await page.waitForTimeout(800); // autosave debounce
-  await page.goto('/');
+  await page.goto('/plans');
   await page.getByTestId('project-scenarios').click();
   for (let k = 1; k < 10; k++) {
     await page.getByTestId('add-scenario').first().click();
