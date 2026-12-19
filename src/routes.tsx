@@ -15,6 +15,7 @@ import { ReportStage } from './report/ReportStage';
 import { DiagnosticsPage } from './diagnostics/DiagnosticsPage';
 import { ProjectPage } from './library/ProjectPage';
 import { ComparePage } from './compare/ComparePage';
+import { ScoutPage } from './scout/ScoutPage';
 
 export function AppRoutes() {
   return (
@@ -41,6 +42,7 @@ export function AppRoutes() {
       <Route path="/diagnostics" element={<DiagnosticsPage />} />
       <Route path="/project/:id" element={<ProjectPage />} />
       <Route path="/compare" element={<ComparePage />} />
+      <Route path="/scout" element={<ScoutPage />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

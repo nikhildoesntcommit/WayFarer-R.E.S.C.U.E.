@@ -604,3 +604,57 @@ details.why.info .why-body .btn { margin-top: 2px; }
   .btn.primary.ready { animation: ready-pulse 1.6s ease-in-out infinite; }
   @keyframes ready-pulse { 50% { box-shadow: 0 0 0 7px rgba(11, 122, 59, 0.12); } }
 }
+
+/* ---- SCOUT-01: the live doorway counter ---- */
+.card.exit-e { border-left-color: var(--ink); }
+.scout .page.wide { max-width: 1180px; }
+.scout-badge { font-family: var(--font-mono); font-size: 0.8rem; padding: 3px 8px; border: 1px solid #8b94a1; border-radius: var(--radius); color: #cfd6df; white-space: nowrap; }
+.scout-badge.on { border-color: #3ecf7a; color: #3ecf7a; }
+.scout-badge.lost { border-color: #ff6b6b; color: #ff6b6b; }
+.scout-connect { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 8px; }
+.scout-connect p { margin: 6px 0 0; }
+.scout-url { min-width: 0; flex: 1; font-family: var(--font-mono); }
+.scout-num { width: 7em; }
+.row-gap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.scout-error { color: var(--vermillion); font-weight: 600; }
+.scout-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--gap); }
+@media (max-width: 760px) { .scout-grid { grid-template-columns: 1fr; } }
+.scout-count { text-align: center; border-left: 8px solid var(--olive); }
+.scout-count.over { border-left-color: var(--vermillion); }
+.scout-big-number { font-family: var(--font-mono); font-weight: 700; font-size: clamp(4rem, 14vw, 8rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.scout-big-number.small { font-size: 3rem; }
+.scout-big-label { font-size: 1.1rem; font-weight: 600; margin-top: 4px; }
+.scout-inout { display: flex; justify-content: center; gap: 16px; font-family: var(--font-mono); margin: 8px 0; color: var(--ink-soft); }
+.scout-verdict { margin: 8px auto; padding: 6px 10px; font-weight: 700; border-radius: var(--radius); max-width: 34em; }
+.scout-verdict.good { background: var(--olive); color: #fff; }
+.scout-verdict.bad { background: var(--vermillion); color: #fff; }
+.scout-manual { justify-content: center; margin-top: 8px; }
+.scout-model h3, .scout h3 { margin-top: 0; }
+.scout-estimate { font-size: 1.25rem; margin: 6px 0; }
+.scout-room { border: var(--hairline); border-radius: var(--radius); margin-top: 12px; padding: 8px 12px; display: grid; gap: 8px; }
+.scout-room label { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.scout-room label.scout-check { flex-direction: row; align-items: center; gap: 6px; }
+.scout-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.scout-chart { width: 100%; height: auto; display: block; }
+.scout-chart-bg { fill: var(--paper); stroke: var(--rule); }
+.scout-line-occ { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.scout-line-safe { stroke: var(--olive); stroke-width: 2; stroke-dasharray: 8 5; }
+.scout-line-cap { stroke: var(--vermillion); stroke-width: 2; stroke-dasharray: 3 4; }
+.scout-line-model { stroke: var(--brass); stroke-width: 2; stroke-dasharray: 8 5; }
+.scout-tick { font-family: var(--font-mono); font-size: 11px; fill: var(--ink-faint); }
+.scout-sensors { display: grid; gap: 4px; margin: 10px 0; }
+.scout-sensor { display: grid; grid-template-columns: 9em 1fr 8em; gap: 8px; align-items: center; font-size: 0.85rem; }
+.scout-sensor-track { height: 10px; background: var(--paper); border: var(--hairline); }
+.scout-sensor-fill { height: 100%; background: var(--olive); }
+.scout-sensor-fill.blocked { background: var(--vermillion); }
+.scout-log { list-style: none; padding: 0; margin: 8px 0 0; font-family: var(--font-mono); font-size: 0.85rem; columns: 2 16em; }
+.scout-log .in { color: var(--olive); font-weight: 700; }
+.scout-log .out { color: var(--vermillion); font-weight: 700; }
+.scout-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 12px; margin: 8px 0; }
+.scout-facts dt { font-size: 0.8rem; color: var(--ink-faint); }
+.scout-facts dd { margin: 0; font-family: var(--font-mono); font-weight: 600; }
+.scout-drill-live { text-align: center; }
+.scout-big .scout-big-number { font-size: clamp(6rem, 22vw, 14rem); }
+.scout-big .scout-estimate { font-size: 1.8rem; }
+.scout-big .scout-verdict { font-size: 1.4rem; }
+.scout-estimate.busy { opacity: 0.6; }

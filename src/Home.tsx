@@ -20,6 +20,7 @@ const START = [
   { id: 'draw', kind: 'Building or site', to: '/draw', cls: 'exit-b', title: 'Draw a layout', text: 'Draw the plan from scratch or trace a picture of one.' },
   { id: 'layout', kind: 'Building', to: '/draw?view=3d', cls: 'exit-d', title: '3D layout', text: 'Build it in 3D: add rooms, doors and furniture blocks, and drag them into place.' },
   { id: 'map', kind: 'Region', to: '/map', cls: 'exit-c', title: 'Use the map', text: 'A natural disaster: pick an area, the disaster type and where it began.' },
+  { id: 'scout', kind: 'Live room', to: '/scout', cls: 'exit-e', title: 'S.C.O.U.T. live count', text: 'Our doorway sensor counts who walks in and out. See how long the room would take to empty right now, or time a real drill.' },
 ] as const;
 
 /** Deleted projects stay recoverable for this long before they are removed for good. */
@@ -124,7 +125,7 @@ export function Home() {
         <h2 className="section-title">Start something new</h2>
         <div className="start-grid">
           {START.map((p) => (
-            <Link key={p.id} to={p.to} className={`card ${p.cls}`} onClick={() => reset()}>
+            <Link key={p.id} to={p.to} className={`card ${p.cls}`} onClick={() => { if (p.id !== 'scout') reset(); }}>
               <span className="path">{p.kind}</span>
               <h2>{p.title}</h2>
               <p>{p.text}</p>

@@ -157,6 +157,31 @@ settings in `localStorage`; nothing leaves the device. After one online visit th
 
 ---
 
+## S.C.O.U.T.: the live doorway counter
+
+**WayFarer S.C.O.U.T.** (Sensor for Counting Occupants Using Transit) is the hardware half of the project: an Arduino
+Uno (or an ESP8266) with ultrasonic sensors across a doorway and the count on its own screen. With two sensors, a person
+blocks the outer one and then the inner one when walking in, and the other way round when walking out; with one sensor, a
+button sets whether people are counted in or out. Either way the device keeps a live count of the people inside.
+
+The **S.C.O.U.T. live count** page (`/scout`) reads it live over a USB cable (Chrome or Edge on a laptop). When the
+device runs on a battery away from the laptop, its count is on its own screen and is typed into the page instead (any
+browser, phones included). A practice device stands in when there is no hardware. The page turns the count into
+evacuation numbers:
+
+* **If the alarm sounded now:** a short run of the same simulator with exactly the people counted, re-run a moment after
+  the count changes. *Simulate N people now* opens the full 200-trial run.
+* **Safe number:** the smaller of the largest crowd the model gets out within a target time and the number that fits on
+  the floor at a chosen space per person (150 s and 1 m² by default: choices, not building-code values). It is shown
+  against the live count and can be sent to the device, whose red LED and buzzer warn when the room is full.
+* **Timed drill:** start the clock when the alarm sounds; every person counted out is timed. The page reports the time to
+  the first and last person out, the real flow through the door, and that flow per metre of door width beside the
+  1.3 people per second per metre the model assumes, with a CSV file of the measurements. This is how the model is
+  compared with a real evacuation.
+
+Build guide, parts, wiring and firmware: [`firmware/scout-uno/`](firmware/scout-uno/README.md) for the Arduino Uno with a
+16x2 LCD, and [`firmware/scout/`](firmware/scout/README.md) for the ESP8266.
+
 ## Four ways to describe a space
 
 ### A. Scan a space → `/scan`
