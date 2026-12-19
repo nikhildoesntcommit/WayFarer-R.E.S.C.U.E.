@@ -1,5 +1,5 @@
 /** Everything about a plan that is the same in every trial: the grid, the routing fields, the capacities, where people start. */
-import { ACCESS, ASSEMBLY, DOOR, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
+import { ACCESS, ASSEMBLY, DOOR, PRE_MOVEMENT, RESPONSE_PRESETS, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
 import type { Plan } from '../types';
 import { dexp } from '../utils/dmath';
 import { pointInPolygon, polygonArea, polygonCentroid } from '../utils/geo';
@@ -24,7 +24,7 @@ export function preparedReuseCount(): number { return preparedHits; }
 function geometryKey(plan: Plan, anyChairs: boolean, hazardOpts: HazardOptions): string {
   return textHash(stableJson({
     m: plan.metresPerCell, per: plan.buildingPerimeterWorld, walls: plan.wallSegments ?? plan.wallsWorld, src: plan.source, obs: plan.obstaclesWorld,
-    doors: plan.doors, hz: plan.hazards, zones: plan.zones ?? [], chairs: anyChairs, opts: { fa: hazardOpts.fireAvoidance !== false },
+    doors: plan.doors, hz: plan.hazards, heights: plan.hazards.some((h) => h.kind === 'fire_origin') ? [plan.container?.heightM ?? null, (plan.rooms ?? []).map((q) => [q.at, q.heightM ?? null])] : null, zones: plan.zones ?? [], chairs: anyChairs, opts: { fa: hazardOpts.fireAvoidance !== false },
   }));
 }
 
@@ -163,8 +163,8 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
  * "not finished", never mistaken for people who are trapped.
  */
 export function timeLimitFor(plan: Plan, T0: Float32Array[], clusters: ClusterInfo[], capacity: Float64Array, totalPeople: number): number {
-  const resp = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? PRE_MOVEMENT;
-  const slowestStart = plan.alarmTimeSeconds + resp.median * dexp(resp.sigma * PRE_MOVEMENT.tailZ) * UNCERTAINTY.clampHi + GROUPS.gatherS;
+  const resp = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? RESPONSE_PRESETS.typical;
+  const slowestStart = plan.alarmTimeSeconds + resp.median * dexp(resp.sigma * PRE_MOVEMENT.tailZ) * UNCERTAINTY.preMovementHi + PRE_MOVEMENT.personMedian * dexp(PRE_MOVEMENT.personSigma * PRE_MOVEMENT.tailZ);
   let farthest = 0;
   for (const cl of clusters) {
     if (cl.people <= 0) continue;

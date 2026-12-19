@@ -63,27 +63,23 @@ export function FieldPage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <Link to="/scan" className="btn small">← Scan</Link>
-        <h2>Field test of the scanner</h2>
+        <Link to="/scan" className="btn small">Scan</Link>
+        <h2>Accuracy test</h2>
       </header>
-      <main className="page field-page" aria-label="Field test of the scanner">
-        <p>
-          How accurate a scan is can only be found by scanning real rooms whose size is known. Measure the room by hand,
-          scan it (on the AR scan, open <em>Field test of the scanner</em> to keep a raw recording; with any other method,
-          save the plan file without correcting anything), then add the files here. Nothing leaves this device.
-        </p>
+      <main className="page field-page" aria-label="Accuracy test">
+        <p>Type the room's real measurements, then add plans scanned in it.</p>
 
         <section className="panel" aria-labelledby="field-ref-h">
-          <h3 id="field-ref-h">1. The room, measured by hand</h3>
-          <p className="muted">Letter the corners A, B, C … going clockwise round the room. Measure each wall corner to corner at about 1.5 m above the floor, twice, and type the mean.</p>
+          <h3 id="field-ref-h">1. Measured by hand</h3>
+          <p className="muted">Go clockwise and call the corners A, B, C.</p>
           <div className="field-grid">
             <label className="field"><span className="label">Room</span><input value={form.room} onChange={set('room')} data-testid="field-room" /></label>
             <label className="field wide"><span className="label">Walls AB, BC, CD … (m)</span><input value={form.walls} onChange={set('walls')} placeholder="6.02, 4.11, 6.03, 4.10" inputMode="decimal" data-testid="field-walls" /></label>
-            <label className="field"><span className="label">Corners that are not square (inside angle)</span><input value={form.angles} onChange={set('angles')} placeholder="D=270" data-testid="field-angles" /></label>
+            <label className="field"><span className="label">Corners that are not square (°)</span><input value={form.angles} onChange={set('angles')} placeholder="D=270" data-testid="field-angles" /></label>
             <label className="field"><span className="label">Diagonals (m)</span><input value={form.diagonals} onChange={set('diagonals')} placeholder="AC=7.25, BD=7.24" data-testid="field-diagonals" /></label>
-            <label className="field wide"><span className="label">Doors: wall, distance from its first corner, clear width (m), one per line</span><textarea rows={2} value={form.doors} onChange={set('doors')} placeholder="BC 0.50 0.90" data-testid="field-doors" /></label>
+            <label className="field wide"><span className="label">Doors, one per line: wall, distance from corner, width (m)</span><textarea rows={2} value={form.doors} onChange={set('doors')} placeholder="BC 0.50 0.90" data-testid="field-doors" /></label>
             <label className="field"><span className="label">Ceiling height (m)</span><input value={form.ceiling} onChange={set('ceiling')} placeholder="2.80, 2.81" inputMode="decimal" data-testid="field-ceiling" /></label>
-            <label className="field wide"><span className="label">Notes (lighting, glass, mirrors…)</span><input value={form.notes} onChange={set('notes')} data-testid="field-notes" /></label>
+            <label className="field wide"><span className="label">Notes</span><input value={form.notes} onChange={set('notes')} data-testid="field-notes" /></label>
           </div>
           {'problems' in parsed && (form.room || form.walls) ? <ul className="warn-text" data-testid="field-problems">{parsed.problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
           {check ? (
@@ -94,25 +90,24 @@ export function FieldPage() {
             </p>
           ) : null}
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn small" disabled={!ref} onClick={() => ref && downloadText(`${fieldSlug(ref.room)}-reference.json`, `${JSON.stringify(ref, null, 1)}\n`)} data-testid="field-save-ref">Save the reference sheet</button>
-            <label className="btn small">Open a reference sheet…<input type="file" accept=".json,application/json" hidden onChange={(e) => { void loadReference(e.target.files); e.target.value = ''; }} data-testid="field-load-ref" /></label>
+            <button className="btn small" disabled={!ref} onClick={() => ref && downloadText(`${fieldSlug(ref.room)}-reference.json`, `${JSON.stringify(ref, null, 1)}\n`)} data-testid="field-save-ref">Save measurements</button>
+            <label className="btn small">Open measurements…<input type="file" accept=".json,application/json" hidden onChange={(e) => { void loadReference(e.target.files); e.target.value = ''; }} data-testid="field-load-ref" /></label>
           </div>
         </section>
 
         <section className="panel" aria-labelledby="field-scans-h">
-          <h3 id="field-scans-h">2. The scans</h3>
+          <h3 id="field-scans-h">2. Scans</h3>
           <label className="btn">Add scan files…<input type="file" accept=".json,application/json" multiple hidden onChange={(e) => { void addScans(e.target.files); e.target.value = ''; }} data-testid="field-scans" /></label>
           {scans.length ? <button className="btn small" onClick={() => setScans([])} style={{ marginLeft: 8 }}>Clear</button> : null}
           {busy ? <p aria-live="polite">{busy}</p> : null}
           {fileError ? <p className="danger" role="alert">{fileError}</p> : null}
-          <p className="muted">Plan files are compared as they were saved. Raw recordings are replayed through this version of the scanner ({APP.version}). Each scan is held to the target of its kind: depth camera, no AR, or LiDAR.</p>
         </section>
 
         {ref && rows.length ? (
           <section className="panel" aria-labelledby="field-res-h">
             <h3 id="field-res-h">3. Results</h3>
             <div data-testid="field-summary">
-              {(['depth', 'no-ar', 'lidar'] as TargetClass[]).filter((cls) => groups.some((g) => g.cls === cls)).map((cls) => (
+              {(['depth', 'no-ar'] as TargetClass[]).filter((cls) => groups.some((g) => g.cls === cls)).map((cls) => (
                 <div key={cls}>
                   <h4>{TARGETS[cls].label}</h4>
                   <table className="data">
@@ -157,10 +152,6 @@ export function FieldPage() {
             </div>
           </section>
         ) : null}
-        <p className="muted">
-          To add a session to the repository, put the reference sheet (as <code>reference.json</code>) and the scan files
-          in <code>docs/scan/field/&lt;room&gt;/</code> and run <code>npm run field:results</code>.
-        </p>
       </main>
     </div>
   );

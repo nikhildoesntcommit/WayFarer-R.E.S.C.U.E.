@@ -336,27 +336,26 @@ export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSour
       <div className="field">
         <label className="label" htmlFor="alarm-s">Alarm sounds after (seconds)</label>
         <input id="alarm-s" inputMode="numeric" value={a} onChange={(e) => setA(e.target.value)} aria-invalid={!valid} />
-        <span className="muted">Hazards are timed from zero; the alarm can come later than the fire.</span>
+        <span className="muted">A fire can start before the alarm.</span>
       </div>
       <div className="field">
         <span className="label">How quickly people start to move</span>
         {(Object.keys(RESPONSE_PRESETS) as ResponsePreset[]).map((k) => (
           <label key={k} style={{ display: 'block', margin: '4px 0' }}>
-            <input type="radio" name="response" checked={r === k} onChange={() => setR(k)} data-testid={`response-${k}`} /> {RESPONSE_PRESETS[k].label} <span className="muted">(half have started after {RESPONSE_PRESETS[k].median} s)</span>
+            <input type="radio" name="response" checked={r === k} onChange={() => setR(k)} data-testid={`response-${k}`} /> {RESPONSE_PRESETS[k].label} <span className="muted">{RESPONSE_PRESETS[k].detail}{RESPONSE_PRESETS[k].median ? `, about ${RESPONSE_PRESETS[k].median} s` : ''}</span>
           </label>
         ))}
-        <span className="muted">These are assumed scenario values, not measurements of this building. In small buildings this choice changes the result more than anything else on the plan.</span>
       </div>
       <div className="field">
         <label className="label" htmlFor="target-time">Target: everyone out within (minutes)</label>
         <input id="target-time" inputMode="decimal" value={tgt} placeholder="no target" onChange={(e) => setTgt(e.target.value)} data-testid="target-time" />
         <input aria-label="Where the target comes from" value={tgtSrc} placeholder="where it comes from (a clause, a guide, your decision)" onChange={(e) => setTgtSrc(e.target.value)} data-testid="target-source" style={{ marginTop: 4 }} />
-        <span className="muted">The result is judged against it, with its interval. The app supplies no target of its own: there is no single right one.</span>
+        
       </div>
       <div className="field">
         <label className="label" htmlFor="time-limit">Stop each run after (minutes)</label>
         <input id="time-limit" inputMode="numeric" value={limit} placeholder="automatic" onChange={(e) => setLimit(e.target.value)} data-testid="time-limit" />
-        <span className="muted">Leave empty and the limit is chosen from the size of the building and the crowd (never under 20 minutes). People still walking at the limit are reported as “not finished”, separately from people who are trapped.</span>
+        
       </div>
       <div className="actions">
         <button className="btn" onClick={onCancel}>Cancel</button>

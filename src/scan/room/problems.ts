@@ -16,10 +16,10 @@ export function noArReason(env: { secure: boolean; ua: string; hasXr: boolean; t
 
 export function noArText(r: NoArReason): string {
   switch (r) {
-    case 'insecure': return 'AR scanning needs the app to be opened over https (a secure address). Open it from its https address and try again.';
-    case 'apple': return 'iPhones and iPads do not let a web page use AR (Safari has no WebXR), so the walk-round scan cannot run here. The trace from one spot works on an iPhone, and so does typing the room’s size.';
-    case 'no-webxr': return 'This browser has no AR support (WebXR). On an Android phone, open the app in Chrome.';
-    case 'no-arcore': return 'This phone or browser cannot start AR. It needs Chrome on an Android phone with Google Play Services for AR (ARCore) installed and up to date.';
+    case 'insecure': return 'Open the app from its https address to use this scan.';
+    case 'apple': return 'Safari does not support this scan. Use the corner scan.';
+    case 'no-webxr': return 'This browser does not support this scan. On an Android phone, open the app in Chrome.';
+    case 'no-arcore': return 'This phone cannot start the scan. It needs Chrome, and Google Play Services for AR kept up to date.';
   }
 }
 

@@ -118,7 +118,7 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
     const fire = plan.hazards.some((h) => h.kind === 'fire_origin');
     return {
       floor: { image: c, x0: bb.minX + 0.5 * m, y0: bb.minY + 0.5 * m, x1: bb.minX + (cols - 0.5) * m, y1: bb.minY + (rows - 0.5) * m },
-      result, routes: true, ...(fire ? { smokeAtS: result.p95 } : {}),
+      result, routes: true, ...(fire ? { smokeAtS: result.p50 } : {}),
     };
   }, [view, model, plan, result]);
 
@@ -199,9 +199,8 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
       <div className="panel-head"><span className="label">Crowd density</span><ViewSwitch mode={view} onChange={setView} testId="results-view" /></div>
       {view === '3d' ? <View3D plan={plan} overlay={overlay} ariaLabel="The building in 3-D with the crowd density on the floor" fallback={flat} /> : flat}
       <figcaption className="label">
-        Peak density, persons/m² (mean over {result.runs} trials). Isolines at {CONTOUR.densityLevels.join(', ')}.
-        {view === '3d' ? <span data-testid="view3d-key"> In 3-D the bands lie on the floor. Brass bands mark the exits; brass lines run from each people area to the exit most of its people used, down the routing field (the way, not anyone's path).
-          {plan.hazards.some((h) => h.kind === 'fire_origin') ? ` The grey sheet under the ceiling is where the modelled smoke had spread by T+${Math.round(result.p95)} s (the 95th-percentile clearance time); the model follows how far smoke spreads, not how deep the layer is, so its depth is not drawn.` : ''}</span> : null}
+        Highest crowding at each spot, in people per m².
+        {view === '3d' ? <span data-testid="view3d-key"> Yellow lines are the ways out.{plan.hazards.some((h) => h.kind === 'fire_origin') ? ` Smoke is drawn as it stands after ${Math.round(result.p50)} s.` : ''}</span> : null}
       </figcaption>
     </figure>
   );

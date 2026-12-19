@@ -1,11 +1,12 @@
+import { RESPONSE_PRESETS } from '../constants';
 import { buildSimContext } from '../engine/agents';
 import type { Plan } from '../types';
 import { polygonCentroid } from '../utils/geo';
 
-/** Names, in order, of the numbers the estimator model is given. Keep in step with `scripts/surrogate/train.py`. */
+/** Names, in order, of the numbers the estimator model is given. Keep in step with `names` in surrogate.ts. */
 export const FEATURE_NAMES = [
   'ln_people', 'mean_exit_time_s', 'p90_exit_time_s', 'capacity_pps', 'clear_time_s', 'n_exits',
-  'alarm_s', 'fire', 'fire_to_exit_m', 'fire_to_people_m', 'vulnerable_share',
+  'alarm_s', 'fire', 'fire_to_exit_m', 'fire_to_people_m', 'vulnerable_share', 'reaction_s',
 ] as const;
 
 /**
@@ -66,5 +67,6 @@ export function planFeatures(plan: Plan): number[] | null {
   return [
     Math.log(Math.max(1, ctx.totalPeople)), mean, p90, capacity, ctx.totalPeople / Math.max(1e-6, capacity), ctx.exitIds.length,
     plan.alarmTimeSeconds, fire ? 1 : 0, fireToExit, fireToPeople, people > 0 ? vulnerable / people : 0,
+    RESPONSE_PRESETS[plan.response ?? 'typical'].median,
   ];
 }

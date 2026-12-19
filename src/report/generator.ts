@@ -1,4 +1,3 @@
-import { INTENDED_USE } from '../intendedUse';
 import { fmtRange } from '../utils/stats';
 import { peopleSources } from '../utils/sources';
 import { exitLabels } from '../ai/rules';
@@ -24,7 +23,7 @@ export interface ReportModel {
   rows: ReportRow[];
   exits: { name: string; share: string; load: string; queue: string }[];
   findings: { n: number; severity: Finding['severity']; category: string; message: string; recommendation: string }[];
-  footer: { model: string; seed: number; runs: number; generated: string; disclaimer: string; dataTier?: string; version: string };
+  footer: { model: string; seed: number; runs: number; generated: string; dataTier?: string; version: string };
 }
 
 const f0 = (n: number) => (Number.isFinite(n) ? n.toFixed(0) : '—');
@@ -96,7 +95,6 @@ export function buildReport(args: {
       seed,
       runs: result.runs,
       generated: (args.now ?? new Date()).toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
-      disclaimer: `${INTENDED_USE.paragraphs[0]} ${INTENDED_USE.paragraphs[1]} ${INTENDED_USE.paragraphs[2]} ${INTENDED_USE.paragraphs[3]}`,
       dataTier: args.dataTier,
       version: APP.version,
     },

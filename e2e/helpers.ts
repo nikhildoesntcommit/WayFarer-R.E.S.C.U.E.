@@ -60,6 +60,14 @@ export async function buildRoom(page: Page) {
   return mark;
 }
 
+/** Open one of the example buildings from Plans; ends on the marking screen. */
+export async function openExample(page: Page, id = 'classroom-block'): Promise<void> {
+  await page.goto('/plans');
+  await page.getByTestId('show-templates').click();
+  await page.getByTestId(`use-${id}`).click();
+  await page.waitForURL('**/mark');
+}
+
 /** Tests that drive Chromium's device emulation (a synthetic camera, emulated motion sensors, print to PDF) say so and skip elsewhere. */
 export const CHROMIUM_ONLY = 'needs Chromium device emulation (synthetic camera, emulated sensors or print to PDF)';
 

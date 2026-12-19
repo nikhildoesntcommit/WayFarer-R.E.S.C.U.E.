@@ -74,18 +74,23 @@ silently.
 | X11 | Occupancy suggestions (0.5 to 10 m² per person by use) are rules of thumb | They are NOT taken from the National Building Code; the code's own table should be used where compliance matters. The sanity warnings (two exits above 50 people, 30 m travel distance) are round reminders, not statements of what a code requires |
 | X12 | Current Chrome answers the motion-permission call with "prompt"; only an explicit "denied" now blocks the sensor scans | V3 treated anything but "granted" as blocked, which broke the walking scan in current Chromium |
 
+## C5. 4.5 changes
+| # | Change | Why / what is assumed |
+|---|---|---|
+| Y1 | Reaction: one lognormal delay for each room (medians 9 / 18 / 66 s) times a building factor (sigma 0.4), plus a personal delay (median 2.5 s, sigma 0.6). Replaces X4 | Lovreglio et al. (2019), Table 12: the pupils of one class leave as a group; 16 school cases have a mean of 20 s. The personal delay is ASSUMED |
+| Y2 | Smoke: a two-zone layer in each room with doorway spill replaces the ceiling-jet front of V1 | The old front slowed people by a fixed half and did not depend on the size of the room. Plume from NISTIR 5516; soot and CO yields, radiated share and wall losses are ASSUMED |
+| Y3 | Speed in smoke from optical density, dose from CO and hot gas | Purser (2003) and the FDS user guide. Nobody enters more than 10 kW/m² |
+| Y4 | Corner scan: full rotation matrix, arm offset 0.3 m, weighted least-squares fit to right angles | Azimuth from alpha alone sheared rectangles when the phone was rolled. The arm length is ASSUMED |
+| Y5 | The iPhone app, the one-spot trace and the calibration screen are removed | Owner's decision |
+| Y6 | Estimator retrained on 2,298 rooms (1,838 for training, 460 held out), with classes of children and crowds of up to 1,800 | Figures from the corrected model. Held out: 90 % of rooms within 20 % on P95 (a linear fit: 54 %) |
+
 ## D. Not verified
 * Real phone camera + gyroscope (Android and iOS). Only a synthetic camera stream and emulated orientation events in Chromium.
-* The V4 room scan (WebXR depth, hit-test rays) and the one-spot trace on any real phone. Simulated rooms and stand-in sensors only.
+* The corner scan and the depth scan (WebXR depth, hit-test rays) on any real phone. Simulated rooms and stand-in sensors only.
 * The building model against any real evacuation or drill. `VALIDATION.md` is verification against hand calculations and published curves.
 * Timing on a phone: the trial costs in `VALIDATION.md` are from one desktop computer.
-* A live HTTPS deployment.
-* Firefox and Safari.
 * Any calibration of the evacuation model against real events.
-* The live GitHub Pages deployment (workflow and base path only tested locally).
-* The R.E.S.C.U.E. acronym expansion was never supplied; none is invented in the app.
 * An independent audit against the original specification was started and never completed.
-* Exhibition title and sub-theme cannot be changed after registration (closes 14 Nov 2026); confirm them before then.
 
 ## E. Verified
 V4: 162 unit tests and 30 browser tests (Chromium), type-check and ESLint all pass; `npm run validate` regenerates `VALIDATION.md`. The estimator was retrained on 1,333 rooms run through the V4 engine (1,066 for training, 267 held out; on the held-out rooms its P95 is within 20 % of the simulation for 89 % of them, and its mean error is 9.6 %).

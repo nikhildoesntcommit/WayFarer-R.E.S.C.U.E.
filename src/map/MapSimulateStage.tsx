@@ -160,14 +160,14 @@ export function MapSimulateStage() {
       </header>
       <div className="panel" style={{ margin: 0, borderRadius: 0, borderLeft: 0, borderRight: 0 }}>
         <p style={{ margin: '0 0 4px' }} aria-live="polite" data-testid="replay-status">
-          <span className="step-tag">{replayDone ? 'DONE' : 'STEP 1'}</span>{' '}
+          <span className="step-tag">{replayDone ? 'Done' : 'Step 1'}</span>{' '}
           {kind ? (replayDone ? `The ${kind} has run its course.` : `The ${kind} unfolds`) : 'Loading…'}
-          {kind && analysis ? <> · <strong className="num" data-testid="replay-clock">{clockText(kind, shown)}</strong>{landfallS !== null && shown >= landfallS && !replayDone ? ' · landfall' : ''}</> : null}
+          {kind && analysis ? <> <strong className="num" data-testid="replay-clock">{clockText(kind, shown)}</strong>{landfallS !== null && shown >= landfallS && !replayDone ? ', landfall' : ''}</> : null}
         </p>
         <p style={{ margin: 0 }}>
-          <span className="step-tag">{result ? 'DONE' : 'STEP 2'}</span> Evacuation trials{' '}
+          <span className="step-tag">{result ? 'Done' : 'Step 2'}</span> Evacuation trials{' '}
           <span className="num">{progress?.completed ?? 0}/{MONTE_CARLO.defaultRuns}</span>
-          {progress && Number.isFinite(progress.p50) ? <> · P50 <Num v={progress.p50 / 3600} unit="h" digits={1} /> · P95 <Num v={progress.p95 / 3600} unit="h" digits={1} /></> : null}
+          {progress && Number.isFinite(progress.p50) ? <>, P50 <Num v={progress.p50 / 3600} unit="h" digits={1} />, P95 <Num v={progress.p95 / 3600} unit="h" digits={1} /></> : null}
         </p>
         <div className="bar" role="progressbar" aria-label="Evacuation trials" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ marginTop: 6 }}><span style={{ width: `${pct}%` }} /></div>
         {replayDone && !result ? <p className="muted" style={{ margin: '6px 0 0' }}>Finishing the evacuation trials…</p> : null}

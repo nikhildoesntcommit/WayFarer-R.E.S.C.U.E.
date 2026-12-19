@@ -38,7 +38,7 @@ export function normalQuantile(p: number): number {
   return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1);
 }
 
-const clampU = (v: number): number => Math.min(UNCERTAINTY.clampHi, Math.max(UNCERTAINTY.clampLo, v));
+const clampU = (v: number, lo: number = UNCERTAINTY.clampLo, hi: number = UNCERTAINTY.clampHi): number => Math.min(hi, Math.max(lo, v));
 
 /** The standard-normal scores (one per uncertain input) of trial `index`: the Latin-hypercube draw before it is turned into multipliers. */
 export function trialScores(masterSeed: number, index: number): [number, number, number, number] {
@@ -61,7 +61,7 @@ export function trialScores(masterSeed: number, index: number): [number, number,
 export function trialParams(masterSeed: number, index: number): TrialParams {
   const z = trialScores(masterSeed, index);
   return {
-    preMovement: clampU(dexp(UNCERTAINTY.preMovementSigma * z[0])),
+    preMovement: clampU(dexp(UNCERTAINTY.preMovementSigma * z[0]), UNCERTAINTY.preMovementLo, UNCERTAINTY.preMovementHi),
     speed: clampU(1 + UNCERTAINTY.walkingSpeedSigma * z[1]),
     doorFlow: clampU(1 + UNCERTAINTY.doorFlowSigma * z[2]),
     timeGap: clampU(1 + UNCERTAINTY.timeGapSigma * z[3]),

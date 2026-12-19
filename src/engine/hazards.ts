@@ -3,7 +3,7 @@ import type { Hazard, Plan, WorldPoint } from '../types';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import { cellCentre, closeLinksAtDoors, type Grid } from './grid';
 import { fastMarchingFlat } from './fmm';
-import { dcbrt, dexp, dpow, hyp } from '../utils/dmath';
+import { buildFire, flameRadius, heatRadius, speedInSmoke, type FireHazard } from './fire';
 
 /**
  * Routing state valid from time `t` until the next epoch.
@@ -49,64 +49,12 @@ interface ZoneHazard {
   /** seconds inside before a 'lethal' zone kills; 0 = at once */
   lethalAfterS: number;
 }
-export interface FireHazard {
-  activeAt: number;
-  x: number;
-  y: number;
-  /** walking distance (m) from the ignition point through open space; Infinity if unreachable */
-  dist: Float32Array;
-  /** absolute time at which each cell starts to burn / fills with smoke; Infinity = never */
-  flameAt: Float32Array;
-  smokeAt: Float32Array;
-  /** share of a lethal dose per second for someone in this cell once the smoke has reached it (0 where it never does) */
-  doseRate: Float32Array;
-}
-
 export interface HazardRuntime {
   epochs: FieldEpoch[];
   zones: ZoneHazard[];
   fires: FireHazard[];
   /** time at which each blocked_exit hazard fires */
   blockedExitAt: Map<string, number>;
-}
-
-/** Heat release (kW) of the design fire `s` seconds after ignition. */
-export function heatRelease(s: number): number {
-  return Math.min(FIRE.peakKW, FIRE.alphaKWs2 * s * s);
-}
-
-/** Flaming radius (m) `s` seconds after ignition, from the burning area. */
-export function flameRadius(s: number): number {
-  return Math.sqrt(heatRelease(s) / FIRE.hrrpuaKWm2 / Math.PI);
-}
-
-/** Radius reached by the smoke front, tabulated every FIRE.stepS: integrates Alpert's ceiling-jet speed as the fire grows. */
-export function smokeFrontTable(): Float32Array {
-  const n = Math.ceil(FIRE.maxSmokeTimeS / FIRE.stepS) + 1;
-  const R = new Float32Array(n);
-  const H = FIRE.ceilingHeightM;
-  let r = 0.18 * H;
-  for (let k = 1; k < n; k++) {
-    const q = Math.max(1, heatRelease(k * FIRE.stepS));
-    const u = (0.195 * dcbrt(q) * Math.sqrt(H)) / dpow(Math.max(r, 0.18 * H), 5 / 6);
-    r += u * FIRE.stepS;
-    R[k] = r;
-  }
-  return R;
-}
-
-/** First index whose value reaches `d` (the table is non-decreasing), or -1. */
-function firstReaching(table: Float32Array, d: number): number {
-  if (d <= table[0]!) return 0;
-  if (table[table.length - 1]! < d) return -1;
-  let lo = 0;
-  let hi = table.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (table[mid]! >= d) hi = mid;
-    else lo = mid + 1;
-  }
-  return lo;
 }
 
 function fireOrigin(h: Hazard): WorldPoint {
@@ -145,7 +93,6 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   const zones: ZoneHazard[] = [];
   const fires: FireHazard[] = [];
   const blockedExitAt = new Map<string, number>();
-  const smokeTable = smokeFrontTable();
 
   for (const h of plan.hazards) {
     if (h.kind === 'no_go_zone' && h.polygonWorld && h.polygonWorld.length >= 3) {
@@ -160,7 +107,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       });
     } else if (h.kind === 'fire_origin') {
       const o = fireOrigin(h);
-      fires.push(buildFire(grid, h.activeAtSeconds, o, smokeTable));
+      fires.push(buildFire(plan, grid, h.activeAtSeconds, o));
     } else if (h.kind === 'blocked_exit' && h.doorId) {
       const prev = blockedExitAt.get(h.doorId);
       if (prev === undefined || h.activeAtSeconds < prev) blockedExitAt.set(h.doorId, h.activeAtSeconds);
@@ -176,12 +123,12 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   for (const z of zones) times.add(z.activeAt);
   for (const t of blockedExitAt.values()) times.add(t);
   for (const f of fires) {
+    // the flames grow for `growth` seconds, and each room's smoke comes down at its own moment
     times.add(f.activeAt);
-    let span = 0;
-    for (let i = 0; i < f.smokeAt.length; i++) if (Number.isFinite(f.smokeAt[i]!)) span = Math.max(span, f.smokeAt[i]! - f.activeAt);
-    const duration = Math.min(span, FIRE.maxSmokeTimeS);
-    const tick = Math.max(SIM.fireTickS, duration / SIM.fireMaxEpochs);
-    for (let t = f.activeAt + tick; t <= f.activeAt + duration + tick; t += tick) times.add(Math.round(t * 1000) / 1000);
+    const growth = Math.min(FIRE.maxSmokeTimeS, Math.sqrt(FIRE.peakKW / FIRE.alphaKWs2));
+    const tick = Math.max(SIM.fireTickS, growth / SIM.fireMaxEpochs);
+    for (let t = f.activeAt + tick; t <= f.activeAt + growth + tick; t += tick) times.add(Math.round(t * 1000) / 1000);
+    for (const t of f.untenableAt) if (Number.isFinite(t)) times.add(f.activeAt + Math.ceil((t - f.activeAt) / tick) * tick);
   }
   const sorted = [...times].filter((t) => t >= 0).sort((a, b) => a - b);
   const base = baseSpeedField(grid);
@@ -201,6 +148,13 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         for (let i = 0; i < walk.length; i++) if (z.mask[i] && walk[i]) { walk[i] = 0; shut[i] = 1; }
       }
     }
+    // nobody walks into the flames or the heat beside them; whoever is already that close walks out of it
+    const burning = fires.filter((f) => t >= f.activeAt);
+    if (avoid) for (const f of burning) {
+      const r = heatRadius(t - f.activeAt);
+      shut ??= new Uint8Array(walk.length);
+      for (let i = 0; i < walk.length; i++) if (walk[i] && f.dist[i]! <= r) { walk[i] = 0; shut[i] = 1; }
+    }
     const blocked = new Set<string>();
     for (const [id, at] of blockedExitAt) {
       if (t >= at) blocked.add(id); // the door line itself becomes solid for walkers (engine/agents.ts)
@@ -216,7 +170,6 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       for (let i = 0; i < speed.length; i++) speed[i] = speed[i]! * slow[i]!;
     }
     const slowBase = speed;
-    const burning = fires.filter((f) => t >= f.activeAt);
     if (avoid && burning.length > 0) {
       speed = slowBase.slice();
       for (let i = 0; i < speed.length; i++) {
@@ -224,7 +177,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         let k = 1;
         let d = Infinity;
         for (const f of burning) {
-          if (f.smokeAt[i]! <= t) k = FIRE.smokeSpeedFactor;
+          if (f.smokeAt[i]! <= t) k = Math.min(k, speedInSmoke([f], i, t, WEIDMANN.v0) / WEIDMANN.v0);
           d = Math.min(d, f.dist[i]! - flameRadius(t - f.activeAt));
         }
         if (d < SIM.fireAvoidBandM) k = Math.min(k, SIM.fireMinSpeedFactor + (1 - SIM.fireMinSpeedFactor) * Math.max(0, d) / SIM.fireAvoidBandM);
@@ -266,47 +219,9 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   return { epochs, zones, fires, blockedExitAt };
 }
 
-/** Walking distances, flame arrival and smoke arrival for one fire. Both fronts follow open space, never through walls. */
-function buildFire(grid: Grid, activeAt: number, o: WorldPoint, smokeTable: Float32Array): FireHazard {
-  const { rows, cols } = grid;
-  const n = rows * cols;
-  // nearest walkable cell to the ignition point
-  let src = -1;
-  let best = Infinity;
-  for (let i = 0; i < n; i++) {
-    if (!grid.walk[i]) continue;
-    const c = cellCentre(grid, i);
-    const d = hyp(c.x - o.x, c.y - o.y);
-    if (d < best) { best = d; src = i; }
-  }
-  const dist = new Float32Array(n).fill(Infinity);
-  const flameAt = new Float32Array(n).fill(Infinity);
-  const smokeAt = new Float32Array(n).fill(Infinity);
-  if (src >= 0) {
-    const g = fastMarchingFlat(grid.walk, rows, cols, [src], 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag }); // speed 1 m/s: seconds are metres
-    const flame = new Float32Array(Math.ceil(FIRE.maxSmokeTimeS / FIRE.stepS) + 1);
-    for (let k = 0; k < flame.length; k++) flame[k] = flameRadius(k * FIRE.stepS);
-    for (let i = 0; i < n; i++) {
-      dist[i] = g[i]!;
-      if (!Number.isFinite(g[i]!)) continue;
-      const kf = firstReaching(flame, g[i]!);
-      if (kf >= 0) flameAt[i] = activeAt + kf * FIRE.stepS;
-      const ks = firstReaching(smokeTable, g[i]!);
-      if (ks >= 0) smokeAt[i] = activeAt + ks * FIRE.stepS;
-    }
-  }
-  // the dose rate depends only on how far the cell is from the fire, so it is worked out once here, not on every step
-  const doseRate = new Float32Array(n);
-  const far = 1 / FIRE.doseFarS;
-  const near = 1 / FIRE.doseNearS;
-  for (let i = 0; i < n; i++) if (Number.isFinite(smokeAt[i]!)) doseRate[i] = far + (near - far) * dexp(-dist[i]! / FIRE.doseDecayM);
-  return { activeAt, x: o.x, y: o.y, dist, flameAt, smokeAt, doseRate };
-}
-
-/** Just the fires of a plan (no routing fields): used by the preview to draw flames and smoke spreading. */
+/** Just the fires of a plan (no routing fields): used to draw flames and smoke, and to say when each room fills. */
 export function buildFires(plan: Plan, grid: Grid): FireHazard[] {
-  const table = smokeFrontTable();
-  return plan.hazards.filter((h) => h.kind === 'fire_origin').map((h) => buildFire(grid, h.activeAtSeconds, fireOrigin(h), table));
+  return plan.hazards.filter((h) => h.kind === 'fire_origin').map((h) => buildFire(plan, grid, h.activeAtSeconds, fireOrigin(h)));
 }
 
 /** Index of the epoch in force at time t. */
@@ -335,12 +250,3 @@ export function zoneDoseRate(rt: HazardRuntime, cellIdx: number, t: number): num
   return rate;
 }
 
-/** Share of a lethal dose accumulated per second by someone standing in this cell now (0 if there is no smoke). */
-export function smokeDoseRate(rt: HazardRuntime, cellIdx: number, t: number): number {
-  let rate = 0;
-  for (const f of rt.fires) {
-    if (t < f.activeAt || f.smokeAt[cellIdx]! > t) continue;
-    if (f.doseRate[cellIdx]! > rate) rate = f.doseRate[cellIdx]!;
-  }
-  return rate;
-}

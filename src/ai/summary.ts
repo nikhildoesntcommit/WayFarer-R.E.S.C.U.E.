@@ -1,4 +1,4 @@
-import { MAP, PRE_MOVEMENT, RESPONSE_PRESETS } from '../constants';
+import { MAP, RESPONSE_PRESETS } from '../constants';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
 import { fmtDuration } from './templates';
 import { exitLabels } from './rules';
@@ -15,57 +15,54 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-IN');
 const few = (n: number) => (n > 0 && n < 10 ? n.toFixed(1) : fmt(n));
 
 export function situationSummary(result: SimulationResult, findings: Finding[], plan: Plan | null, scenario: MapScenario | null): Summary {
-  return result.mapStats ? regional(result, findings, scenario) : building(result, findings, plan);
+  return result.mapStats ? regional(result, findings, scenario) : building(result, plan);
 }
 
-function building(r: SimulationResult, findings: Finding[], plan: Plan | null): Summary {
+function building(r: SimulationResult, plan: Plan | null): Summary {
   const total = r.totalPeople ?? 0;
   const per = (x: number) => x / Math.max(1, r.runs);
   const lost = per(r.casualties);
   const inside = per(r.remaining);
   const exits = Object.keys(r.exitLoads);
   const alarm = plan?.alarmTimeSeconds ?? 0;
-  const resp = RESPONSE_PRESETS[plan?.response ?? 'typical'] ?? PRE_MOVEMENT;
-  const reaction95 = resp.median * Math.exp(1.645 * resp.sigma);
+  const resp = RESPONSE_PRESETS[plan?.response ?? 'typical'] ?? RESPONSE_PRESETS.typical;
+  const reaction95 = r.timeSplit ? Math.max(0, r.timeSplit.react - alarm) : resp.median;
   const hasFire = !!plan?.hazards.some((h) => h.kind === 'fire_origin');
   const points: string[] = [];
   // people read "Exit B", never the internal identifier of the door
   const names = exitLabels(plan);
   const nameOf = (id: string) => names[id] ?? 'one exit';
 
+  const times = `the last person is out after ${fmtDuration(r.p50)} in a middling run, and after ${fmtDuration(r.p95)} in a slow one (19 runs in 20 are quicker)`;
   const headline = r.casualties === 0 && r.remaining === 0
-    ? `All ${fmt(total)} people get out; half are out within ${fmtDuration(r.p50)} and 95% within ${fmtDuration(r.p95)}.`
-    : lost + inside < 1
-      ? `Almost everyone gets out of ${fmt(total)}: in a typical trial all do, but over the ${r.runs} trials about ${few(lost + inside)} person per trial is lost or left inside. Half are out within ${fmtDuration(r.p50)}, 95% within ${fmtDuration(r.p95)}.`
-      : per(r.evacuated) < 0.5
-        ? `Nobody gets out: on average ${few(lost)} are lost and ${few(inside)} are still inside out of ${fmt(total)}.`
-        : `Not everyone gets out: on average ${few(lost)} are lost and ${few(inside)} are still inside out of ${fmt(total)}; the people who do escape take ${fmtDuration(r.p95)} (P95).`;
+    ? `All ${fmt(total)} ${total === 1 ? 'person gets' : 'people get'} out: ${times}.`
+    : per(r.evacuated) < 0.5
+      ? `Nobody gets out: of ${fmt(total)} people, on average ${few(lost)} are lost and ${few(inside)} are still inside.`
+      : `Of ${fmt(total)} people, on average ${few(lost)} are lost and ${few(inside)} are still inside. For the rest, ${times}.`;
 
   // what limits the time: reaction, queue, or distance?
   const waits = exits.map((id) => ({ id, w: r.exitQueueTimes[id] ?? 0, share: r.exitUtilisation[id] ?? 0 }));
   const worst = waits.sort((a, b) => b.w - a.w)[0];
-  const movement = r.p95 - alarm - reaction95;
-  if (r.p95 > 0 && alarm + reaction95 >= 0.5 * r.p95 && (!worst || worst.w < 0.25 * r.p95)) {
-    points.push(`Reaction time dominates: about ${fmtDuration(alarm + reaction95)} of the ${fmtDuration(r.p95)} is people noticing the alarm and deciding to move (95th-percentile reaction ${fmtDuration(reaction95)}). A faster alarm, a trained warden or a drill would save more than any wider door.`);
-  } else if (worst && worst.w >= 0.25 * r.p95) {
-    points.push(`Queueing dominates: people wait about ${fmtDuration(worst.w)} on average at ${nameOf(worst.id)}, roughly ${pct(worst.w / r.p95)} of the P95 time. The exit, not the walk, is the limit.`);
-  } else if (movement > 0) {
-    points.push(`Distance dominates: after reacting, the slowest people spend about ${fmtDuration(Math.max(0, movement))} walking and queueing. More or better-placed exits help more than a faster alarm.`);
+  const walking = r.timeSplit?.free ?? 0;
+  if (worst && worst.w >= 0.25 * r.p95) {
+    points.push(`Queues set the time. People wait about ${fmtDuration(worst.w)} on average at ${nameOf(worst.id)}. A wider or second exit helps more than a faster alarm.`);
+  } else if (r.p50 > 0 && alarm + reaction95 >= 0.5 * r.p50) {
+    points.push(`Reaction sets the time. About ${fmtDuration(alarm + reaction95)} pass before people move, and walking takes about ${fmtDuration(walking)}. A drill saves more here than a wider door.`);
+  } else if (walking > 0) {
+    points.push(`Distance and queues share the time. An average person walks for ${fmtDuration(walking)} and is held up for ${fmtDuration(r.timeSplit?.delayed ?? 0)}.`);
   }
   // balance between exits
   if (exits.length >= 2) {
     const loads = exits.map((id) => ({ id, s: r.exitUtilisation[id] ?? 0 })).sort((a, b) => b.s - a.s);
-    if (loads[0]!.s > 0.75) points.push(`${pct(loads[0]!.s)} of the crowd uses ${nameOf(loads[0]!.id)} although there are ${exits.length} exits: the others are barely used, so the effective capacity is far below the nominal.`);
-    else points.push(`The ${exits.length} exits are used fairly evenly (largest share ${pct(loads[0]!.s)}).`);
+    if (loads[0]!.s > 0.75) points.push(`${pct(loads[0]!.s)} of people leave by ${nameOf(loads[0]!.id)}, so the other exits are barely used.`);
+    else points.push(`The ${exits.length} exits share the crowd fairly evenly; the busiest takes ${pct(loads[0]!.s)}.`);
   } else if (exits.length === 1) {
-    points.push(`There is a single exit. Everything depends on it: if it is blocked or reached by smoke, nobody has another way out.`);
+    points.push('There is only one way out. If it is blocked, nobody can leave.');
   }
   if (hasFire) {
-    if (r.casualties > 0) points.push(`The fire changes the outcome: ${few(lost)} people per trial are caught by smoke or flames. Those in the burning area and those whose route is cut off are the ones lost.`);
-    else points.push(`A fire is modelled but smoke does not catch anyone in time: it spreads at ceiling-jet speed, yet people reach the exits first in every trial that was run.`);
+    if (r.casualties > 0) points.push(`Smoke or heat overcomes ${few(lost)} people in an average run.`);
+    else points.push('Everyone is out before the fire can harm them, in every run.');
   }
-  const top = findings.filter((f) => f.severity === 'critical')[0] ?? findings[0];
-  if (top) points.push(`Most important finding: ${top.recommendation}`);
   return { headline, points };
 }
 

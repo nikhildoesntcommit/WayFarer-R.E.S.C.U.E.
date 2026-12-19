@@ -68,7 +68,7 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
   await page.getByTestId('scenario').click();
   await page.getByTestId('response-drilled').check();
   await page.getByRole('button', { name: 'OK' }).click();
-  await expect(page.getByTestId('scenario')).toContainText(/Drilled/);
+  await expect(page.getByTestId('scenario')).toContainText(/Practised drill/);
 
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');

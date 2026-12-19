@@ -1,4 +1,7 @@
-import { runMonteCarloSync } from '../engine/pipeline';
+import type { TraceFrame } from '../engine/agents';
+import { buildSimContext } from '../engine/agents';
+import { replayTrial, runMonteCarloSync, runTrial } from '../engine/pipeline';
+import { percentileSorted } from '../utils/stats';
 import { buildFromSpec } from '../templates/catalogue';
 import type { Plan } from '../types';
 
@@ -70,6 +73,23 @@ export function withPeople(plan: Plan, n: number): Plan {
 }
 
 export const peopleIn = (plan: Plan) => plan.clusters.reduce((s, c) => s + c.people, 0) + plan.hotspots.reduce((s, h) => s + h.people, 0);
+
+export interface WatchedRun { p50: number; p95: number; trials: number; lastS: number; trace: TraceFrame[]; /** when the last person was out, trial by trial */ last: number[] }
+
+/** A short run of the simulator, with the trial nearest the typical time to play back. Fewer trials for a bigger crowd, so that it answers in about a second. */
+export function watchRun(plan: Plan, wanted?: number): WatchedRun | null {
+  try {
+    const ctx = buildSimContext(plan);
+    const trials = wanted ?? Math.max(8, Math.min(40, Math.round(2400 / Math.max(1, peopleIn(plan)))));
+    const last = Array.from({ length: trials }, (_, k) => runTrial(ctx, plan.masterSeed, k, { trace: false }).lastCompletion);
+    const sorted = Float64Array.from(last).sort();
+    const p50 = percentileSorted(sorted, 50);
+    const k = last.reduce((best, v, i) => (Math.abs(v - p50) < Math.abs(last[best]! - p50) ? i : best), 0);
+    return { p50, p95: percentileSorted(sorted, 95), trials, lastS: last[k]!, trace: replayTrial(ctx, plan.masterSeed, k).trace, last };
+  } catch {
+    return null;
+  }
+}
 
 export interface QuickRun { people: number; p50: number; p95: number; trials: number }
 

@@ -13,8 +13,8 @@ describe('what stops a camera scan, in plain words', () => {
     expect(noArReason({ secure: true, ua: ipadDesktop, hasXr: false, touchMac: true })).toBe('apple');
     expect(noArReason({ secure: true, ua: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0', hasXr: false })).toBe('no-webxr');
     expect(noArReason({ secure: true, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile', hasXr: true })).toBe('no-arcore');
-    expect(noArText('apple')).toMatch(/iPhones and iPads do not let a web page use AR/);
-    expect(noArText('apple')).toMatch(/trace from one spot works on an iPhone/);
+    expect(noArText('apple')).toMatch(/Safari does not support this scan/);
+    expect(noArText('apple')).toMatch(/Use the corner scan/);
   });
 
   it('turns the browser’s errors into what happened and what to do', () => {

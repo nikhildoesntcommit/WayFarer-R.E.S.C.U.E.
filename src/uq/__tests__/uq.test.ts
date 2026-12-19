@@ -32,7 +32,11 @@ describe('Latin-hypercube sampling of the uncertain inputs (UQ-02)', () => {
     expect(trialParams(42, 17)).toEqual(trialParams(42, 17));
     expect(trialParams(42, 17)).not.toEqual(trialParams(42, 18));
     expect(trialParams(42, 17)).not.toEqual(trialParams(43, 17));
-    for (let k = 0; k < 400; k++) for (const v of Object.values(trialParams(5, k))) { expect(v).toBeGreaterThanOrEqual(UNCERTAINTY.clampLo); expect(v).toBeLessThanOrEqual(UNCERTAINTY.clampHi); }
+    for (let k = 0; k < 400; k++) for (const [name, v] of Object.entries(trialParams(5, k))) {
+      const reaction = name === 'preMovement';
+      expect(v).toBeGreaterThanOrEqual(reaction ? UNCERTAINTY.preMovementLo : UNCERTAINTY.clampLo);
+      expect(v).toBeLessThanOrEqual(reaction ? UNCERTAINTY.preMovementHi : UNCERTAINTY.clampHi);
+    }
     // the inputs are not tied to one another (the shuffles are independent): correlation over 400 trials is small
     const a = Array.from({ length: 400 }, (_, k) => trialScores(5, k)[0]!);
     const b = Array.from({ length: 400 }, (_, k) => trialScores(5, k)[1]!);
@@ -112,8 +116,9 @@ describe('sensitivity and the two kinds of uncertainty (UQ-03, UQ-04)', () => {
     expect(speed.high).toBeLessThan(speed.low); // faster walkers, earlier out
     expect(s.bars[0]!.share).toBeGreaterThan(0.8);
     expect(s.bars.find((b) => b.input === 'doorFlow')!.share).toBeLessThan(0.02);
-    expect(s.centre).toBeGreaterThan(95);
-    expect(s.centre).toBeLessThan(105);
+    // the mean of a lognormal multiplier of sigma 0.4 is exp(0.08) = 1.083, so the centre is 100 + 80 x 0.083 = 106.7
+    expect(s.centre).toBeGreaterThan(103);
+    expect(s.centre).toBeLessThan(110);
     // knowledge band from the inputs (wide here), variability band from the scatter (plus or minus 6)
     expect(s.knowledge.high - s.knowledge.low).toBeGreaterThan(40);
     expect(s.variability.high).toBeLessThan(7.5);

@@ -11,7 +11,7 @@ export function doorTool(asExit: boolean): EditorTool {
   let what: 'door' | 'window' = 'door';
   return {
     id: asExit ? 'exit' : 'door', text: asExit ? 'Exit' : 'Door', snap: 'grid',
-    hint: () => (asExit ? 'Tap the OUTER wall to place a final exit. Tap an exit to change its width.'
+    hint: () => (asExit ? 'Tap an outer wall to place an exit. Tap an exit to change its width.'
       : what === 'window' ? 'Tap a wall to put a 1.2 m window in it (people cannot pass a window). Select it to change its width or place.'
         : 'Tap a wall to place a door. Tap a door to edit it. Use Select to slide it along the wall or drag its ends.'),
     bar: asExit ? undefined : (ctx) => (

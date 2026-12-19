@@ -6,6 +6,9 @@ import { exitLabels } from '../ai/rules';
 
 import { COLOURS, rgba } from '../theme';
 
+/** A hazard's name, with its start only when it starts after the alarm. */
+const after = (what: string, t: number) => (t > 0 ? `${what} from ${t} s` : what);
+
 export { COLOURS, rgba };
 
 export const MONO = "'IBM Plex Mono', ui-monospace, monospace";
@@ -242,7 +245,7 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
       ctx.stroke();
       ctx.setLineDash([]);
       const ctr = polygonCentroid(c.polygonWorld);
-      label(g, `${c.label} · ${c.people}`, ctr, { colour: COLOURS.inkSoft });
+      label(g, `${c.label}: ${c.people}`, ctr, { colour: COLOURS.inkSoft });
     }
   }
 
@@ -265,7 +268,7 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
       ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
       ctx.fillStyle = COLOURS.brass;
       ctx.fill();
-      label(g, `${h.label} · ${h.people}`, h.at, { colour: COLOURS.inkSoft, dy: -(r + 12) });
+      label(g, `${h.label}: ${h.people}`, h.at, { colour: COLOURS.inkSoft, dy: -(r + 12) });
     }
   }
 
@@ -280,7 +283,7 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
         ctx.strokeStyle = COLOURS.vermillion;
         ctx.stroke();
         const what = h.effect === 'closed' ? 'Closed' : h.effect === 'slow' ? `Slow ×${(h.speedFactor ?? 0.5).toFixed(1)}` : (h.lethalAfterS ?? 0) > 0 ? `Deadly after ${h.lethalAfterS}s` : 'Deadly';
-        label(g, `${what} · T+${h.activeAtSeconds}s`, polygonCentroid(h.polygonWorld), { colour: COLOURS.vermillion });
+        label(g, after(what, h.activeAtSeconds), polygonCentroid(h.polygonWorld), { colour: COLOURS.vermillion });
       } else if (h.kind === 'fire_origin' && h.polygonWorld && h.polygonWorld[0]) {
         const s = g.w2s(h.polygonWorld[0]);
         ctx.strokeStyle = COLOURS.vermillion;
@@ -292,7 +295,7 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
         ctx.moveTo(s.x + 6, s.y - 6);
         ctx.lineTo(s.x - 6, s.y + 6);
         ctx.stroke();
-        label(g, `Fire · T+${h.activeAtSeconds}s`, h.polygonWorld[0], { colour: COLOURS.vermillion, dy: 20 });
+        label(g, after('Fire', h.activeAtSeconds), h.polygonWorld[0], { colour: COLOURS.vermillion, dy: 20 });
       } else if (h.kind === 'blocked_exit') {
         const d = plan.doors.find((x) => x.id === h.doorId);
         if (!d) continue;
@@ -305,7 +308,7 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
         const mid = { x: (d.startWorld.x + d.endWorld.x) / 2, y: (d.startWorld.y + d.endWorld.y) / 2 };
-        label(g, `Blocked · T+${h.activeAtSeconds}s`, mid, { colour: COLOURS.vermillion, dy: -16 });
+        label(g, after('Blocked', h.activeAtSeconds), mid, { colour: COLOURS.vermillion, dy: -16 });
       }
     }
   }

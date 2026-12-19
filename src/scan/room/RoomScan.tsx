@@ -7,9 +7,7 @@ import { COLOURS, label, polyPath, rgba, scaleBar } from '../../draw/render';
 import { useApp } from '../../store';
 import type { WorldPoint } from '../../types';
 import { arSupported } from '../arSupport';
-import { computeCornerPosition, DEFAULT_PHONE_HEIGHT_M } from '../geometry';
 import { buildScannedPlan } from '../planBuilder';
-import { useSensors } from '../sensors';
 import { EV, Ingest, keyX, keyY, type Evidence } from './evidence';
 import { reconstructRoom, type ScanResult } from './reconstruct';
 import { practiceRoom, simulateScan } from './simulate';
@@ -23,13 +21,13 @@ import { scanInfoFromRoom, scanVerdict, thisDevice } from '../scanInfo';
 import { encodeRecording, RECORDING_FORMAT } from '../field/recording';
 import { readFieldNames, writeFieldNames, fieldFileName } from '../field/names';
 
-export type ScanSource = 'ar' | 'practice' | 'sweep';
+export type ScanSource = 'ar' | 'practice';
 
 /** About 40 minutes of scanning at the capture's frame rate: a recording longer than that is not a room scan. */
 const MAX_RECORDED_FRAMES = maxRecordedFrames((typeof navigator !== 'undefined' ? (navigator as unknown as { deviceMemory?: number }).deviceMemory : undefined));
 type Stage = 'intro' | 'capture' | 'review';
 
-const SOURCE_NAME: Record<ScanSource, string> = { ar: 'AR room scan', practice: 'Practice scan (simulated room)', sweep: 'Trace from one spot' };
+const SOURCE_NAME: Record<ScanSource, string> = { ar: 'Depth scan', practice: 'Practice scan' };
 
 /** The evidence seen from above: open space pale, walls dark, low things in brass, the path walked, the room found so far. */
 function drawEvidence(ctx: CanvasRenderingContext2D, w2s: (p: WorldPoint) => { x: number; y: number }, scale: number, ev: Evidence, res: ScanResult | null, pose: { x: number; y: number; heading?: number } | null, target?: WorldPoint): void {
@@ -103,9 +101,8 @@ function drawEvidence(ctx: CanvasRenderingContext2D, w2s: (p: WorldPoint) => { x
 }
 
 /**
- * Scan a room by showing it to the phone (V4), in three forms that share everything after the sensor:
+ * Scan a room by showing it to the phone, in two forms that share everything after the sensor:
  *  - AR: walk round the room; depth images (or AR rays) are collected the whole time;
- *  - one spot: any phone, including iPhones; hold the button and run the crosshair along the foot of the walls;
  *  - practice: a simulated room, to learn the screen or to demonstrate it without AR hardware.
  * The plan is then reviewed (which walls were measured, which guessed; doorways; furniture) before it is used.
  */
@@ -115,16 +112,12 @@ export function RoomScan({ source }: { source: ScanSource }) {
   const setSource = useApp((s) => s.setSource);
   const root = useRef<HTMLDivElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
-  const stream = useRef<MediaStream | null>(null);
   const ingest = useRef<Ingest>(new Ingest());
   const capture = useRef<XrCapture | null>(null);
   const sim = useRef<ReturnType<typeof simulateScan> | null>(null);
   const pose = useRef<{ x: number; y: number; heading?: number } | null>(null);
-  const tracing = useRef(false);
   const liveRef = useRef<ScanResult | null>(null);
   const review = useRef<PlanCanvasHandle>(null);
-  const { orient, motion, requestMotion, live: orientLive } = useSensors();
 
   const [stage, setStage] = useState<Stage>('intro');
   const [supported, setSupported] = useState<boolean | null>(source === 'ar' ? null : true);
@@ -134,8 +127,6 @@ export function RoomScan({ source }: { source: ScanSource }) {
   const [squareUp, setSquareUp] = useState(true);
   const [doorOn, setDoorOn] = useState<boolean[]>([]);
   const [furniture, setFurniture] = useState(true);
-  const [heightStr, setHeightStr] = useState(String(DEFAULT_PHONE_HEIGHT_M));
-  const [holding, setHolding] = useState(false);
   // SCAN-01: a raw recording of the walk-round scan, for field tests of the scanner
   const frames = useRef<ScanFrame[]>([]);
   const startedAt = useRef('');
@@ -155,8 +146,6 @@ export function RoomScan({ source }: { source: ScanSource }) {
     voice.say(guidance.text, guidance.tone !== 'info');
   }, [guidance, speak, stage, voice]);
   useEffect(() => { if (stage !== 'capture' || !speak) voice.stop(); }, [stage, speak, voice]);
-  const phoneH = Number(heightStr);
-  const heightOk = Number.isFinite(phoneH) && phoneH >= 0.5 && phoneH <= 2.5;
 
   useEffect(() => setSource('camera'), [setSource]);
   useEffect(() => {
@@ -169,15 +158,13 @@ export function RoomScan({ source }: { source: ScanSource }) {
   const stopAll = useCallback(() => {
     capture.current?.stop();
     capture.current = null;
-    stream.current?.getTracks().forEach((t) => t.stop());
-    stream.current = null;
     ingest.current.settleFloor();
   }, []);
   useEffect(() => stopAll, [stopAll]);
 
   const begin = async () => {
     setError('');
-    ingest.current = new Ingest(source === 'sweep' ? 1e9 : 1200);
+    ingest.current = new Ingest(1200);
     liveRef.current = null;
     setLive(null);
     try {
@@ -188,16 +175,8 @@ export function RoomScan({ source }: { source: ScanSource }) {
         const keep = record ? (f: ScanFrame) => { if (frames.current.length < MAX_RECORDED_FRAMES) frames.current.push(f); } : undefined;
         setCutShort(false);
         capture.current = await startXrCapture(root.current!, ingest.current, () => setStage((s) => { if (s === 'capture') { setCutShort(true); return 'review'; } return s; }), keep);
-      } else if (source === 'practice') {
-        sim.current = simulateScan(practiceRoom(), ingest.current, { seed: 11 });
       } else {
-        if (motion !== 'granted' && !(await requestMotion())) throw new Error('Motion sensors are blocked or missing on this device. Use "Type the size" or draw the room instead.');
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot open a camera.');
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        stream.current = s;
-        // the one-spot trace measures from the floor under the phone: there is no floor to find in the data
-        ingest.current.floorY = 0;
-        ingest.current.evidence.visit(0, 0);
+        sim.current = simulateScan(practiceRoom(), ingest.current, { seed: 11 });
       }
       setStage('capture');
     } catch (e) {
@@ -206,15 +185,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
     }
   };
 
-  // attach the camera picture once the video element exists
-  useEffect(() => {
-    if (stage === 'capture' && source === 'sweep' && video.current && stream.current) {
-      video.current.srcObject = stream.current;
-      void video.current.play().catch(() => undefined);
-    }
-  }, [stage, source]);
-
-  // ---- the capture loop: feed (practice / one spot), redraw the small plan, refit the room now and then ----
+  // ---- the capture loop: feed (practice), redraw the small plan, refit the room now and then ----
   useEffect(() => {
     if (stage !== 'capture') return;
     let lastFit = 0;
@@ -223,16 +194,6 @@ export function RoomScan({ source }: { source: ScanSource }) {
       if (source === 'practice' && sim.current) {
         sim.current.step(6);
         pose.current = sim.current.pose();
-      } else if (source === 'sweep') {
-        pose.current = { x: 0, y: 0 };
-        const o = orient.current;
-        if (tracing.current && o.live && heightOk) {
-          try {
-            const p = computeCornerPosition({ beta: o.beta, headingDeg: o.heading, phoneHeightM: phoneH, videoWidth: 2, videoHeight: 2, tapX: 1, tapY: 1 });
-            // the crosshair is on the line where the wall meets the floor: that point is wall evidence
-            ing.evidence.add(0, 0, p.x, p.y, 'wall', 1);
-          } catch { /* aimed at or above the horizon: nothing to file */ }
-        }
       } else {
         const xp = capture.current?.status().pose;
         const last = ing.evidence.path[ing.evidence.path.length - 1];
@@ -243,7 +204,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
         lastFit = now;
         liveRef.current = reconstructRoom(ing.evidence, { squareUp: true, outlineOnly: true });
         setLive(liveRef.current);
-        advice.current = guide({ live: liveRef.current, ev: ing.evidence, pose: source === 'sweep' ? null : pose.current, tracking: true });
+        advice.current = guide({ live: liveRef.current, ev: ing.evidence, pose: pose.current, tracking: true });
       }
       const xs = capture.current?.status();
       const urgent = warning({ tracking: xs ? xs.tracking : true, speed: xs?.speed, paused: xs?.paused || document.visibilityState === 'hidden', light: xs?.light }, advice.current?.coverage ?? 0);
@@ -267,7 +228,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
       }
     }, 100);
     return () => window.clearInterval(id);
-  }, [stage, source, orient, heightOk, phoneH]);
+  }, [stage, source]);
 
   const finish = () => {
     stopAll();
@@ -295,16 +256,15 @@ export function RoomScan({ source }: { source: ScanSource }) {
     }
   }, [result]);
 
-  const sensorNow = source === 'practice' ? 'simulated' : source === 'sweep' ? 'orientation' : stats.source === 'depth' ? 'depth' : 'rays';
+  const sensorNow = source === 'practice' ? 'simulated' : stats.source === 'depth' ? 'depth' : 'rays';
   const verdict = useMemo(() => (result?.ok ? scanVerdict(scanInfoFromRoom(result, { method: SOURCE_NAME[source], sensor: sensorNow })) : null), [result, source, sensorNow]);
 
   const usePlan = () => {
     if (!result?.ok) return;
     setSource('camera');
-    const sensor = source === 'practice' ? 'simulated' : source === 'sweep' ? 'orientation' : stats.source === 'depth' ? 'depth' : 'rays';
+    const sensor = source === 'practice' ? 'simulated' : stats.source === 'depth' ? 'depth' : 'rays';
     setPlan(buildScannedPlan(result, { doors: doorOn, furniture, method: SOURCE_NAME[source], name: source === 'practice' ? 'Practice room (simulated scan)' : 'Scanned room', sensor, samples: stats.samples, evidence: serializeEvidence(ingest.current.evidence) }));
-    // a one-spot trace is only as true to scale as the phone height that was typed: it goes through Calibrate first
-    nav(source === 'sweep' ? '/calibrate' : '/draw');
+    nav('/scan/setup');
   };
 
   const paintReview = (g: Gfx) => {
@@ -338,7 +298,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
     return (
       <div className="screen" ref={root}>
         <header className="topbar">
-          <Link to="/scan" className="btn small">← Back</Link>
+          <Link to="/scan" className="btn small">Back</Link>
           <h2>{SOURCE_NAME[source]}</h2>
         </header>
         <main className="page" aria-label={SOURCE_NAME[source]}>
@@ -346,24 +306,22 @@ export function RoomScan({ source }: { source: ScanSource }) {
           {source === 'ar' && supported === false ? (
             <div className="panel" role="alert" data-testid="room-unsupported">
               <p className="danger" style={{ margin: 0 }} data-testid="room-unsupported-why">{noArText(noArHere())}</p>
-              <p><Link className="btn primary" to="/scan/sweep">Trace from one spot instead</Link>{' '}<Link className="btn" to="/scan/practice">Try the practice scan</Link></p>
+              <p><Link className="btn primary" to="/scan/camera">Use the corner scan</Link>{' '}<Link className="btn" to="/scan/practice">Try the practice scan</Link></p>
             </div>
           ) : null}
           {error ? <p className="danger" role="alert">{error}</p> : null}
           {source !== 'practice' ? <CameraPrivacy /> : null}
           {source === 'ar' && supported ? (
             <ol>
-              <li>Press Start and allow the camera. Stand a couple of metres from a wall.</li>
-              <li>Hold the phone upright and walk slowly round the room, keeping the camera on the walls. Tilt up and down now and then so it sees the walls <em>above the furniture</em> and the floor.</li>
-              <li>The small plan fills in as you go: dark dots are walls, green lines are walls it is sure of, red dashes are guesses. Go back to anything red.</li>
-              <li>Look through each doorway for a moment so it is recognised as a door. Then press Finish.</li>
+              <li>Walk slowly round the room with the camera on the walls.</li>
+              <li>Tilt up over tall furniture, and look through each doorway.</li>
+              <li>Go back to any wall drawn in red, then press Finish.</li>
             </ol>
           ) : null}
           {source === 'ar' && supported ? (
             <details className="panel" data-testid="room-record-panel">
-              <summary>Field test of the scanner</summary>
+              <summary>Accuracy test</summary>
               <label className="row"><input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} data-testid="room-record" /> Keep a raw recording of this scan</label>
-              <p className="muted" style={{ margin: '6px 0' }}>For measuring how accurate the scan is (the field protocol in the repository). The recording holds where the phone was and how far away the surfaces were, not the camera picture. It stays on this phone until you save it.</p>
               {record ? (
                 <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
                   <label className="field"><span className="label">Room</span><input value={names.room} onChange={(e) => { const n = { ...names, room: e.target.value }; setNames(n); writeFieldNames(n); }} data-testid="room-record-room" /></label>
@@ -373,23 +331,9 @@ export function RoomScan({ source }: { source: ScanSource }) {
             </details>
           ) : null}
           {source === 'practice' ? (
-            <p>A simulated phone is carried round a simulated L-shaped classroom (9 × 7 m, one door, a cupboard and two tables). Everything after the sensor is the real thing: the same evidence, the same reconstruction, the same review. Use it to learn the screen, or to show how scanning works where there is no AR phone. <strong>The room and its measurement errors are made up; this says nothing about any real device.</strong></p>
+            <p>A made-up classroom, 9 × 7 m, with one door, a cupboard and two tables. No camera is used.</p>
           ) : null}
-          {source === 'sweep' ? (
-            <>
-              <ol>
-                <li>Stand in one spot from which you can see where most of the walls meet the floor. Do not move your feet until you finish.</li>
-                <li>Type the height of the phone above the floor as you hold it.</li>
-                <li>Put the crosshair on the line where a wall meets the floor, hold <em>Trace</em>, and run the crosshair slowly along that line, wall after wall. Let go to skip furniture that hides the line.</li>
-                <li>Straight walls are fitted through everything you traced, so corners hidden behind furniture are still found. Press Finish.</li>
-              </ol>
-              <label className="field" style={{ maxWidth: 260 }}>
-                <span className="label">Phone height above the floor (m)</span>
-                <input value={heightStr} inputMode="decimal" onChange={(e) => setHeightStr(e.target.value)} aria-invalid={!heightOk} data-testid="sweep-height" />
-              </label>
-            </>
-          ) : null}
-          {supported ? <button className="btn primary" disabled={source === 'sweep' && !heightOk} onClick={() => void begin()} data-testid="room-start">Start</button> : null}
+          {supported ? <button className="btn primary" onClick={() => void begin()} data-testid="room-start">Start</button> : null}
         </main>
       </div>
     );
@@ -398,42 +342,25 @@ export function RoomScan({ source }: { source: ScanSource }) {
   if (stage === 'capture') {
     const hint = guidance && (live?.ok || guidance.tone === 'warn')
       ? guidance.text
-      : live?.problem ?? (source === 'sweep' ? 'Hold Trace and run the crosshair along the foot of the walls.' : 'Point the camera at the walls and walk round the room.');
+      : live?.problem ?? 'Point the camera at the walls and walk round the room.';
     const done = guidance?.tone === 'done';
     const coverage = Math.round((live?.ok ? live.quality.measuredShare : 0) * 100);
     return (
       <div className={`screen ${source === 'ar' ? 'ar-root' : 'scan'}`} ref={root} data-testid="room-capture">
-        {source === 'sweep' ? (
-          <div className="scan-stage">
-            <video ref={video} playsInline muted autoPlay className="scan-video" />
-            <div className="crosshair" aria-hidden="true"><span /><span /></div>
-          </div>
-        ) : source === 'practice' ? <div className="scan-stage" /> : null}
+        {source === 'practice' ? <div className="scan-stage" /> : null}
         <canvas ref={mini} width={520} height={520} className={`room-mini ${source === 'practice' ? 'big' : ''}`} aria-label="The room as seen so far, from above" data-testid="room-mini" />
         <div className={source === 'ar' ? 'ar-hud' : ''}>
           <div className={source === 'ar' ? 'ar-bar' : 'scan-bottom'}>
             <p className="num" aria-live="polite" data-testid="room-stats" style={{ margin: 0 }}>
-              {stats.source === 'depth' ? 'Depth camera · ' : stats.source === 'rays' ? 'AR rays (no depth camera) · ' : source === 'practice' ? `Simulated · ${Math.round(stats.progress * 100)}% walked · ` : ''}
+              {stats.source === 'depth' ? 'Depth camera, ' : stats.source === 'rays' ? 'No depth camera, ' : source === 'practice' ? `${Math.round(stats.progress * 100)}% walked, ` : ''}
               {stats.samples.toLocaleString('en-IN')} measurements
-              {live?.ok ? <> · {live.polygon.length} corners · {live.quality.areaM2.toFixed(1)} m² · {Math.round(live.quality.measuredShare * 100)}% of the outline measured</> : null}
+              {live?.ok ? <>, {live.polygon.length} corners, {live.quality.areaM2.toFixed(1)} m², {Math.round(live.quality.measuredShare * 100)}% of the outline measured</> : null}
             </p>
             <div className="coverage" data-testid="room-coverage" role="progressbar" aria-label="Share of the room's outline measured" aria-valuemin={0} aria-valuemax={100} aria-valuenow={coverage}>
               <span style={{ width: `${coverage}%` }} className={done ? 'done' : ''} />
             </div>
             <p className={`scan-help${guidance?.tone === 'warn' ? ' warn-text' : ''}`} style={{ margin: 0 }} aria-live="polite" data-testid="room-hint">{hint}</p>
-            {source === 'sweep' && !orientLive ? <p className="warn-text" style={{ margin: 0 }}>Waiting for the motion sensors…</p> : null}
             <div className="scan-actions">
-              {source === 'sweep' ? (
-                <button
-                  className={`btn primary${holding ? ' active' : ''}`}
-                  data-testid="sweep-trace"
-                  onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); tracing.current = true; setHolding(true); }}
-                  onPointerUp={() => { tracing.current = false; setHolding(false); }}
-                  onPointerCancel={() => { tracing.current = false; setHolding(false); }}
-                >
-                  {holding ? 'Tracing…' : 'Hold to trace'}
-                </button>
-              ) : null}
               <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={speak} onChange={(e) => { setSpeak(e.target.checked); try { localStorage.setItem('wayfarer.scan.speak', e.target.checked ? '1' : '0'); } catch { /* private mode */ } }} data-testid="room-speak" /> Speak</label>
               <button className="btn small" onClick={() => { stopAll(); setStage('intro'); }}>Cancel</button>
               <button className={`btn primary${done ? ' ready' : ''}`} onClick={finish} data-testid="room-finish">{done ? 'Finish ✓' : 'Finish'}</button>
@@ -448,7 +375,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
   return (
     <div className="screen" ref={root}>
       <header className="topbar">
-        <button className="btn small" onClick={() => setStage('intro')}>← Scan again</button>
+        <button className="btn small" onClick={() => setStage('intro')}>Scan again</button>
         <h2>Check the scan</h2>
         <button className="btn primary" disabled={!result?.ok} onClick={usePlan} data-testid="room-use">Use this plan</button>
       </header>
@@ -460,7 +387,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
             {result?.ok ? (
               <>
                 {verdict ? <span className={`row ${verdict.trust === 'good' ? '' : 'warn-text'}`} style={{ flexBasis: '100%' }} data-testid="room-verdict"><strong>{verdict.text}</strong></span> : null}
-                <span className="row"><span className="ok">✓</span> {result.polygon.length} corners · {result.quality.areaM2.toFixed(1)} m²</span>
+                <span className="row"><span className="ok">✓</span> {result.polygon.length} corners, {result.quality.areaM2.toFixed(1)} m²</span>
                 <span className="row">
                   <span className={result.quality.measuredShare > 0.8 ? 'ok' : 'warn-text'}>{result.quality.measuredShare > 0.8 ? '✓' : '!'}</span> {Math.round(result.quality.measuredShare * 100)}% of the outline measured
                 </span>
@@ -480,10 +407,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
                     <span className="muted" aria-live="polite" data-testid="room-recording-status">{recStatus || `${frames.current.length} frames recorded`}</span>
                   </span>
                 ) : null}
-                <span className="muted" style={{ flexBasis: '100%' }}>
-                  Green walls are backed by measurements; red dashed walls (marked “?”) were not seen and are guesses. Lengths are in metres. You can correct everything on the next screen{source === 'sweep' ? ', after fixing the scale with one tape measurement' : ''}.
-                  {source === 'practice' ? ' This room and its errors are simulated.' : ' How accurate a real phone is has not been measured: check one wall with a tape.'}
-                </span>
+                <span className="muted" style={{ flexBasis: '100%' }}>Green walls were measured. Red dashed walls were not seen and are guesses.</span>
               </>
             ) : (
               <span className="danger" role="alert">{result?.problem ?? 'Nothing was captured.'}</span>

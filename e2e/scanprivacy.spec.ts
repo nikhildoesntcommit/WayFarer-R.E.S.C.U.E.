@@ -67,10 +67,9 @@ function watchNetwork(page: Page, own: string): string[] {
 test('the camera statement is shown before any camera opens', async ({ page }) => {
   await page.goto('/scan');
   await expect(page.getByTestId('camera-privacy')).toContainText('never leaves this device and is never saved');
-  await page.goto('/scan/sweep');
+  await page.goto('/scan/camera');
   await expect(page.getByTestId('camera-privacy')).toBeVisible();
   await page.goto('/help');
-  await page.getByTestId('help-tab-build').click();
   await expect(page.getByTestId('help-privacy')).toContainText('never leaves this device');
 });
 
@@ -79,10 +78,10 @@ test('a scan with the camera running stores and sends no picture', async ({ page
   await context.grantPermissions(['accelerometer', 'gyroscope', 'magnetometer', 'camera']);
   const bad = watchNetwork(page, new URL(baseURL!).origin);
 
-  // one-spot trace with Chromium's synthetic camera streaming for several seconds
-  await page.goto('/scan/sweep');
-  await page.getByTestId('room-start').click();
-  await expect(page.getByTestId('room-capture')).toBeVisible();
+  // the corner scan with Chromium's synthetic camera streaming for several seconds
+  await page.goto('/scan/camera');
+  await page.getByTestId('corner-start').click();
+  await expect(page.getByTestId('corner-capture')).toBeVisible();
   const video = page.locator('video');
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   await page.waitForTimeout(3_000);
@@ -93,7 +92,7 @@ test('a scan with the camera running stores and sends no picture', async ({ page
   await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
   await page.getByTestId('room-finish').click();
   await page.getByTestId('room-use').click();
-  await page.waitForURL('**/draw');
+  await page.waitForURL('**/scan/setup');
   await page.waitForTimeout(1_500); // autosave
 
   // the inspection itself must be able to see a picture: plant two, check both are caught, take them away again

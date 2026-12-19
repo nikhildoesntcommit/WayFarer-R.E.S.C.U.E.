@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PRE_MOVEMENT, RESPONSE_PRESETS } from '../../constants';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun } from '../agents';
 import { absorb, addRun, finalizeTally, metaOf, newTally, plannedRuns, runMonteCarloSync, runTrial } from '../pipeline';
@@ -49,7 +48,7 @@ describe('V4 movement model: verification', () => {
     for (let k = 1; k < fd.length; k++) if (fd[k]!.density >= 1) expect(fd[k]!.speed).toBeLessThan(fd[k - 1]!.speed + 0.05);
   });
 
-  it('VV-03: at the default step and cell the answer has converged (paired over seeds, under 3 %), and a 0.2 s step breaks the model', async () => {
+  it('VV-03: at the default step and cell the answer has converged (paired over seeds, under 3 %), and the step could be twice as long before it matters', async () => {
     const { pairedChange, runSetting } = await import('../vv/numerics');
     const ref = runSetting(0.1, 0.25, 8);
     for (const other of [runSetting(0.05, 0.25, 8), runSetting(0.1, 0.125, 8)]) {
@@ -58,9 +57,9 @@ describe('V4 movement model: verification', () => {
       expect(Math.abs(m.rel), `mean, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
       expect(Math.abs(l.rel), `last out, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
     }
-    // documented in VALIDATION.md section 4: the model needs a step no longer than 0.1 s
-    const coarse = runSetting(0.2, 0.25, 4);
-    expect(coarse.last.reduce((a, b) => a + b, 0) / 4).toBeGreaterThan(1.2 * (ref.last.slice(0, 4).reduce((a, b) => a + b, 0) / 4));
+    // documented in VALIDATION.md section 4: 0.2 s still holds, 0.4 s does not, so the default of 0.1 s has a margin
+    expect(Math.abs(pairedChange(runSetting(0.2, 0.25, 8).mean, ref.mean).rel)).toBeLessThan(0.03);
+    expect(pairedChange(runSetting(0.4, 0.25, 4).mean, ref.mean.slice(0, 4)).rel).toBeGreaterThan(0.1);
   }, 120_000);
 
   it('an interior door limits the flow too, and a wall with no door lets nobody through', () => {
@@ -82,19 +81,6 @@ describe('V4 movement model: verification', () => {
     expect(c.remaining).toBe(0);
     expect(c.wallCrossings).toBe(0);
     expect(c.lastS).toBeLessThan(40);
-  });
-
-  it('pre-movement times are cut at the 99th percentile and follow the chosen response preset', () => {
-    const plan = makeRoomPlan({ w: 30, h: 30, exits: [{ side: 'bottom', width: 2 }], clusters: [{ rect: [2, 2, 28, 28], people: 2000 }] });
-    const cap = (median: number, sigma: number) => median * Math.exp(sigma * PRE_MOVEMENT.tailZ);
-    const typical = sampleAgents(buildSimContext(plan), new SeededRandom(1), { noGroups: true, noParamUncertainty: true });
-    expect(Math.max(...typical.map((a) => a.preMovementDelay))).toBeLessThanOrEqual(cap(RESPONSE_PRESETS.typical.median, RESPONSE_PRESETS.typical.sigma) + 1e-6);
-    const med = (a: typeof typical) => a.map((x) => x.preMovementDelay).sort((x, y) => x - y)[a.length >> 1]!;
-    const drilled = sampleAgents(buildSimContext({ ...plan, response: 'drilled' }), new SeededRandom(1), { noGroups: true, noParamUncertainty: true });
-    const slow = sampleAgents(buildSimContext({ ...plan, response: 'slow' }), new SeededRandom(1), { noGroups: true, noParamUncertainty: true });
-    expect(med(drilled)).toBeLessThan(med(typical));
-    expect(med(slow)).toBeGreaterThan(med(typical));
-    expect(Math.abs(med(typical) - RESPONSE_PRESETS.typical.median)).toBeLessThan(4);
   });
 
   it('parameter uncertainty widens the spread of results but leaves the typical value alone', () => {

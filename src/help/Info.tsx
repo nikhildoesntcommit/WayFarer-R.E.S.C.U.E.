@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { HelpBody } from '../HelpPage';
+import { HelpBody } from './HelpPage';
 import { HELP_SECTIONS, topicOf, type HelpSection, type TopicId } from './topics';
 
 /**

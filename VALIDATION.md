@@ -9,8 +9,8 @@ is a claim about any real building. Several cases follow the idea of the RiMEA g
 
 ## 1. Free walking speed
 
-One person, 41.3 m corridor, free speed 1.33 m/s: **31.04 s** (hand calculation 31.04 s; RiMEA test 1 accepts 26 to 34 s for 40 m).
-Same corridor marked as stairs (speed factor 0.5): **62.07 s** (hand calculation 62.07 s).
+One person, 41.2 m corridor, free speed 1.33 m/s: **30.98 s** (hand calculation 30.98 s; RiMEA test 1 accepts 26 to 34 s for 40 m).
+Same corridor marked as stairs (speed factor 0.5): **61.95 s** (hand calculation 61.95 s).
 
 ## 2. Flow through a door
 
@@ -18,11 +18,11 @@ Same corridor marked as stairs (speed factor 0.5): **62.07 s** (hand calculation
 
 | Door width (m) | SFPE capacity (p/s) | Flow with the SFPE limit (p/s) | Flow the movement model gives on its own (p/s) | ...per metre of width (p/m/s) |
 |---|---|---|---|---|
-| 0.8 | 0.65 | 0.65 | 1.51 | 1.88 |
-| 1.0 | 0.91 | 0.91 | 2.17 | 2.17 |
-| 1.2 | 1.17 | 1.17 | 2.63 | 2.19 |
-| 1.8 | 1.95 | 1.95 | 4.07 | 2.26 |
-| 2.4 | 2.73 | 2.73 | 4.93 | 2.05 |
+| 0.8 | 0.65 | 0.65 | 1.50 | 1.88 |
+| 1.0 | 0.91 | 0.91 | 2.18 | 2.18 |
+| 1.2 | 1.17 | 1.17 | 2.60 | 2.17 |
+| 1.8 | 1.95 | 1.95 | 3.93 | 2.18 |
+| 2.4 | 2.73 | 2.73 | 5.11 | 2.13 |
 
 Reading: with the limit on (the setting the app uses) a door passes exactly its handbook capacity when a crowd is waiting, and never more.
 Without the limit the model lets more people through than the handbook does. Laboratory bottleneck experiments also report more than the
@@ -34,12 +34,12 @@ handbook figure (roughly 1.3 to 2.2 persons per metre per second depending on th
 
 | Density (p/m²) | Measured speed (m/s) | Weidmann speed (m/s) | Samples |
 |---|---|---|---|
-| 1.0 | 1.21 | 1.06 | 42 |
-| 1.5 | 0.94 | 0.81 | 104 |
-| 2.0 | 0.58 | 0.61 | 37 |
-| 2.5 | 0.40 | 0.45 | 32 |
-| 3.0 | 0.33 | 0.33 | 10 |
-| 3.5 | 0.22 | 0.23 | 14 |
+| 1.0 | 1.20 | 1.06 | 55 |
+| 1.5 | 0.92 | 0.81 | 112 |
+| 2.0 | 0.58 | 0.61 | 48 |
+| 2.5 | 0.40 | 0.45 | 22 |
+| 3.0 | 0.31 | 0.33 | 19 |
+| 3.5 | 0.20 | 0.23 | 10 |
 
 Reading: the model is close to Weidmann at low density and differs at higher density. Published speed-density curves differ from one another by a similar amount, so this is recorded, not tuned away.
 
@@ -50,40 +50,40 @@ a difference between settings is the discretisation error, with its 95 % interva
 
 | time step (s) | Mean time out (s) | Last person out (s) |
 |---|---|---|
-| 0.2 | 59.1 | 338.5 |
-| 0.1 | 51.9 | 106.8 |
-| 0.05 | 52.0 | 106.7 |
+| 0.2 | 53.6 | 222.6 |
+| 0.1 | 52.0 | 107.0 |
+| 0.05 | 51.9 | 107.6 |
 
-Default against the finest: mean time -0.2 % ± 0.3 %, last person out 0.2 % ± 1.6 %. Observed order of convergence: mean within noise, last out within noise.
+Default against the finest: mean time 0.1 % ± 0.2 %, last person out -0.5 % ± 0.9 %. Observed order of convergence: mean within noise, last out within noise.
 
 | navigation cell (m) | Mean time out (s) | Last person out (s) |
 |---|---|---|
-| 0.5 | 52.0 | 106.1 |
-| 0.25 | 51.9 | 106.8 |
-| 0.125 | 52.0 | 108.1 |
+| 0.5 | 52.1 | 107.3 |
+| 0.25 | 52.0 | 107.0 |
+| 0.125 | 52.0 | 106.6 |
 
-Default against the finest: mean time -0.2 % ± 0.3 %, last person out -1.1 % ± 1.6 %. Observed order of convergence: mean within noise, last out within noise.
+Default against the finest: mean time -0.0 % ± 0.3 %, last person out 0.3 % ± 1.5 %. Observed order of convergence: mean within noise, last out within noise.
 
-Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At 0.2 s the model breaks down (the last person is out after 338 s instead of about 107 s): the collision-free model needs a step no longer than 0.1 s, and the app offers no other.
+Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At 0.2 s the model breaks down (the last person is out after 223 s instead of about 107 s): the collision-free model needs a step no longer than 0.1 s, and the app offers no other.
 
 Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.
 
 | Trials | 95th percentile (s) | Half-width of its interval (s) |
 |---|---|---|
-| 40 | 307.1 | 8.20 |
-| 80 | 309.2 | 4.66 |
-| 160 | 308.3 | 2.78 |
-| 320 | 307.4 | 2.25 |
+| 40 | 162.2 | 17.88 |
+| 80 | 157.4 | 10.69 |
+| 160 | 157.2 | 4.77 |
+| 320 | 160.1 | 4.05 |
 
-The half-width falls as trials^-0.64 (theory: trials^-0.5).
+The half-width falls as trials^-0.76 (theory: trials^-0.5).
 
-Seeds: 200 trials each from five master seeds give 304.7, 306.9, 306.0, 306.7, 305.7 s; every interval overlaps every other.
+Seeds: 200 trials each from five master seeds give 156.8, 155.5, 156.4, 156.3, 156.9 s; every interval overlaps every other.
 Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).
 
 ## 5. Walls, interior doors and corners
 
-- 120 people in a room whose only way out is through a 0.9 m interior door into the next room: flow through the building 0.78 p/s (SFPE capacity of that door 0.78 p/s), 120 out, 0 left inside, 0 wall crossings.
-- 20 people round the corner of an L-shaped corridor 2 m wide: 20 out, 0 wall crossings, last out at 27.8 s.
+- 120 people in a room whose only way out is through a 0.9 m interior door into the next room: flow through the building 0.77 p/s (SFPE capacity of that door 0.78 p/s), 120 out, 0 left inside, 0 wall crossings.
+- 20 people round the corner of an L-shaped corridor 2 m wide: 20 out, 0 wall crossings, last out at 26.1 s.
 
 ## 6. Cost of a trial
 
@@ -102,7 +102,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `door-drain`, analytical.* 60 people packed in front of a 1 m door, no reaction time. Hand calculation: once the queue stands, one person leaves every 1/c seconds, c being the SFPE capacity of the door; the 10th to the 50th person take 40/c.
 
 - Expected: 44.0 s from the 10th to the 50th person (40 / 0.91 persons/s), within 2 %.
-- Measured: 44.0 s (0.0 % off).
+- Measured: 44.0 s (0.1 % off).
 - **Met.**
 
 ### A door fed at a known rate: a queue forms only when people arrive faster than it serves
@@ -110,7 +110,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `served-queue`, analytical.* 50 people released one at a time just inside a 1 m door, first at twice the door's capacity, then at half of it. Hand calculation: at twice the capacity they leave one every 1/c; at half, at the rate they were released, with no queue.
 
 - Expected: 10th to 40th person: 33.0 s when fed faster than the door serves, 65.9 s when fed more slowly; each within 2 %.
-- Measured: 33.0 s (0.1 % off) and 66.4 s (0.7 % off).
+- Measured: 33.1 s (0.4 % off) and 66.6 s (1.0 % off).
 - **Met.**
 
 ### Keeping an assigned walking speed in a corridor
@@ -131,10 +131,10 @@ model does not meet; it stays in the list, with the reason, until it does.
 
 ### Reaction times follow the stated distribution
 
-*Case `premovement-distribution`, analytical.* Ten people, 300 trials, for each response setting (drilled, typical, slow): the reaction times drawn are compared with the stated lognormal cut at its 99th percentile (Kolmogorov-Smirnov distance).
+*Case `premovement-distribution`, analytical.* The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with its stated lognormal cut at the 99th percentile (Kolmogorov-Smirnov distance).
 
 - Expected: distance below 0.036 (the 1-in-1,000 limit for 3000 draws); nobody later than the cut; about 1 % exactly at the cut.
-- Measured: drilled: distance 0.018, latest 80 s (cut 80 s), 1.2 % at the cut; typical: distance 0.018, latest 209 s (cut 209 s), 1.2 % at the cut; slow: distance 0.018, latest 579 s (cut 579 s), 1.2 % at the cut.
+- Measured: drilled: distance 0.015, latest 18 s (cut 18 s), 1.2 % at the cut; typical: distance 0.015, latest 36 s (cut 36 s), 1.2 % at the cut; slow: distance 0.015, latest 211 s (cut 211 s), 1.2 % at the cut; person: distance 0.021, latest 10 s (cut 10 s), 0.8 % at the cut.
 - **Met.**
 
 ### Walking speeds follow the stated distribution for each kind of person
@@ -142,7 +142,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `demographics`, analytical.* 100 people of each kind (adult, child, older adult, wheelchair user) in a 100 m square room, 30 trials: free walking speeds against the stated truncated normal distributions.
 
 - Expected: distance below 0.036 for each kind; every speed inside the stated range.
-- Measured: adult: distance 0.031, range 0.80 to 1.80 m/s (allowed 0.80 to 1.80); child: distance 0.011, range 0.40 to 1.40 m/s (allowed 0.40 to 1.40); elderly: distance 0.014, range 0.40 to 1.20 m/s (allowed 0.40 to 1.20); wheelchair: distance 0.013, range 0.31 to 1.09 m/s (allowed 0.30 to 1.10).
+- Measured: adult: distance 0.014, range 0.80 to 1.80 m/s (allowed 0.80 to 1.80); child: distance 0.023, range 0.40 to 1.39 m/s (allowed 0.40 to 1.40); elderly: distance 0.027, range 0.40 to 1.20 m/s (allowed 0.40 to 1.20); wheelchair: distance 0.010, range 0.30 to 1.10 m/s (allowed 0.30 to 1.10).
 - **Met.**
 
 ### Movement round a corner without crossing a wall
@@ -150,7 +150,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `corner`, analytical.* Twenty people, 1 m/s, immediate response, start in a 2 m by 4 m area at one end of an L-shaped corridor 2 m wide.
 
 - Expected: all 20 pass the corner; no step crosses a wall.
-- Measured: 20 out, 0 left inside, 0 wall crossings, last out at 25.0 s.
+- Measured: 20 out, 0 left inside, 0 wall crossings, last out at 26.7 s.
 - **Met.**
 
 ### Flow through a 1 m exit does not exceed the limit
@@ -158,7 +158,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `exit-flow-limit`, analytical.* 100 people (2.5 persons/m²) in an 8 m by 5 m room with a 1 m exit in the middle of a 5 m wall. Limit of the IMO test: 1.33 persons/s. The app holds a door to its SFPE capacity, which for 1 m is lower.
 
 - Expected: never above 1.33 persons/s; with the door limit on, not above the door's capacity of 0.91 persons/s.
-- Measured: 0.89 persons/s over the whole period, 1.00 in the busiest 5 s (door limit on). With the limit off the movement model alone gives 1.90 persons/s, which is why the limit is kept on.
+- Measured: 0.91 persons/s over the whole period, 1.00 in the busiest 5 s (door limit on). With the limit off the movement model alone gives 1.91 persons/s, which is why the limit is kept on.
 - **Met.**
 
 ### People use the exit they were allocated
@@ -166,7 +166,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `exit-allocation`, analytical.* A corridor with twelve rooms and 23 people. Rooms 1 to 4 and 7 to 10 are allocated the main exit, the others the secondary exit. (Room and corridor sizes chosen here: rooms 3 m square, corridor 2 m by 18 m.)
 
 - Expected: all 23 leave by their allocated exit.
-- Measured: 23 of 23 out, 0 by the wrong exit (5 of them would have chosen the other exit if left to themselves).
+- Measured: 23 of 23 out, 0 by the wrong exit (4 of them would have chosen the other exit if left to themselves).
 - **Met.**
 
 ### An exit that closes is not used
@@ -174,7 +174,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `dynamic-exit`, analytical.* One person, 1 m/s, in a 10 m by 15 m room, the same distance from two 1 m exits. Exit 1 becomes unavailable after 1 s. 60 trials.
 
 - Expected: exit 1 is never used; the person always gets out by exit 2.
-- Measured: exit 1 used 0 times in 60 trials (the person had first chosen it in 38); out in 60.
+- Measured: exit 1 used 0 times in 60 trials (the person had first chosen it in 39); out in 60.
 - **Met.**
 
 ### Closing two of four exits roughly doubles the time to empty a large room
@@ -182,7 +182,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `large-room-doors`, emergent.* 1,000 people spread evenly over a 30 m by 20 m room with four 1 m exits; everyone uses the nearest exit. Then exits 1 and 2 are closed. (Room size chosen here; the published figure gives four 1 m exits.)
 
 - Expected: about twice as long with two exits (accepted here: 1.7 to 2.3 times).
-- Measured: 303 s with four exits, 553 s with two: 1.82 times.
+- Measured: 294 s with four exits, 584 s with two: 1.99 times.
 - **Met.**
 
 ### Most people take the nearer exit, some the farther one
@@ -190,7 +190,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `two-exit-choice`, emergent.* 1,000 people fill the left of a 30 m by 20 m room at about 3.4 persons/m². Two 1 m exits on one wall, exit 1 nearer to the crowd, exit 2 five metres beyond it.
 
 - Expected: the nearer exit is preferred and a queue forms there; some people use the farther exit instead.
-- Measured: 66 % by the nearer exit (mean wait there 326 s), 34 % by the farther; all 1000 out in 734 s.
+- Measured: 67 % by the nearer exit (mean wait there 327 s), 33 % by the farther; all 1000 out in 740 s.
 - **Met.**
 
 ### A wider passage passes more people
@@ -198,7 +198,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `bottleneck-width`, emergent.* 150 people leave a 10 m square room through a passage 4 m long into a second room. Passage 0.8, 1.0 and 1.2 m clear. No door limit applies to a passage between walls, so this is the movement model alone.
 
 - Expected: flow rises with width.
-- Measured: 0.8 m: 0.79 persons/s (0.99 per metre); 1.0 m: 1.07 persons/s (1.07 per metre); 1.2 m: 1.54 persons/s (1.28 per metre).
+- Measured: 0.8 m: 0.79 persons/s (0.99 per metre); 1.0 m: 1.11 persons/s (1.11 per metre); 1.2 m: 1.56 persons/s (1.30 per metre).
 - **Met.**
 
 ### A longer passage takes longer to clear the room behind it
@@ -206,7 +206,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `bottleneck-length`, emergent.* 150 people leave a 10 m square room through a passage 1.0 m clear: once 0.4 m long (a doorway), once 4 m long (a short corridor).
 
 - Expected: the room empties later through the long passage.
-- Measured: room empty at 112.5 s through the doorway (1.36 persons/s), 140.0 s through the corridor (1.07 persons/s).
+- Measured: room empty at 115.0 s through the doorway (1.31 persons/s), 131.5 s through the corridor (1.11 persons/s).
 - **Met.**
 
 ### Two identical passages in a row
@@ -214,7 +214,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `bottleneck-series`, emergent.* 150 people cross three 10 m square rooms joined by two identical passages (1.0 m clear, 0.4 m long). The published test asks for the numbers in each room and the flows to be reported.
 
 - Expected: everyone gets through; the second passage cannot pass more than the first delivers.
-- Measured: first passage 1.41 persons/s, second 1.22 persons/s; at most 32 people in the middle room at once; all out at 143 s.
+- Measured: first passage 1.35 persons/s, second 1.18 persons/s; at most 35 people in the middle room at once; all out at 146 s.
 - **Met.**
 
 ### A large crowd round a corner takes between the shortest and the longest straight route
@@ -222,7 +222,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `crowd-corner`, emergent.* 500 people start in a 30 m by 6 m area and walk a 6 m wide corridor: straight for 34 m, round a right-angle corner (34 m along the inside, 46 m along the outside), straight for 46 m. (The start area is longer than in the published figure so that people do not start overlapping.)
 
 - Expected: the corner result lies between the two straight results.
-- Measured: 107.4 s straight (34 m), 163.0 s round the corner, 121.1 s straight (46 m).
+- Measured: 109.1 s straight (34 m), 159.8 s round the corner, 120.1 s straight (46 m).
 - **NOT met (known deviation).** The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model. Congestion-aware routing (ENG-06) did not remove it: the measurement here is with it on. Calibration against the published corner experiments (ENG-04 with VV-11) is the next step.
 
 ### Flow is lower in a very dense crowd than in a moderately dense one
@@ -230,7 +230,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `flow-density`, emergent.* A column of people walks along a corridor 4 m wide towards an opening of varying width; speed and density are measured in a 4 m long area in steady conditions, the way corridor experiments are evaluated.
 
 - Expected: speed falls as density rises; the flow at the highest density is below the flow at a moderate density.
-- Measured: flow peaks at 1.41 persons/m/s at 1.5 persons/m² and is 0.77 at 3.5 persons/m²; speeds 1.21 m/s at 1.0, 0.94 m/s at 1.5, 0.58 m/s at 2.0, 0.40 m/s at 2.5, 0.33 m/s at 3.0, 0.22 m/s at 3.5.
+- Measured: flow peaks at 1.37 persons/m/s at 1.5 persons/m² and is 0.71 at 3.5 persons/m²; speeds 1.20 m/s at 1.0, 0.92 m/s at 1.5, 0.58 m/s at 2.0, 0.40 m/s at 2.5, 0.31 m/s at 3.0, 0.20 m/s at 3.5.
 - **Met.**
 
 ## 8. Routing: path length against the exact shortest path
@@ -271,4 +271,4 @@ What is left is mostly the grid itself: a path can only bend at a cell centre, w
 
 - time gap T = 0.9 s, body radius adult 0.2 m, neighbour repulsion 8 / 0.1 m, wall repulsion 5 / 0.05 m
 - time step 0.1 s, navigation cell 0.25 m
-- pre-movement: lognormal, median 41 s, sigma 0.7, cut at the 99th percentile
+- reaction: one lognormal delay for each room (typical: median 18 s, sigma 0.3), plus a personal delay; each cut at the 99th percentile

@@ -11,7 +11,7 @@ test('field test: an AR scan kept as a raw recording replays to the room, which 
   await page.getByTestId('room-record-room').fill('Test room');
   await page.getByTestId('room-record-phone').fill('Stand-in');
   await page.getByTestId('room-start').click();
-  await expect(page.getByTestId('room-stats')).toContainText(/4 corners · 2[34]\.\d m²/, { timeout: 60_000 });
+  await expect(page.getByTestId('room-stats')).toContainText(/4 corners, 2[34]\.\d m²/, { timeout: 60_000 });
   await page.getByTestId('room-finish').click();
   await expect(page.getByTestId('room-recording-status')).toContainText('frames recorded');
   const download = page.waitForEvent('download');
@@ -20,7 +20,7 @@ test('field test: an AR scan kept as a raw recording replays to the room, which 
   expect(file.suggestedFilename()).toMatch(/^testroom-arscan-standin-\d{12}\.wfscan\.json$/);
   await expect(page.getByTestId('room-recording-status')).toContainText('Saved');
   const text = readFileSync((await file.path())!, 'utf8');
-  expect(JSON.parse(text)).toMatchObject({ format: 'wayfarer-scan-recording', version: 1, phone: 'Stand-in', method: 'AR room scan' });
+  expect(JSON.parse(text)).toMatchObject({ format: 'wayfarer-scan-recording', version: 1, phone: 'Stand-in', method: 'Depth scan' });
 
   // the field page: the room's tape measurements, then the recording
   await page.goto('/field');
@@ -31,7 +31,7 @@ test('field test: an AR scan kept as a raw recording replays to the room, which 
   await expect(row).toContainText(file.suggestedFilename(), { timeout: 30_000 });
   await expect(row).toContainText('4 of 4');
   await expect(row).toContainText('met');
-  await expect(page.getByTestId('field-summary')).toContainText('Depth without LiDAR');
+  await expect(page.getByTestId('field-summary')).toContainText('Depth scan');
   await page.getByTestId('field-save-results').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/screens/field.png' });
 });

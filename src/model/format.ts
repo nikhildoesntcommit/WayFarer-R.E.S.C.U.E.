@@ -137,7 +137,7 @@ export const projectSchema: Desc = obj({
   }), 1, 'Exactly one building in format version 3.', 1),
   scenario: obj({
     alarmTimeS: time('Seconds after the start at which the alarm sounds.'),
-    response: oneOf(['drilled', 'typical', 'slow'], 'How quickly people start to move.'),
+    response: oneOf(['immediate', 'drilled', 'typical', 'slow'], 'How quickly people start to move.'),
     maxTimeS: num(60, 8 * 3600, 'Stop each run after this long. Absent: chosen from the building and the crowd.'),
     targetTimeS: num(1, 8 * 3600, 'A clearance time to judge the result against.'),
     targetSource: str(LIMITS.label, 'Where the target time comes from (a clause, a guide, a decision).'),
@@ -186,6 +186,6 @@ export interface ProjectFile {
   app: { name: string; version: string };
   project: { id: string; name: string; createdAt: number; updatedAt: number };
   buildings: { id: string; name: string; levels: FileLevel[] }[];
-  scenario: { alarmTimeS: number; response: 'drilled' | 'typical' | 'slow'; maxTimeS?: number; targetTimeS?: number; targetSource?: string; masterSeed: number; exitAssignment: Record<string, string> };
+  scenario: { alarmTimeS: number; response: 'immediate' | 'drilled' | 'typical' | 'slow'; maxTimeS?: number; targetTimeS?: number; targetSource?: string; masterSeed: number; exitAssignment: Record<string, string> };
   extras?: unknown;
 }

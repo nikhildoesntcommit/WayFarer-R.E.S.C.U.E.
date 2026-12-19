@@ -6,7 +6,8 @@ import { fieldAt } from './fields';
 import { moveBlocked, nearestSolid, segmentsCross } from './geometry';
 import { cellOfPoint } from './grid';
 import { spacesOf } from './spaces';
-import { epochIndexAt, exitField, inHazard, smokeDoseRate, zoneDoseRate } from './hazards';
+import { cueTime, fireDoseRate, speedInSmoke } from './fire';
+import { epochIndexAt, exitField, inHazard, zoneDoseRate } from './hazards';
 import { weidmannSpeed } from './speed';
 import type { AgentSample, RunResult, SimContext, SimOptions, TraceFrame, TrialParams } from './simTypes';
 
@@ -97,6 +98,11 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     cell0[i] = cell[i]!;
     exitIdx[i] = a.exitIdx;
     startT[i] = opts.noPreMovement ? ctx.plan.alarmTimeSeconds : a.preMovementDelay;
+    if (hazards.fires.length > 0 && !opts.noPreMovement) {
+      // whoever can see the fire, or smoke coming into their room, does not wait for an alarm
+      const seen = cueTime(hazards.fires, spacesOf(grid).spaceOf[cell[i]!]!) + FIRE.cueDelayS + (a.ownDelay ?? 0);
+      if (seen < startT[i]!) startT[i] = seen;
+    }
     free[i] = a.freeSpeed;
     radius[i] = a.radius ?? CSM.radius.adult;
     wallClear[i] = a.wallClear ?? CSM.wallBodyRadiusM;
@@ -566,12 +572,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
           }
         }
         if (!dead && hazards.fires.length > 0) {
-          const rate = smokeDoseRate(hazards, cell[i]!, t);
-          if (rate > 0) {
-            dose[i] = dose[i]! + rate * dt;
-            if (dose[i]! >= 1) dead = true;
-            else if (s === PENDING && startT[i]! > t + FIRE.cueDelayS) startT[i] = t + FIRE.cueDelayS;
-          }
+          dose[i] = dose[i]! + fireDoseRate(hazards.fires, cell[i]!, t) * dt;
+          if (dose[i]! >= 1) dead = true;
         }
         if (dead) {
           if (s === PENDING || s === MOVING) active--;
@@ -811,8 +813,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       ey[i] = hy;
 
       // -- speed: never closer than the time gap to whoever is ahead --
-      const inSmoke = hazards.fires.length > 0 && smokeDoseRate(hazards, ci, t) > 0;
-      const vFree = free[i]! * (inSmoke ? FIRE.smokeSpeedFactor : 1) * (grid.speedFactor ? grid.speedFactor[ci]! : 1) * (epoch.slow ? epoch.slow[ci]! : 1);
+      const vClear = hazards.fires.length > 0 ? speedInSmoke(hazards.fires, ci, t, free[i]!) : free[i]!;
+      const vFree = vClear * (grid.speedFactor ? grid.speedFactor[ci]! : 1) * (epoch.slow ? epoch.slow[ci]! : 1);
       let v = vFree;
       for (let k = 0; k < cnt; k++) {
         const along = nbDx[k]! * hx + nbDy[k]! * hy;
@@ -975,7 +977,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       velX[i] = moved ? (nx - px) / dti : 0;
       velY[i] = moved ? (ny - py) / dti : 0;
       if (stepLen < 0.02 * dti) stall[i] = stall[i]! + dti;
-      else if (stepLen > 0.3 * dti) stall[i] = 0;
+      // getting somewhere again: judged against what this person can do, since a slow walker sidling at `squeezeFactor` never
+      // reaches a fixed speed and would otherwise sidle across open floor for the rest of the run
+      else if (stepLen > Math.min(0.3, 0.5 * CSM.squeezeFactor * vFree) * dti) stall[i] = 0;
       const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dti && T[ci]! <= ROUTE.viewTimeS;
       slow[i] = isSlow ? 1 : 0;
       if (isSlow) queueT[i] = queueT[i]! + dt;
@@ -1031,7 +1035,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     for (let tt = step * dt; trapped.length > 0 && tt < ctx.timeLimitS; tt += 1) {
       for (let k = trapped.length - 1; k >= 0; k--) {
         const i = trapped[k]!;
-        dose[i] = dose[i]! + smokeDoseRate(hazards, cell[i]!, tt) + zoneDoseRate(hazards, cell[i]!, tt);
+        dose[i] = dose[i]! + fireDoseRate(hazards.fires, cell[i]!, tt) + zoneDoseRate(hazards, cell[i]!, tt);
         if (dose[i]! >= 1 || inHazard(hazards, x[i]!, y[i]!, cell[i]!, tt)) {
           status[i] = DEAD;
           casualties++;

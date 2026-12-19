@@ -24,7 +24,7 @@ test('network silence: the whole building and map workflow talks only to its own
   await page.getByTestId('open-report').click();
   await page.waitForURL('**/report');
   await page.goto('/');
-  await page.getByRole('link', { name: /Use the map/i }).click();
+  await page.getByTestId('tile-map').click();
   await page.waitForURL('**/map');
   await page.waitForTimeout(2_000); // tiles and region data load from the app's own files
   await page.goto('/help');

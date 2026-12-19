@@ -85,7 +85,7 @@ export function ComparePage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <Link className="btn small" to={`/project/${encodeURIComponent((pair.a.plan.id))}`} onClick={(e) => { e.preventDefault(); history.back(); }}>← Back</Link>
+        <Link className="btn small" to={`/project/${encodeURIComponent((pair.a.plan.id))}`} onClick={(e) => { e.preventDefault(); history.back(); }}>Back</Link>
         <h2>Compare: {names[0]} and {names[1]}</h2>
       </header>
       <main className="page wide" data-testid="compare-page">
@@ -171,7 +171,7 @@ function DifferenceMap({ a, b }: { a: StoredResult; b: StoredResult }) {
   return (
     <section className="panel" aria-label="Difference map">
       <h3>Where time is lost to waiting: B minus A</h3>
-      <p className="muted small"><span className="swatch-inline" style={{ background: '#eb6834' }} /> more in B · <span className="swatch-inline" style={{ background: '#2a78d6' }} /> less in B · strongest colour = {Math.round(diff.max)} person-seconds per square</p>
+      <p className="muted small"><span className="swatch-inline" style={{ background: '#eb6834' }} /> more in B, <span className="swatch-inline" style={{ background: '#2a78d6' }} /> less in B. Strongest colour: {Math.round(diff.max)} person-seconds per square</p>
       <div className="replay-canvas"><PlanCanvas ref={canvas} paint={paint} initialFit={b.plan.buildingPerimeterWorld} cursor="default" ariaLabel="Difference in time lost, B minus A" /></div>
     </section>
   );

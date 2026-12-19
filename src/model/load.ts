@@ -110,7 +110,7 @@ function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
   if (renamed > 0) notes.push(`${renamed} object(s) had identifiers this version does not accept and were given new ones.`);
   const source = raw.source === 'draw' ? 'draw' : 'camera';
   const now = Date.now();
-  const response = raw.response === 'drilled' || raw.response === 'slow' ? raw.response : 'typical';
+  const response = raw.response === 'immediate' || raw.response === 'drilled' || raw.response === 'slow' ? raw.response : 'typical';
   return {
     version: 3,
     id: typeof raw.id === 'string' && SAFE_ID.test(raw.id) ? raw.id : `plan-${now.toString(36)}`,

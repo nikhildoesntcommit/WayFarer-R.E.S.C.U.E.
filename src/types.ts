@@ -234,7 +234,7 @@ export interface Plan {
   /** Stairs, ramps and other slow floor. */
   zones?: SpeedZone[];
   /** How quickly people react to the alarm (constants.RESPONSE_PRESETS). Absent = 'typical'. */
-  response?: 'drilled' | 'typical' | 'slow';
+  response?: 'immediate' | 'drilled' | 'typical' | 'slow';
   /** Labels for obstacles, parallel to obstaclesWorld (furniture, pillars, a stage). */
   obstacleLabels?: string[];
   underlay?: Underlay;

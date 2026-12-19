@@ -5,6 +5,7 @@ import type { Finding, FindingAction, Plan } from '../types';
 import { tourEvent } from '../tour/tour';
 import { Info } from '../help/Info';
 
+const SEVERITY = { critical: 'Serious', warning: 'Warning', note: 'Note' } as const;
 type Filter = 'all' | Finding['severity'];
 
 export function FindingsPanel({ findings, plan, runs, onTry }: { findings: Finding[]; plan: Plan | null; runs?: number; onTry: (f: Finding, a: FindingAction) => void }) {
@@ -23,14 +24,14 @@ export function FindingsPanel({ findings, plan, runs, onTry }: { findings: Findi
       <div className="filters" role="group" aria-label="Filter findings">
         {(['all', 'critical', 'warning', 'note'] as const).map((f) => (
           <button key={f} className={`btn small${filter === f ? ' active' : ''}`} onClick={() => setFilter(f)} aria-pressed={filter === f}>
-            {f} ({count(f)})
+            {f === 'all' ? 'All' : SEVERITY[f]} ({count(f)})
           </button>
         ))}
       </div>
-      {shown.length === 0 ? <p className="muted">{findings.length === 0 ? 'No findings: nothing in the simulation tripped a rule.' : 'No findings at this severity.'}</p> : null}
+      {shown.length === 0 ? <p className="muted">{findings.length === 0 ? 'Nothing held people up enough to report.' : 'None of this kind.'}</p> : null}
       {shown.map((f) => (
         <article key={f.id} className={`finding ${f.severity}`} data-testid="finding">
-          <div className="label">{f.severity} · {f.category.replace(/_/g, ' ')}</div>
+          <div className="label">{SEVERITY[f.severity]}: {f.category.replace(/_/g, ' ')}</div>
           <p style={{ margin: '4px 0 0' }}>{f.message}</p>
           <div className="rec"><strong>Recommendation.</strong> {f.recommendation}</div>
           {f.predictedImprovementSeconds !== undefined ? (

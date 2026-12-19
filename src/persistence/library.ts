@@ -76,6 +76,24 @@ export function groupProjects(plans: Plan[], metas: LibraryMeta[]): ProjectEntry
   return out.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** What a plan is, apart from when it was made and the ids it was given: two plans with the same key are copies of one another. */
+export function contentKey(plan: Plan): string {
+  const { id: _i, createdAt: _c, updatedAt: _u, ...rest } = plan;
+  return JSON.stringify(rest, (k, v: unknown) => (/(^id|Id|Ids)$/.test(k) ? undefined : v));
+}
+
+/** One of each: where the same plan has been saved more than once, the newest copy that has a result (else the newest). Expects newest first. */
+export function withoutCopies(projects: ProjectEntry[]): ProjectEntry[] {
+  const seen = new Map<string, number>();
+  const out: ProjectEntry[] = [];
+  for (const p of projects) {
+    const key = p.scenarios.length === 1 ? contentKey(p.scenarios[0]!.plan) : p.projectId;
+    const at = seen.get(key);
+    if (at === undefined) { seen.set(key, out.length); out.push(p); } else if (!out[at]!.scenarios[0]!.current && p.scenarios[0]!.current) out[at] = p;
+  }
+  return out;
+}
+
 /** Case-insensitive search over project and scenario names. */
 export function searchProjects(projects: ProjectEntry[], query: string): ProjectEntry[] {
   const q = query.trim().toLowerCase();
@@ -102,10 +120,6 @@ export function duplicateAsScenario(plan: Plan, now = Date.now()): Plan {
 }
 
 // ------------------------------------------------------------------------------------------------ storage
-
-export async function readMetas(): Promise<LibraryMeta[]> {
-  return (await (await db()).getAll('meta')) as LibraryMeta[];
-}
 
 export async function getMeta(plan: Plan): Promise<LibraryMeta> {
   return ((await (await db()).get('meta', plan.id)) as LibraryMeta | undefined) ?? defaultMeta(plan);
@@ -152,10 +166,6 @@ export async function latestResult(plan: Plan): Promise<{ stored: StoredResult; 
   const s = meta.lastResult ? await getResult(meta.lastResult.id) : (await resultsFor(plan.id))[0];
   if (!s) return null;
   return { stored: s, current: s.manifest.planHash === planHash(plan) && isCurrent(s.manifest, plan) };
-}
-
-export async function deleteResult(id: string): Promise<void> {
-  await (await db()).delete('results', id);
 }
 
 export async function renameEntry(plan: Plan, name: string, scenarioName?: string): Promise<Plan> {

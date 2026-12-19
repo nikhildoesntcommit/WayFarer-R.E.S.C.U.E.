@@ -10,7 +10,7 @@
 export const TOUR_STEPS = ['open', 'run', 'read', 'change', 'done'] as const;
 export type TourStep = (typeof TOUR_STEPS)[number];
 
-/** `offer`: never seen on this device; `active`: under way; `done` or `skipped`: not shown again unless replayed. */
+/** `offer`: never taken on this device; `active`: under way; `done` or `skipped`: not shown again unless replayed. */
 export type TourStatus = 'offer' | 'active' | 'done' | 'skipped';
 export interface TourState { status: TourStatus; step: TourStep }
 

@@ -44,45 +44,71 @@ export function selfCrossing(p: WorldPoint[]): boolean {
   return false;
 }
 
+/** A wall within this many degrees of one of the room's two directions is taken to be square to it. */
+const SQUARE_TOL_DEG = 28;
+
+export interface Squared { corners: WorldPoint[]; /** some walls were made square */ squared: boolean; /** furthest any corner was moved (m) */ movedM: number; /** the room's direction (radians), by which to turn it to lie straight */ turn: number }
+
 /**
- * Walls that are nearly square to each other are made exactly square, keeping the first wall's direction. A room
- * measured by hand is almost always rectangular, and a degree or two of aiming error otherwise shows as a skew.
- * Only applied when every corner is within `tolDeg` of 90°.
+ * The room with square corners that lies closest to the corners as aimed at. Every wall near one of the room's two
+ * directions is made to run exactly along it; the corners are then moved as little as possible (least squares, each
+ * corner weighted by how well it can be aimed at from where the person stood: a far corner is less certain than a near
+ * one). Works for any outline, L-shapes included. A wall that really runs at a slant stays at a slant.
+ *
+ * A wall along x ties the y of its two corners together, and one along y their x: each tied group takes the weighted mean
+ * of its members, which is the exact least-squares answer for a given direction. The direction is then searched for.
  */
-export function squareUp(p: WorldPoint[], tolDeg = 12): WorldPoint[] {
+export function squareFit(p: WorldPoint[], phoneHeightM = 1.4): Squared {
   const n = p.length;
-  if (n < 4) return p;
-  for (let i = 0; i < n; i++) {
-    const a = p[(i - 1 + n) % n]!, b = p[i]!, c = p[(i + 1) % n]!;
-    const u = Math.atan2(a.y - b.y, a.x - b.x), v = Math.atan2(c.y - b.y, c.x - b.x);
-    let d = Math.abs(((u - v) * 180) / Math.PI) % 180;
-    if (d > 90) d = 180 - d;
-    if (Math.abs(d - 90) > tolDeg) return p;
+  const none: Squared = { corners: p, squared: false, movedM: 0, turn: 0 };
+  if (n < 4) return none;
+  const lens = wallLengths(p);
+  const w = p.map((q) => { const d = Math.hypot(q.x, q.y); return 1 / ((d * d + phoneHeightM * phoneHeightM) / phoneHeightM) ** 2; });
+  const ang = p.map((a, i) => { const b = p[(i + 1) % n]!; return Math.atan2(b.y - a.y, b.x - a.x); });
+  // the room's direction modulo 90 degrees: the mean of four times each wall's angle, long walls counting more
+  let sx = 0, sy = 0;
+  ang.forEach((t, i) => { sx += lens[i]! * Math.cos(4 * t); sy += lens[i]! * Math.sin(4 * t); });
+  const start = Math.atan2(sy, sx) / 4;
+  const tol = (SQUARE_TOL_DEG * Math.PI) / 180;
+
+  const fit = (theta: number): { corners: WorldPoint[]; cost: number; tied: number } => {
+    const c = Math.cos(theta), s = Math.sin(theta);
+    const r = p.map((q) => ({ x: q.x * c + q.y * s, y: -q.x * s + q.y * c }));
+    const root = { x: p.map((_, i) => i), y: p.map((_, i) => i) };
+    const find = (g: number[], i: number): number => { while (g[i] !== i) i = g[i]!; return i; };
+    let tied = 0;
+    ang.forEach((t, i) => {
+      const j = (i + 1) % n;
+      const quarter = Math.round((t - theta) / (Math.PI / 2));
+      if (Math.abs(t - theta - (quarter * Math.PI) / 2) > tol) return;
+      const g = Math.abs(quarter) % 2 === 0 ? root.y : root.x;
+      g[find(g, i)] = find(g, j);
+      tied++;
+    });
+    const settle = (k: 'x' | 'y'): number[] => {
+      const sum = new Array<number>(n).fill(0), wt = new Array<number>(n).fill(0);
+      r.forEach((q, i) => { const g = find(root[k], i); sum[g]! += w[i]! * q[k]; wt[g]! += w[i]!; });
+      return r.map((_, i) => { const g = find(root[k], i); return sum[g]! / wt[g]!; });
+    };
+    const X = settle('x'), Y = settle('y');
+    let cost = 0;
+    r.forEach((q, i) => { cost += w[i]! * ((X[i]! - q.x) ** 2 + (Y[i]! - q.y) ** 2); });
+    return { corners: X.map((x, i) => ({ x: x * c - Y[i]! * s, y: x * s + Y[i]! * c })), cost, tied };
+  };
+  let best = { theta: start, ...fit(start) };
+  for (const step of [2, 0.25, 0.03]) {
+    const at = best.theta;
+    for (let k = -8; k <= 8; k++) {
+      const theta = at + (k * step * Math.PI) / 180;
+      const f = fit(theta);
+      if (f.tied > best.tied || (f.tied === best.tied && f.cost < best.cost)) best = { theta, ...f };
+    }
   }
-  // rotate so the first wall runs along x, snap every wall to the nearest axis, then lay the corners out again
-  const ang = Math.atan2(p[1]!.y - p[0]!.y, p[1]!.x - p[0]!.x);
-  const cos = Math.cos(-ang), sin = Math.sin(-ang);
-  const r = p.map((q) => ({ x: (q.x - p[0]!.x) * cos - (q.y - p[0]!.y) * sin, y: (q.x - p[0]!.x) * sin + (q.y - p[0]!.y) * cos }));
-  const lens = wallLengths(r);
-  const out: WorldPoint[] = [{ x: 0, y: 0 }];
-  for (let i = 0; i < n - 1; i++) {
-    const a = r[i]!, b = r[i + 1]!;
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const prev = out[i]!;
-    if (Math.abs(dx) >= Math.abs(dy)) out.push({ x: prev.x + Math.sign(dx) * lens[i]!, y: prev.y });
-    else out.push({ x: prev.x, y: prev.y + Math.sign(dy) * lens[i]! });
-  }
-  // the last wall closes the room: spread its mismatch over the room by fitting each axis's two sides to their mean
-  const xs = [...new Set(out.map((q) => Math.round(q.x * 1000) / 1000))];
-  const ys = [...new Set(out.map((q) => Math.round(q.y * 1000) / 1000))];
-  if (n === 4 && xs.length <= 3 && ys.length <= 3) {
-    // a rectangle: width and depth are the means of the opposite walls
-    const w = (lens[0]! + lens[2]!) / 2, h = (lens[1]! + lens[3]!) / 2;
-    const sx = Math.sign(out[1]!.x - out[0]!.x) || 1, sy = Math.sign(out[2]!.y - out[1]!.y) || 1;
-    const rect = [{ x: 0, y: 0 }, { x: sx * w, y: 0 }, { x: sx * w, y: sy * h }, { x: 0, y: sy * h }];
-    return rect.map((q) => ({ x: p[0]!.x + q.x * Math.cos(ang) - q.y * Math.sin(ang), y: p[0]!.y + q.x * Math.sin(ang) + q.y * Math.cos(ang) }));
-  }
-  return p;
+  if (best.tied < 2) return none;
+  // a room whose walls would vanish or cross is not a square room: leave it as it was measured
+  const out = wallLengths(best.corners);
+  if (out.some((L, i) => L < 0.3 && lens[i]! >= 0.5) || selfCrossing(best.corners)) return none;
+  return { corners: best.corners, squared: true, movedM: Math.max(...p.map((q, i) => Math.hypot(q.x - best.corners[i]!.x, q.y - best.corners[i]!.y))), turn: best.theta };
 }
 
 /** The wall a doorway belongs to, and where along it, from the two points taken at its sides. */
@@ -109,6 +135,14 @@ export function snapDoor(corners: WorldPoint[], d: ScanDoor): SnappedDoor | null
   return { wall: best.i, widthM: Math.round(w * 100) / 100, at: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, t0: mid - w / 2, t1: mid + w / 2 };
 }
 
+/** The room and its doorways turned to lie straight along the page. */
+export function straighten(corners: WorldPoint[], doors: ScanDoor[], turn: number): { corners: WorldPoint[]; doors: ScanDoor[] } {
+  if (!turn) return { corners, doors };
+  const c = Math.cos(turn), s = Math.sin(turn);
+  const r = (p: WorldPoint) => ({ x: p.x * c + p.y * s, y: -p.x * s + p.y * c });
+  return { corners: corners.map(r), doors: doors.map((d) => ({ a: r(d.a), b: r(d.b) })) };
+}
+
 /** Everything scaled about the first corner (a tape check of one wall). */
 export function scaleAll(corners: WorldPoint[], doors: ScanDoor[], k: number): { corners: WorldPoint[]; doors: ScanDoor[] } {
   const o = corners[0] ?? { x: 0, y: 0 };
@@ -126,7 +160,7 @@ export function defaultPeople(corners: WorldPoint[]): number {
  * a wall thickness outside them; every doorway becomes a door on its wall (a door in the outer wall is a way out); the
  * people stand on the floor less 0.45 m round the walls.
  */
-export function cornerPlan(o: { corners: WorldPoint[]; doors: ScanDoor[]; people: number; response: NonNullable<Plan['response']>; name?: string; heightM?: number; squared?: boolean; calibration?: ScanInfo['calibration']; device?: string }): Plan {
+export function cornerPlan(o: { corners: WorldPoint[]; doors: ScanDoor[]; people: number; response: NonNullable<Plan['response']>; name?: string; phoneHeightM?: number; ceilingM?: number; squared?: boolean; calibration?: ScanInfo['calibration']; device?: string }): Plan {
   if (o.corners.length < 3) throw new Error('A room needs at least three corners.');
   const centre = offsetOutline(o.corners, SIM.wallThicknessM / 2);
   const walls: Record<string, [number, number, number, number]> = {};
@@ -160,7 +194,17 @@ export function cornerPlan(o: { corners: WorldPoint[]; doors: ScanDoor[]; people
     ...(o.squared ? { squared: true } : {}),
     ...(o.calibration ? { calibration: o.calibration } : {}),
     ...(o.device ? { device: o.device } : {}),
-    ...(o.heightM ? { note: `Phone held ${o.heightM.toFixed(2)} m above the floor` } : {}),
+    ...(o.phoneHeightM ? { note: `Phone held ${o.phoneHeightM.toFixed(2)} m above the floor` } : {}),
   };
-  return plan;
+  return o.ceilingM ? withCeiling(plan, o.ceilingM) : plan;
+}
+
+
+export const CEILING = { minM: 2, maxM: 12, stepM: 0.1 } as const;
+
+/** The plan with this floor-to-ceiling height: drawn in 3-D, and used by the smoke model (a higher ceiling holds more smoke). */
+export function withCeiling(plan: Plan, heightM: number): Plan {
+  const h = Math.round(Math.min(CEILING.maxM, Math.max(CEILING.minM, heightM)) * 100) / 100;
+  const c = plan.container ?? { buildingId: `${plan.id}-building`, buildingName: plan.name, levelId: `${plan.id}-level`, levelName: 'Ground floor', elevationM: 0 };
+  return { ...plan, container: { ...c, heightM: h } };
 }

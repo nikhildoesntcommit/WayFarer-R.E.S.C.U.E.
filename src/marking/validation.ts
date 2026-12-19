@@ -162,14 +162,14 @@ export function validatePlan(plan: Plan): Validation {
     },
     {
       id: 'people',
-      label: 'People > 0',
+      label: 'Someone inside',
       ok: people > 0,
       blocking: true,
       detail: people > 0 ? `${people} people in total.` : 'The areas and hotspots contain nobody.',
     },
     {
       id: 'areas',
-      label: 'Areas clean',
+      label: 'Areas do not overlap',
       ok: areaProblems.length === 0,
       blocking: true,
       detail: areaProblems.length === 0 ? 'No overlapping or self-crossing areas.' : `${areaProblems[0]} Fix or delete it (Select tool).`,
@@ -183,7 +183,7 @@ export function validatePlan(plan: Plan): Validation {
     },
     {
       id: 'resolution',
-      label: 'Simulation detail',
+      label: 'Size is workable',
       ok: plan.metresPerCell <= SIM.defaultMetresPerCell + 1e-9,
       blocking: false,
       detail: plan.metresPerCell <= SIM.defaultMetresPerCell + 1e-9

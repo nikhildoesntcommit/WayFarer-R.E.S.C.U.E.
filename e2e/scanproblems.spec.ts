@@ -22,8 +22,8 @@ test('no AR in this browser: it says why, and offers the other ways', async ({ p
     Object.defineProperty(navigator, 'xr', { configurable: true, value: { isSessionSupported: async () => false, requestSession: async () => { throw new Error('no'); } } });
   });
   await page.goto('/scan/room');
-  await expect(page.getByTestId('room-unsupported-why')).toContainText('ARCore');
-  await expect(page.getByRole('link', { name: 'Trace from one spot instead' })).toBeVisible();
+  await expect(page.getByTestId('room-unsupported-why')).toContainText('It needs Chrome');
+  await expect(page.getByRole('link', { name: 'Use the corner scan' })).toBeVisible();
 });
 
 test('the phone ends the AR session part way: what was measured is kept and it says what happened', async ({ page }) => {

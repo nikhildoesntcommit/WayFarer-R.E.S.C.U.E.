@@ -43,8 +43,7 @@ export function parseReference(text: string): FieldReference {
 }
 
 /** The target a scan is held to, from what measured it. */
-export function targetClassOf(sensor: ScanInfo['sensor'] | 'lidar' | undefined): TargetClass {
-  if (sensor === 'lidar') return 'lidar';
+export function targetClassOf(sensor: ScanInfo['sensor'] | undefined): TargetClass {
   return sensor === 'depth' || sensor === 'rays' || sensor === 'simulated' ? 'depth' : 'no-ar';
 }
 
@@ -168,11 +167,11 @@ export function resultsMarkdown(references: FieldReference[], rows: FieldRow[], 
   }
   if (!references.length) out.push('| | | | | |');
   out.push('');
-  for (const cls of ['depth', 'no-ar', 'lidar'] as TargetClass[]) {
+  for (const cls of ['depth', 'no-ar'] as TargetClass[]) {
     const T = TARGETS[cls];
     const g = summarise(rows).filter((s) => s.cls === cls);
     out.push(`## ${T.label}`, '');
-    out.push(`Target: ${cls === 'lidar' ? '95 % of' : 'all'} wall lengths within ${T.lengthAbsM ? `the larger of ${(T.lengthAbsM * 100).toFixed(0)} cm or ` : ''}${(T.lengthRel * 100).toFixed(1).replace(/\.0$/, '')} %; area within ${(T.area * 100).toFixed(0)} %${T.doorsFound ? `; at least ${(T.doorsFound * 100).toFixed(0)} % of doors found` : ''}${T.doorWidthM ? `, widths within ${(T.doorWidthM * 100).toFixed(0)} cm` : ''}.`, '');
+    out.push(`Target: all wall lengths within ${T.lengthAbsM ? `the larger of ${(T.lengthAbsM * 100).toFixed(0)} cm or ` : ''}${(T.lengthRel * 100).toFixed(1).replace(/\.0$/, '')} %; area within ${(T.area * 100).toFixed(0)} %${T.doorsFound ? `; at least ${(T.doorsFound * 100).toFixed(0)} % of doors found` : ''}${T.doorWidthM ? `, widths within ${(T.doorWidthM * 100).toFixed(0)} cm` : ''}.`, '');
     out.push('| Room | Method | Phone | Mode | Repeats | Length error, median / 95th percentile | Area error, median / worst | Doors found | Invented doors | Repeats meeting the target |', '|---|---|---|---|---|---|---|---|---|---|');
     for (const s of g) out.push(`| ${cell(s.room)} | ${cell(s.method)} | ${cell(s.phone)} | ${s.mode} | ${s.repeats}${s.failedToRead ? ` (${s.failedToRead} gave no room)` : ''} | ${cm(s.lengthMedianM)} / ${cm(s.length95M)} (${pc(s.lengthMedianRel)} / ${pc(s.length95Rel)}) | ${pc(s.areaMedianRel)} / ${pc(s.areaWorstRel)} | ${s.doorsTotal ? `${s.doorsFound} of ${s.doorsTotal}` : '–'} | ${s.inventedDoors} | ${s.met} of ${s.repeats} |`);
     if (!g.length) out.push('| | | | | | | | | | |');

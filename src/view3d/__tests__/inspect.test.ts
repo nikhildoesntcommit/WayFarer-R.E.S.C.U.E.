@@ -12,8 +12,8 @@ describe('select and inspect in 3-D (RES-17, A7)', () => {
     const r = inspect(plan, model, 'wall', 'o-w')!;
     expect(r.title).toBe('Solid wall');
     expect(r.rows).toContainEqual(['Length', `${Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y).toFixed(2)} m`]);
-    expect(r.rows.find((x) => x[0] === 'Height')![1]).toMatch(/^2\.70 m \(drawn: the plan records no height/);
-    expect(r.rows.find((x) => x[0] === 'Openings in it')![1]).toBe('exit');
+    expect(r.rows.find((x) => x[0] === 'Height')![1]).toBe('2.70 m (assumed)');
+    expect(r.rows.find((x) => x[0] === 'Openings in it')![1]).toBe('1 exit');
   });
 
   it('an exit by the name the rest of the app uses, never its internal id; its width as in 2-D', () => {
@@ -22,7 +22,7 @@ describe('select and inspect in 3-D (RES-17, A7)', () => {
     expect(r.title).toMatch(/^Exit [A-Z]$/);
     expect(r.rows).toContainEqual(['Clear width', `${d.widthM.toFixed(2)} m`]);
     expect(JSON.stringify(r)).not.toContain('exit-west');
-    expect(r.rows.find((x) => x[0] === 'Height drawn')![1]).toContain('records no door height');
+    expect(r.rows.find((x) => x[0] === 'Height')![1]).toContain('(assumed)');
   });
 
   it('furniture says its height is a guess; the floor gives the outline area', () => {

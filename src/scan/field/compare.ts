@@ -33,13 +33,12 @@ export interface ScannedRoom {
   inferredWalls?: number[];
 }
 
-export type TargetClass = 'depth' | 'no-ar' | 'lidar';
+export type TargetClass = 'depth' | 'no-ar';
 
 /** Part 7 of the plan: the targets, set before any measurement. */
 export const TARGETS: Record<TargetClass, { lengthAbsM: number; lengthRel: number; shareOfWalls: number; area: number; doorsFound: number; doorWidthM?: number; label: string }> = {
-  depth: { lengthAbsM: 0.08, lengthRel: 0.025, shareOfWalls: 1, area: 0.04, doorsFound: 0.85, label: 'Depth without LiDAR' },
-  'no-ar': { lengthAbsM: 0, lengthRel: 0.05, shareOfWalls: 1, area: 0.08, doorsFound: 0, label: 'No AR (one-spot trace and older methods)' },
-  lidar: { lengthAbsM: 0.03, lengthRel: 0.01, shareOfWalls: 0.95, area: 0.02, doorsFound: 0.95, doorWidthM: 0.05, label: 'LiDAR' },
+  depth: { lengthAbsM: 0.08, lengthRel: 0.025, shareOfWalls: 1, area: 0.04, doorsFound: 0.85, label: 'Depth scan' },
+  'no-ar': { lengthAbsM: 0, lengthRel: 0.05, shareOfWalls: 1, area: 0.08, doorsFound: 0, label: 'Corner scan' },
 };
 
 export interface Comparison {

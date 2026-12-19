@@ -15,6 +15,7 @@ import { doorWallThickness } from '../draw/walls';
 import { closestOnSegment, dist, polygonCentroid } from '../utils/geo';
 import { peopleSources } from '../utils/sources';
 import { column, trialTable } from '../uq/table';
+import { fireMargins } from './fireMargin';
 import { findBottlenecks, peopleInQueue, type Bottleneck } from './bottlenecks';
 import { analyseCapacity, type CapacityAnalysis } from './network';
 import { buildSpaceGraph, type Opening, type Space, type SpaceGraph } from './spaces';
@@ -241,7 +242,7 @@ export function analyseBuilding(
       message: `On average ${n1(casualtiesPerTrial)} of ${total} people are overcome before they get out${Number.isFinite(share) ? `; it happens in ${pct(share)} of the trials` : ''}.`,
       recommendation: 'Look at where the hazard cuts the routes (the preview shows it) and give those people a way out that does not pass it, or more time by raising the alarm sooner.',
       summary: 'Some people are caught by the hazard in the scenario as it is marked.',
-      basis: `${runs} simulated evacuations of the marked scenario. The smoke model is indicative, not a fire model.`,
+      basis: `${runs} simulated evacuations of the marked scenario. Smoke and heat come from the two-zone fire model.`,
       rows: [{ label: 'People affected', value: `${n1(casualtiesPerTrial)} per trial on average` }, ...(Number.isFinite(share) ? [{ label: 'How often', value: `${pct(share)} of trials`, bar: share }] : [])],
     });
   }
@@ -276,7 +277,7 @@ export function analyseBuilding(
   if (notFinishedPerTrial > 0) {
     add({
       id: 'not_finished', severity: 'warning', category: 'queue',
-      message: `The run was stopped at its time limit of ${fmtT(result.timeLimitS ?? NaN)} with ${n1(notFinishedPerTrial)} people still on their way out on average. They are not trapped; the limit was too short for this building.`,
+      message: `The run was stopped at its time limit of ${fmtT(result.timeLimitS ?? NaN)} with ${n1(notFinishedPerTrial)} people still on their way out on average.`,
       recommendation: 'Raise the time limit (More, in the marking screen) and run again to get the real clearance time.',
       summary: 'The simulation ended before the evacuation did.',
       basis: 'People still walking or waiting when the clock stopped are counted separately from people with no way out.',
@@ -461,11 +462,7 @@ export function analyseBuilding(
       basis: anyLeft > 0 ? `${n1(casualtiesPerTrial)} overcome and ${n1(trappedPerTrial)} left with no way out, averaged over ${runs} trials.` : notFinishedPerTrial > 0 ? `${n1(notFinishedPerTrial)} people were still walking at the time limit.` : `Counted independently at the end of each of ${runs} trials.`,
     },
     timeIndicator(plan, result, capacity),
-    {
-      id: 'fire-margin', title: 'Margin against fire', state: 'not-assessed',
-      headline: 'Not assessed',
-      basis: 'The app does not yet compute how long conditions stay survivable (available safe egress time), so no margin can be stated. The smoke shown in the preview is indicative only.',
-    },
+    fireIndicator(ctx, result, (s) => graph.spaces[s]?.label ?? 'A room'),
     {
       id: 'resilience', title: 'If one way out is lost',
       // a single exit for a small room is normal; above the generic head count it is serious
@@ -518,5 +515,18 @@ function timeIndicator(plan: Plan, result: SimulationResult, capacity: CapacityA
     id: 'time', title: 'How long does it take?', state,
     headline: m.margin >= 0 ? `${fmtT(result.p95)}: ${fmtT(m.margin)} inside the ${fmtT(m.target)} target` : `${fmtT(result.p95)}: ${fmtT(-m.margin)} over the ${fmtT(m.target)} target`,
     basis: `Target ${fmtT(m.target)}${src}. The margin's interval is ${m.lo < 0 ? `${fmtT(-m.lo)} over` : `${fmtT(m.lo)} inside`} to ${m.hi < 0 ? `${fmtT(-m.hi)} over` : `${fmtT(m.hi)} inside`}, from the interval on the 95th percentile. ${split}`,
+  };
+}
+
+function fireIndicator(ctx: SimContext, result: SimulationResult, roomName: (space: number) => string): Indicator {
+  const title = 'Margin against fire';
+  const rooms = fireMargins(ctx, result);
+  if (rooms === null) return { id: 'fire-margin', title, state: 'not-assessed', headline: 'No fire in this plan', basis: 'Add a fire to the plan to compare the time people need with the time the smoke leaves them.' };
+  const worst = rooms[0];
+  if (!worst) return { id: 'fire-margin', title, state: 'ok', headline: 'Smoke does not reach an occupied room', basis: 'Smoke stays above head height in every room people start in.' };
+  return {
+    id: 'fire-margin', title, state: worst.marginS < 0 ? 'serious' : worst.marginS < worst.requiredS * 0.5 ? 'attention' : 'ok',
+    headline: worst.marginS >= 0 ? `${fmtT(worst.marginS)} to spare` : `${fmtT(-worst.marginS)} too late`,
+    basis: `${roomName(worst.space)}: smoke is down to head height after ${fmtT(worst.availableS)}; its last person is out of the building after ${fmtT(worst.requiredS)} (95th percentile).`,
   };
 }

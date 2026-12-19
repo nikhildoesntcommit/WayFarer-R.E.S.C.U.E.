@@ -1,13 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { toResults } from './helpers';
+import { openExample, toResults } from './helpers';
 
 /** An example building, run, and on the report screen. */
 async function toReport(page: Page, template = 'classroom-block') {
-  await page.goto('/');
-  await page.getByTestId('show-templates').click();
-  await page.getByTestId(`use-${template}`).click();
-  await page.waitForURL('**/mark');
+  await openExample(page, template);
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 150_000);
   await page.getByTestId('open-report').click();

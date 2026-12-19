@@ -10,7 +10,10 @@ test('a scanned room keeps its evidence and its walls can be drawn again from it
   await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
   await page.getByTestId('room-finish').click();
   await page.getByTestId('room-use').click();
-  await page.waitForURL('**/draw');
+  await page.waitForURL('**/scan/setup');
+  await page.getByTestId('setup-editor').click();
+  await page.waitForURL('**/mark');
+  await page.getByTestId('layer-building').click();
 
   // the stored plan refers to the evidence; the evidence itself is an attachment
   const stored = () => page.evaluate(async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { toResults } from './helpers';
+import { openExample, toResults } from './helpers';
 
 /**
  * The demo flow. Main must always be ready to show, so these are the paths a demonstration takes, end to end, in every
@@ -14,10 +14,7 @@ async function noErrors(page: Page): Promise<string[]> {
 }
 
 async function templateToReport(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByTestId('show-templates').click();
-  await page.getByTestId('use-classroom-block').click();
-  await page.waitForURL('**/mark');
+  await openExample(page, 'classroom-block');
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 120_000);
@@ -46,23 +43,9 @@ test.describe('demo flow', () => {
     await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
     await page.getByTestId('room-finish').click();
     await page.getByTestId('room-use').click();
-    await page.waitForURL('**/draw');
-    await expect(page.getByTestId('next')).toBeEnabled();
-    await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
-    await page.waitForURL('**/mark');
-    // fill the scanned room with people: whole-room area, tapped somewhere inside the room
-    await page.getByTestId('tool-area').click();
-    await page.getByTestId('shape-room').click();
-    const canvas = page.getByTestId('plan-canvas');
-    const box = (await canvas.boundingBox())!;
-    const field = page.getByLabel(/People in this area/i);
-    for (const [fx, fy] of [[0.5, 0.5], [0.35, 0.6], [0.35, 0.35], [0.65, 0.65], [0.6, 0.4], [0.45, 0.7]] as const) {
-      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
-      if (await field.isVisible().catch(() => false)) break;
-    }
-    await field.fill('25');
-    await page.getByRole('button', { name: 'OK' }).click();
-    await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
+    await page.waitForURL('**/scan/setup');
+    await page.getByTestId('setup-people').fill('25');
+    await page.getByTestId('setup-simulate').click();
     await page.waitForURL('**/simulate');
     await toResults(page, 120_000);
     await page.waitForURL('**/results');
@@ -71,7 +54,7 @@ test.describe('demo flow', () => {
     await page.getByTestId('open-report').click();
     await page.waitForURL('**/report');
     const appendix = page.getByTestId('report-scan');
-    await expect(appendix).toContainText('Practice scan (simulated room)');
+    await expect(appendix).toContainText('Practice scan');
     await expect(appendix).toContainText('not a measurement of anything real');
     await expect(appendix).toContainText(/Coverage\s*\d+ % of the outline/);
     await expect(appendix).toContainText(/Inferred walls/);
@@ -81,7 +64,7 @@ test.describe('demo flow', () => {
   test('map path: a regional scenario to results', async ({ page }) => {
     const errors = await noErrors(page);
     await page.goto('/');
-    await page.getByRole('link', { name: /India map|Map/i }).first().click();
+    await page.getByTestId('tile-map').click();
     await page.getByTestId('kind-cyclone').click();
     await page.getByTestId('lat').fill('19.8');
     await page.getByTestId('lon').fill('85.8');

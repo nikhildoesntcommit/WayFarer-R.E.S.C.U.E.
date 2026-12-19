@@ -37,7 +37,7 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
           </div>
           {why('p95')}
           <div className="muted num" style={{ fontSize: '0.85rem' }}>
-            95% CI {fmtRange(T(result.ci95P95Lower), T(result.ci95P95Upper), d)} {u} · {fmtDuration(result.p95)}
+            95% confidence interval {fmtRange(T(result.ci95P95Lower), T(result.ci95P95Upper), d)} {u}
           </div>
           {!isMap ? (
             <div className="muted" style={{ fontSize: '0.8rem', maxWidth: 420 }}>
@@ -137,8 +137,8 @@ export function NumbersPanel({ plan, result, findings }: { plan: Plan | null; re
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span>{names[id] ?? id}</span>
                   <span className="num">
-                    {Math.round(u * 100)}<span className="unit">%</span> · {(result.exitLoads[id] ?? 0).toFixed(0)} <span className="unit">people</span> · queue {fmtDuration(result.exitQueueTimes[id] ?? 0)}
-                    {result.exitFlowRates?.[id] && result.exitCapacities?.[id] ? <> · {result.exitFlowRates[id]!.toFixed(2)} of {result.exitCapacities[id]!.toFixed(2)} <span className="unit">people/s</span></> : null}
+                    {Math.round(u * 100)}<span className="unit">%</span> used, {(result.exitLoads[id] ?? 0).toFixed(0)} <span className="unit">people</span>, queue {fmtDuration(result.exitQueueTimes[id] ?? 0)}
+                    {result.exitFlowRates?.[id] && result.exitCapacities?.[id] ? <>, {result.exitFlowRates[id]!.toFixed(2)} of {result.exitCapacities[id]!.toFixed(2)} <span className="unit">people/s</span></> : null}
                   </span>
                 </div>
                 <div className={`bar ${cls}`}><span style={{ width: `${Math.min(100, u * 100)}%` }} /></div>

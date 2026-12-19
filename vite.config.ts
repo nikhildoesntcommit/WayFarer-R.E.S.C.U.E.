@@ -18,7 +18,7 @@ export default defineConfig({
       manifest: {
         name: 'WayFarer R.E.S.C.U.E.',
         short_name: 'WayFarer',
-        description: 'Offline evacuation analysis: scan, draw, or map a scenario and run 200 Monte Carlo trials.',
+        description: 'Scan or draw a building, see how long it takes to empty, and find what would make it quicker.',
         theme_color: '#0B1220',
         background_color: '#0B1220',
         display: 'standalone',
@@ -27,12 +27,12 @@ export default defineConfig({
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
         // Offline is non-negotiable: precache app shell, fonts and every bundled data asset.
-        globPatterns: ['**/*.{js,css,html,woff,woff2,png,svg,json,geojson,pmtiles}'],
+        globPatterns: ['**/*.{js,css,html,woff,woff2,png,svg,json,geojson}'],
         maximumFileSizeToCacheInBytes: 64 * 1024 * 1024,
         navigateFallback: BASE + 'index.html',
         // the on-device language model runtime (~6 MB) is optional: never precache it; its weights come from a CDN on request

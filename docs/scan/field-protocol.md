@@ -6,9 +6,9 @@ Nothing about scan accuracy may be claimed until this protocol has been run on r
 ## What is needed
 
 - A laser distance meter (accuracy 2 mm or better) and a steel tape for door widths.
-- Three Android phones that run the walk-round AR scan in Chrome: one low-end, one mid-range, one high-end. Note the
+- Three Android phones that run the walk-round depth scan in Chrome: one low-end, one mid-range, one high-end. Note the
   exact model, Android version, Chrome version and whether the scan reported "depth" or "rays".
-- Any other phone (including an iPhone) for the one-spot wall trace and the older methods (SCAN-17).
+- Any other phone for the corner scan.
 - Five rooms:
 
 | Room | Why |
@@ -26,21 +26,21 @@ Nothing about scan accuracy may be claimed until this protocol has been run on r
 3. Measure both diagonals (or enough of them to fix the shape of a room that is not a rectangle).
 4. Measure the clear width of every door and its distance from the nearest corner.
 5. Measure the ceiling height at two places.
-6. Type them into the app's field page (Scan → *Field test of the scanner*, or `/field`): wall lengths in order,
+6. Type them into the app's field page (Scan, *Accuracy test*, or `/field`): wall lengths in order,
    inside angles that are not 90° (for example `D=270` for the inside corner of an L), diagonals, doors (wall,
    distance from its first corner, clear width) and ceiling heights. The page builds the outline from them and says
    whether it closes and agrees with the diagonals; a gap of more than 5 cm means a reading or an angle is wrong.
-   It works out the floor area. Save the sheet (*Save the reference sheet*): it becomes the room's `reference.json`.
+   It works out the floor area. Save the sheet (*Save measurements*): it becomes the room's `reference.json`.
 
 ## Scans (three repeats per room, per phone, per method)
 
-1. Walk-round AR scan: on its start screen open *Field test of the scanner*, tick *Keep a raw recording* and type
+1. Walk-round depth scan: on its start screen open *Accuracy test*, tick *Keep a raw recording* and type
    the room and the phone model (both are remembered for the next scan). Every frame's camera position and depth
    readings are kept (no picture).
 2. Start the scan at the door, walk the room once clockwise at a normal pace, finish where you started.
-3. On the review screen do **not** correct anything. For the AR scan press *Save the raw recording*: the file is
+3. On the review screen do **not** correct anything. For the depth scan press *Save the raw recording*: the file is
    named `room-arscan-phone-time.wfscan.json`. For every method, also use the plan and save the plan file (More →
-   Save plan file), named `room-method-phone-repeat.json`, for example `classroom-sweep-iphone13-2.json`.
+   Save plan file), named `room-method-phone-repeat.json`, for example `classroom-corners-pixel8-2.json`.
 4. Note the lighting, anything unusual (mirrors, glass walls, people moving) and how long the scan took. Where the
    phone gives one, the recording also keeps its own estimate of the light once a second: one scan in a dim room
    (curtains drawn, one lamp) next to the same room lit sets the "too dark" threshold, which is a placeholder until
@@ -64,8 +64,7 @@ Nothing about scan accuracy may be claimed until this protocol has been run on r
 | Method | Target |
 |---|---|
 | Depth without LiDAR | Lengths within the larger of 8 cm or 2.5 %; area within 4 %; at least 85 % of doors found |
-| No AR (one-spot trace and older methods) | Lengths within 5 % after one calibration distance; area within 8 % |
-| LiDAR (native capture, Phase 4) | 95 % of lengths within the larger of 3 cm or 1 %; area within 2 %; at least 95 % of doors found, widths within 5 cm |
+| No AR (corner scan) | Lengths within 5 % after one calibration distance; area within 8 % |
 
 These targets were set before any measurement. If a target is missed it is the claim that changes, not the target.
 

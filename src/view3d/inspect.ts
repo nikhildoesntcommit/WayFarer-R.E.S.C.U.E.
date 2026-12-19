@@ -9,7 +9,6 @@ import { exitNames } from '../analysis/analyse';
 import { SIM } from '../constants';
 import { boundingBox, polygonArea } from '../utils/geo';
 import type { Plan, WallKind } from '../types';
-import { heightMeasured, MEASURED_LABEL, openingMeasured, wallMeasured } from '../scan/roomplan/measured';
 
 export type PickKind = 'wall' | 'door' | 'window' | 'furniture' | 'floor' | 'stairs' | 'ramp';
 
@@ -22,10 +21,12 @@ const WALL_KIND: Record<WallKind, string> = { solid: 'Solid wall', barrier: 'Hal
 const m = (v: number, d = 2) => `${v.toFixed(d)} m`;
 
 /** The text for one picked object; null if it is not in the plan. `level` is the model's level index. */
+const countOpenings = (kinds: string[]) => ['exit', 'door', 'window'].map((k) => [k, kinds.filter((x) => x === k).length] as const).filter(([, n]) => n).map(([k, n]) => `${n} ${k}${n > 1 ? 's' : ''}`).join(', ') || 'none';
+
 export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, level = 0): Inspected | null {
   const L = model.levels[level];
   const H = L?.heightM ?? DEFAULTS.levelHeightM;
-  const heightNote = plan.container?.heightM === undefined ? `${m(H)} (drawn: the plan records no height; the default)` : heightMeasured(plan) ? `${m(H)} (${MEASURED_LABEL})` : `${m(H)} (the level's height)`;
+  const heightNote = plan.container?.heightM === undefined ? `${m(H)} (assumed)` : m(H);
   if (kind === 'wall') {
     const pieces = (plan.wallSegments ?? []).filter((s) => s.id === id);
     if (!pieces.length) return null;
@@ -35,10 +36,10 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
     return {
       title: w.curve ? 'Curved wall' : WALL_KIND[w.kind ?? 'solid'],
       rows: [
-        ['Length', pieces.length === 1 && wallMeasured(plan, id) ? `${m(len)} (${MEASURED_LABEL})` : m(len)],
+        ['Length', m(len)],
         ['Thickness', `${m(w.thicknessM ?? SIM.wallThicknessM)}${w.thicknessM === undefined ? ' (default)' : ''}`],
         ['Height', heightNote],
-        ['Openings in it', openings.length ? openings.map((o) => (o.kind === 'door' ? (o.isExit ? 'exit' : 'door') : 'window')).join(', ') : 'none'],
+        ['Openings in it', countOpenings(openings.map((o) => (o.kind === 'door' ? (o.isExit ? 'exit' : 'door') : 'window')))],
       ],
     };
   }
@@ -50,11 +51,11 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
     return {
       title: name,
       rows: [
-        ['Clear width', openingMeasured(plan, id).span ? `${m(d.widthM)} (the opening, ${MEASURED_LABEL}; the clear width past the leaf can be smaller)` : m(d.widthM)],
+        ['Clear width', m(d.widthM)],
         ['Kind', DOOR_TYPES[d.doorType ?? 'opening'].label],
         ['Leads', d.isExit ? 'outside (a final exit)' : 'between rooms'],
-        ['Height drawn', `${m(o.headM)} (the plan records no door height)`],
-        ...(d.lockedFromS !== undefined ? [['Locked from', `T+${Math.round(d.lockedFromS)} s`] as [string, string]] : []),
+        ['Height', `${m(o.headM)} (assumed)`],
+        ...(d.lockedFromS !== undefined ? [['Locked from', `${Math.round(d.lockedFromS)} s after the alarm`] as [string, string]] : []),
       ],
     };
   }
@@ -65,9 +66,9 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
     return {
       title: 'Window',
       rows: [
-        ['Width', openingMeasured(plan, id).span ? `${m(w.widthM)} (${MEASURED_LABEL})` : m(w.widthM)],
-        ['Sill', w.sillM === undefined ? `${m(o.sillM)} (drawn: no sill height recorded)` : openingMeasured(plan, id).sill ? `${m(w.sillM)} (${MEASURED_LABEL})` : m(w.sillM)],
-        ['Head drawn', `${m(o.headM)} (the plan records no window head)`],
+        ['Width', m(w.widthM)],
+        ['Sill', w.sillM === undefined ? `${m(o.sillM)} (assumed)` : m(w.sillM)],
+        ['Top', `${m(o.headM)} (assumed)`],
       ],
     };
   }
@@ -82,7 +83,7 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
       title: label || 'Furniture',
       rows: [
         ['Footprint', `${m(bb.maxX - bb.minX)} × ${m(bb.maxY - bb.minY)}, ${polygonArea(poly).toFixed(2)} m²`],
-        plan.obstacleHeights?.[i] ? ['Height', m(plan.obstacleHeights[i]!)] : ['Height drawn', `${m(furnitureHeight(label, H))} (a guess from its name; the plan records no height)`],
+        plan.obstacleHeights?.[i] ? ['Height', m(plan.obstacleHeights[i]!)] : ['Height', `${m(furnitureHeight(label, H))} (assumed)`],
       ],
     };
   }
@@ -95,7 +96,7 @@ export function inspect(plan: Plan, model: Model3D, kind: PickKind, id: string, 
     title: z.label || (kind === 'stairs' ? 'Stairs' : 'Ramp'),
     rows: [
       ['Walking speed here', `${Math.round(z.speedFactor * 100)} % of level floor`],
-      ['Rise drawn', kind === 'stairs' ? `one storey, ${m(H)} (drawn; not recorded)` : `1 in 12 (drawn; not recorded)`],
+      ['Rise', kind === 'stairs' ? `one storey, ${m(H)} (assumed)` : '1 in 12 (assumed)'],
     ],
   };
 }

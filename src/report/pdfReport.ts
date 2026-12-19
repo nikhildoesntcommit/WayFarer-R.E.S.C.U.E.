@@ -7,9 +7,8 @@ import { describeEvidence } from '../ai/evidence';
 import { situationSummary } from '../ai/summary';
 import { exitLabels } from '../ai/rules';
 import type { BuildingAnalysis, Indicator } from '../analysis/analyse';
-import { ACCESS, APP, DOOR, PRE_MOVEMENT, WALKING_SPEED } from '../constants';
+import { ACCESS, APP, DOOR, PRE_MOVEMENT, RESPONSE_PRESETS, WALKING_SPEED } from '../constants';
 import VV from '../engine/vv/summary.json';
-import { INTENDED_USE } from '../intendedUse';
 import { planFileText } from '../model/load';
 import { scanQualityRows } from '../scan/scanInfo';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
@@ -62,7 +61,7 @@ const STATE: Record<Indicator['state'], { word: string; color: Rgb }> = {
   'not-assessed': { word: 'Not assessed', color: FAINT },
 };
 const SEVERITY: Record<Finding['severity'], Rgb> = { critical: DANGER, warning: CAUTION, note: SOFT };
-const RESPONSE: Record<string, string> = { drilled: 'drilled (people know the routine)', typical: 'typical', slow: 'slow (people are unsure or reluctant)' };
+const RESPONSE: Record<string, string> = { immediate: 'at once (everyone already knows to leave)', drilled: 'drilled (people know the routine)', typical: 'typical', slow: 'slow (people are unsure or reluctant)' };
 
 /** Round axis steps: 1, 2 or 5 times a power of ten. */
 function niceStep(range: number, count: number): number {
@@ -271,7 +270,6 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
       ['Approved by', signoff.approvedBy || ' ', ' '],
     ], { rowHeaders: true, size: 10 });
     doc.space(10);
-    doc.callout(INTENDED_USE.title, [INTENDED_USE.short], { color: CAUTION, size: 8.5 });
     first = false;
   }
 
@@ -313,7 +311,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     if (plan) {
       const items: Inline[] = [
         `${total.toLocaleString('en-IN')} people in ${plan.clusters.length} areas, placed at random inside their areas in every trial.`,
-        `Alarm at ${plan.alarmTimeSeconds} s. Response: ${RESPONSE[plan.response ?? 'typical'] ?? plan.response}. Reaction (pre-movement) times are drawn from a lognormal distribution with a median of ${PRE_MOVEMENT.median} s, cut at its 99th percentile.`,
+        `Alarm at ${plan.alarmTimeSeconds} s. Response: ${RESPONSE[plan.response ?? 'typical'] ?? plan.response}. Each room starts to move after a lognormal delay with a median of ${RESPONSE_PRESETS[plan.response ?? 'typical'].median} s, and each person in it after a further ${PRE_MOVEMENT.personMedian} s (median); both are cut at their 99th percentile.`,
         `Walking speeds on the level: adults ${WALKING_SPEED.adultMean} m/s, children ${WALKING_SPEED.childMean} m/s, older adults ${WALKING_SPEED.elderlyMean} m/s, wheelchair users ${WALKING_SPEED.wheelchairMean} m/s on average, varying from person to person.`,
         `Doors pass at most ${DOOR.specificFlowDefault} people per second per metre of usable width (SFPE), after ${DOOR.boundaryLayerPerSide} m is kept clear on each side.`,
         ...(plan.hazards.length ? plan.hazards.map((h) => `${h.kind === 'fire_origin' ? 'A fire starts' : h.kind === 'blocked_exit' ? `${exits[h.doorId ?? ''] ?? 'An exit'} is blocked` : 'An area is closed'} at ${h.activeAtSeconds} s.`) : ['No fire, blocked exit or closed area was marked.']),
@@ -437,7 +435,6 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
 
   if (want.has('limitations')) {
     section('limitations');
-    for (const p of INTENDED_USE.paragraphs) doc.para(p);
     const known = VV.cases.filter((c) => !c.met);
     doc.list([
       'Behaviour (reaction times, speeds, exit choice) uses textbook values; it has not been calibrated against drills of this building.',

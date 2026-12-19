@@ -19,11 +19,17 @@ export const WALKING_SPEED = {
   wheelchairMean: 0.7, wheelchairStdDev: 0.15, wheelchairMin: 0.3, wheelchairMax: 1.1,
 } as const;
 
+/**
+ * Reaction time, in two parts: the room's and the person's. People in one room hear the same alarm and see one
+ * another get up, so the room starts as one; only the second or two each person takes differs. The pre-evacuation database
+ * of Lovreglio, Kuligowski, Gwynne & Boyce (2019) records school drills by classroom for this reason: "the
+ * students belonging to the same classroom evacuate as a single group".
+ */
 export const PRE_MOVEMENT = {
-  median: 41, // s, calibrated so P(≤40s)≈49%, P(≤100s)≈90%
-  sigma: 0.7, // lognormal sigma
-  /** V4: the distribution is cut at its 99th percentile. An unbounded tail makes the last person out later and later as the
-   *  crowd grows, for no physical reason; engineering guidance describes pre-movement by its 1st and 99th percentiles. */
+  /** each person's own delay after their room starts to move: lognormal. ASSUMED, at the narrow end of what single-room drills show */
+  personMedian: 2.5,
+  personSigma: 0.6,
+  /** both distributions are cut at their 99th percentile: an unbounded tail makes the last person later as the crowd grows, for no physical reason */
   tailZ: 2.326,
 } as const;
 
@@ -93,14 +99,6 @@ export const CROWD = {
   shearShare: 0.3, // share of moving neighbours walking the opposite way that counts as counter-flow. ASSUMED
 } as const;
 
-export const BSI = {
-  rhoSafe: 2.0, // persons/m², project-defined threshold (Fruin LOS boundary)
-  rhoCritical: 3.5, // persons/m², USCG congestion threshold
-  jMax: 1.225, // persons/(m·s), Weidmann max specific flow
-  epsilon: 0.01,
-  flagDuration: 10, // s, density must exceed threshold this long
-} as const;
-
 export const SEEDS = {
   master: 42,
 } as const;
@@ -133,7 +131,7 @@ export const ROUTE = {
 
 // ---- Simulation numerics (not in the original table; named here so nothing is magic) ----
 export const SIM = {
-  dtS: 0.1, // s, time step (spec §6.5). VV-03: 0.1 and 0.05 agree within noise; at 0.2 the model breaks down (VALIDATION.md section 4), so no setting may offer a larger step
+  dtS: 0.1, // s, time step (spec §6.5). VV-03: 0.1 and 0.05 agree within noise (VALIDATION.md section 4); 0.2 is too coarse, so no setting offers it
   maxTimeS: 1200, // s: the SHORTEST time limit a run is given; the limit itself is chosen per plan (engine `timeLimitFor`), V3 used this for every plan
   maxTimeCapS: 4 * 3600, // s: the longest time limit chosen automatically
   timeLimitFactor: 2, // the automatic limit is this many times a generous hand estimate of the clearance time
@@ -155,26 +153,35 @@ export const SIM = {
   doorBandCells: 1.0, // cells either side of a wall centre-line that a door clears
 } as const;
 
+/** Floor-to-ceiling height. Used by the smoke model and the 3-D view when a plan records none. */
+export const ROOM_HEIGHT = { defaultM: 2.7, minM: 2, maxM: 20 } as const;
+
 /**
- * Fire and smoke (V3). Published relations, with assumptions marked.
- * - Heat release follows a t-squared design fire, Q = alpha t^2 (NFPA 72 / SFPE; 0.0469 kW/s^2 is "fast"), until the fuel limits it.
- * - The flaming area is Q divided by the heat release per unit area of burning furnishings.
- * - Smoke is carried by the ceiling jet: radial speed u = 0.195 Q^(1/3) H^(1/2) / r^(5/6) (Alpert 1972). The front is
- *   followed along walkable space, so it stops at walls and flows through open doors.
- * - Smoke slows walking (Jin 1978: roughly half speed in dense smoke) and harms by exposure time, like a fractional
- *   effective dose (ISO 13571): the dose rate is high next to the fire and falls with distance. ASSUMED values below.
+ * Fire and smoke: a t-squared design fire under a two-zone smoke model (engine/fire.ts). Sources beside each value.
+ * Values marked ASSUMED are judgements or are quoted from memory of their source; see docs/design-decisions.md.
  */
 export const FIRE = {
-  alphaKWs2: 0.0469,
+  alphaKWs2: 0.0469, // kW/s², the "fast" design fire of NFPA 72 and the SFPE Handbook
   peakKW: 5000, // ASSUMED: fuel-limited peak heat release of a room fire
-  hrrpuaKWm2: 500, // heat release per unit burning area of furnishings
-  ceilingHeightM: 3.0, // ASSUMED
-  smokeSpeedFactor: 0.5, // walking speed multiplier inside smoke
-  doseNearS: 60, // ASSUMED: seconds of exposure to incapacitate right at the fire
-  doseFarS: 600, // ASSUMED: seconds of exposure to incapacitate at the thin edge of the smoke
-  doseDecayM: 6, // m, how quickly the dose rate falls with distance from the fire
-  cueDelayS: 5, // people who are standing in smoke stop waiting and start moving after this
-  stepS: 0.5, // s, resolution of the front-tracking table
+  hrrpuaKWm2: 500, // ASSUMED: heat release per unit burning area of furnishings
+  radiativeFraction: 0.35, // ASSUMED: share of the heat that leaves the flames as radiation (0.3 to 0.4 for most fuels)
+  wallLoss: 0.5, // ASSUMED: share of the plume's heat that the ceiling and walls take up
+  heatOfCombustionKJkg: 20_000, // ASSUMED: mixed furnishings
+  sootYield: 0.07, // ASSUMED: kg of soot per kg burnt
+  coYield: 0.04, // ASSUMED: kg of carbon monoxide per kg burnt
+  extinctionM2kg: 8700, // m² per kg of soot, flaming wood and plastics (FDS User Guide, section on visibility)
+  doorHeadM: 2.0, // m, top of a doorway: smoke below this runs through it
+  lowestLayerM: 0.3, // m, the layer is not followed closer to the floor than this
+  headHeightM: 1.8, // m, smoke below this is breathed
+  untenableLayerC: 200, // °C, a layer this hot radiates about 2.5 kW/m² on the people below it
+  toleranceFlux: 2.5, // kW/m², radiant heat that bare skin tolerates for only about half a minute (Engineers Australia 2014, from SFPE data)
+  impassableFlux: 10, // kW/m², ASSUMED: nobody walks through heat above this
+  radiantDoseMin: 10, // (kW/m²)^(4/3) min to incapacitate. ASSUMED (SFPE Handbook value for serious injury, from memory)
+  firstFlameM: 0.15, // m, ASSUMED: flames smaller than this across do not yet catch the person beside them
+  minClearanceM: 0.5, // m, nobody steps closer than this to something burning
+  darknessSpeedMS: 0.3, // m/s, the slowest walk in thick smoke (Purser 2003)
+  cueDelayS: 5, // ASSUMED: s between noticing the fire and starting to leave, before the person's own delay
+  stepS: 0.5, // s, resolution of the front-tracking tables
   maxSmokeTimeS: 900, // s, smoke is followed for at most this long
 } as const;
 
@@ -224,7 +231,9 @@ export const CSM = {
  * Every sigma is ASSUMED (a judgement about how well the quantity is known), applied as a multiplier with median 1.
  */
 export const UNCERTAINTY = {
-  preMovementSigma: 0.3, // lognormal sigma of the per-trial multiplier on everyone's reaction time
+  preMovementSigma: 0.4, // lognormal sigma of the per-trial multiplier on everyone's reaction time: how far the school case means in Lovreglio et al. (2019) differ from one another
+  preMovementLo: 0.4, // ...and its limits
+  preMovementHi: 2.5,
   walkingSpeedSigma: 0.07, // normal sd of the per-trial multiplier on everyone's free walking speed
   doorFlowSigma: 0.1, // normal sd of the per-trial multiplier on door capacity
   timeGapSigma: 0.1, // normal sd of the per-trial multiplier on the time gap T
@@ -233,13 +242,17 @@ export const UNCERTAINTY = {
 } as const;
 
 /**
- * How quickly people start to move once the alarm sounds, as a user choice. The medians are ASSUMED scenario values of
- * the size published engineering guidance works with; they are not measurements of any particular building.
+ * How quickly a room starts to move once the alarm sounds, as a user choice. Medians and spreads follow the case
+ * studies in Lovreglio et al. (2019), table 12: `drilled` the quickest schools (case means 8 and 11 s), `typical` the sixteen
+ * primary and secondary school cases (mean of the case means 20 s), `slow` the libraries (log-logistic median 66 s). Sigma is the
+ * spread between rooms of one building; how quick the whole building is varies as well (UNCERTAINTY.preMovementSigma).
+ * `immediate` adds no room delay: everybody already knows they have to leave.
  */
 export const RESPONSE_PRESETS = {
-  drilled: { label: 'Drilled (regular fire drills, staff directing)', median: 25, sigma: 0.5 },
-  typical: { label: 'Typical (alarm bell, people know the building)', median: 41, sigma: 0.7 },
-  slow: { label: 'Slow (visitors, no staff, unclear alarm)', median: 90, sigma: 0.8 },
+  immediate: { label: 'At once', detail: 'Everyone already knows to leave', median: 0, sigma: 0 },
+  drilled: { label: 'Practised drill', detail: 'Staff or a teacher lead people out', median: 9, sigma: 0.3 },
+  typical: { label: 'Typical', detail: 'An alarm in a school or office', median: 18, sigma: 0.3 },
+  slow: { label: 'Slow', detail: 'Visitors, no staff, an unclear alarm', median: 66, sigma: 0.5 },
 } as const;
 export type ResponsePreset = keyof typeof RESPONSE_PRESETS;
 
@@ -377,12 +390,11 @@ export const MAP = {
   },
 } as const;
 
-/** Group behaviour. About 70 % of pedestrians move in groups, mostly pairs (Moussaïd, Perozo, Garnier, Helbing, Theraulaz 2010). The split below is that finding rounded; the gather time is ASSUMED. */
+/** Group behaviour. About 70 % of pedestrians move in groups, mostly pairs (Moussaïd, Perozo, Garnier, Helbing, Theraulaz 2010). The split below is that finding rounded. */
 export const GROUPS = {
   size1: 0.3,
   size2: 0.4,
   size3: 0.2, // size 4 takes the remaining 0.1
-  gatherS: 5, // s, extra time for companions to find each other before leaving
   spreadM: 1.0, // m, how far apart companions start
 } as const;
 
@@ -394,22 +406,16 @@ export const CONTOUR = {
 
 export const APP = {
   name: 'WayFarer R.E.S.C.U.E.',
-  version: '4.4.0',
+  version: '4.5.0',
   modelVersion: 'wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
-  disclaimer: 'A planning tool, not a certified safety assessment.',
-  /** The exhibition the project was made for: shown in Help (About) and on the Home footer, at the owner's wish (overrides DOC-07). */
+  /** The exhibition the project was made for: shown in Help (Exhibition details). */
   exhibition: {
     name: 'CBSE Science Exhibition 2026',
-    circular: 'CBSE Circular No. 69 (2026)',
     theme: 'STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat',
     subTheme: 'Mathematical Modelling and Computational Thinking',
     category: 'Category II (Classes 9–11)',
     school: 'Apeejay School, Saket, New Delhi',
     team: 'Nikhil Shukla and Hitarth Bisht (Class IX)',
-  },
-  history: {
-    authors: 'Nikhil Shukla and Hitarth Bisht',
-    origin: 'WayFarer R.E.S.C.U.E. began in 2026 as an entry to the CBSE Science Exhibition from Apeejay School, Saket, New Delhi (Mathematical Modelling and Computational Thinking). The build shown there is kept unchanged under the tag exhibition-2026; development has continued since, towards a validated planning tool.',
   },
 } as const;
 

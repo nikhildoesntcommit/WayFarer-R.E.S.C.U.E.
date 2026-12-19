@@ -30,9 +30,11 @@ describe('Monte Carlo pipeline', () => {
     expect(Array.from(c.exitTimes)).not.toEqual(Array.from(a.exitTimes));
   });
 
-  it('with realistic pre-movement the clearance is dominated by it (median 41 s)', () => {
+  it('in a small room most of the time is reaction, and it is well under a minute', () => {
     const plan = makeRoomPlan({ w: 10, h: 10, exits: [{ side: 'bottom', width: 1.2 }], clusters: [{ rect: [3, 2.5, 7, 4.5], people: 20 }] });
     const { result } = runMonteCarloSync(plan, 40, 42);
-    expect(result.p50).toBeGreaterThan(60);
+    expect(result.timeSplit!.react).toBeGreaterThan(result.timeSplit!.free);
+    expect(result.p50).toBeGreaterThan(20);
+    expect(result.p50).toBeLessThan(60);
   });
 });

@@ -1,7 +1,7 @@
 import type { Gfx } from '../components/PlanCanvas';
 import { COLOURS, label } from '../draw/render';
 import type { TraceFrame } from '../engine/agents';
-import type { FireHazard } from '../engine/hazards';
+import { flameRadius, heatRadius, type FireHazard } from '../engine/fire';
 import type { Grid } from '../engine/grid';
 import { FIRE } from '../constants';
 
@@ -10,43 +10,80 @@ const hexRgb = (hex: string): [number, number, number] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
+/** The state of a trial at any moment: positions between two recorded frames, so that people move smoothly. */
+export function frameAt(trace: readonly TraceFrame[] | null | undefined, t: number): TraceFrame | undefined {
+  if (!trace || trace.length === 0) return undefined;
+  let lo = 0;
+  let hi = trace.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (trace[mid]!.t <= t) lo = mid; else hi = mid - 1; }
+  const a = trace[lo]!;
+  const b = trace[lo + 1];
+  if (!b || t <= a.t) return a;
+  const w = Math.min(1, (t - a.t) / Math.max(1e-6, b.t - a.t));
+  const pos = new Float32Array(a.pos.length);
+  for (let i = 0; i < pos.length; i++) pos[i] = a.pos[i]! + (b.pos[i]! - a.pos[i]!) * w;
+  return { t, pos, status: a.status };
+}
+
+/** The slowest of 1x, 2x, 4x... at which a trial of `lastS` seconds plays in about a quarter of a minute. */
+export function playbackSpeed(lastS: number): number {
+  let x = 1;
+  while (lastS / x > 15 && x < 64) x *= 2;
+  return x;
+}
+
 let layerCanvas: HTMLCanvasElement | null = null;
 
-/** Flames (solid, in the danger colour) and smoke (grey, denser near the fire) at time t. Both follow walls and doors. */
+/** The fire at time t: smoke (faint under the ceiling, dark once it is down to head height), flames, and the heat nobody walks through. */
 export function drawFire(g: Gfx, grid: Grid | null, fires: FireHazard[], t: number): void {
-  if (!grid || fires.length === 0 || typeof document === 'undefined') return;
-  if (!fires.some((f) => t >= f.activeAt)) return;
+  if (!grid || typeof document === 'undefined') return;
+  const lit = fires.filter((f) => t >= f.activeAt);
+  if (lit.length === 0) return;
   const { rows, cols } = grid;
   if (!layerCanvas) layerCanvas = document.createElement('canvas');
   if (layerCanvas.width !== cols || layerCanvas.height !== rows) { layerCanvas.width = cols; layerCanvas.height = rows; }
   const lc = layerCanvas.getContext('2d');
   if (!lc) return;
   const img = lc.createImageData(cols, rows);
-  const [fr, fg, fb] = hexRgb(COLOURS.vermillion);
-  const [sr, sg, sb] = hexRgb(COLOURS.inkSoft);
+  const [sr, sg, sb] = hexRgb(COLOURS.ink);
   for (let i = 0; i < rows * cols; i++) {
-    let flame = false;
-    let smoke = false;
-    let near = Infinity;
-    for (const f of fires) {
-      if (t < f.activeAt) continue;
-      if (f.flameAt[i]! <= t) flame = true;
-      if (f.smokeAt[i]! <= t) { smoke = true; near = Math.min(near, f.dist[i]!); }
+    let alpha = 0;
+    for (const f of lit) {
+      if (f.ceilingAt[i]! > t) continue;
+      const L = f.layers[f.spaceOf[i]!];
+      const k = Math.min(FIRE.maxSmokeTimeS, Math.floor(t - f.activeAt));
+      const down = L ? 1 - L.heightM[k]! / Math.max(0.1, L.heightM[0]!) : 0;
+      alpha = Math.max(alpha, f.smokeAt[i]! <= t ? 120 + 60 * down : 14 + 70 * down);
     }
-    if (!flame && !smoke) continue;
+    if (alpha <= 0) continue;
     const row = (i / cols) | 0;
-    const col = i - row * cols;
-    const o = 4 * ((rows - 1 - row) * cols + col);
-    if (flame) { img.data[o] = fr; img.data[o + 1] = fg; img.data[o + 2] = fb; img.data[o + 3] = 235; }
-    else { img.data[o] = sr; img.data[o + 1] = sg; img.data[o + 2] = sb; img.data[o + 3] = Math.round(55 + 85 * Math.exp(-near / FIRE.doseDecayM)); }
+    const o = 4 * ((rows - 1 - row) * cols + (i - row * cols));
+    img.data[o] = sr; img.data[o + 1] = sg; img.data[o + 2] = sb; img.data[o + 3] = Math.round(alpha);
   }
   lc.putImageData(img, 0, 0);
   const a = g.w2s({ x: grid.originX, y: grid.originY + rows * grid.metresPerCell });
   const b = g.w2s({ x: grid.originX + cols * grid.metresPerCell, y: grid.originY });
-  g.ctx.save();
-  g.ctx.imageSmoothingEnabled = false;
-  g.ctx.drawImage(layerCanvas, a.x, a.y, b.x - a.x, b.y - a.y);
-  g.ctx.restore();
+  const { ctx } = g;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(layerCanvas, a.x, a.y, b.x - a.x, b.y - a.y);
+  for (const f of lit) {
+    const c = g.w2s({ x: f.x, y: f.y });
+    const s = t - f.activeAt;
+    ctx.strokeStyle = COLOURS.vermillion;
+    ctx.globalAlpha = 0.7;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(9, heatRadius(s) * g.scale), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = COLOURS.vermillion;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(5, flameRadius(s) * g.scale), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** Draw one animation frame of the preview run: people as dots, queues in brass, casualties as vermillion crosses. */
@@ -75,7 +112,7 @@ export function drawTraceFrame(g: Gfx, frame: TraceFrame | undefined): void {
     ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
     ctx.fill();
   }
-  label(g, `T+${Math.round(frame.t)} s`, g.s2w(56, 18), { colour: COLOURS.ink, size: 12 });
+  label(g, `${Math.round(frame.t)} s`, g.s2w(56, 18), { colour: COLOURS.ink, size: 12 });
 }
 
 export function countOut(frame: TraceFrame | undefined): { out: number; dead: number; total: number } {

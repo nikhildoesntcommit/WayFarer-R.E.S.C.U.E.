@@ -2,10 +2,11 @@
 import { CSM, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, ROUTE, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
 import type { GroupMix } from '../types';
 import { dexp } from '../utils/dmath';
-import type { SeededRandom } from '../utils/seeds';
+import { deriveSeed, SeededRandom } from '../utils/seeds';
 import { fieldAt } from './fields';
 import { moveBlocked } from './geometry';
 import { cellOfPoint } from './grid';
+import { spacesOf } from './spaces';
 import type { AgentSample, AgentSampling, SimContext, SimOptions, TrialParams } from './simTypes';
 
 type Kind = 'adult' | 'child' | 'elderly' | 'wheelchair';
@@ -17,20 +18,32 @@ const SPEED_PARAMS: Record<Kind, [number, number, number, number]> = {
   wheelchair: [WALKING_SPEED.wheelchairMean, WALKING_SPEED.wheelchairStdDev, WALKING_SPEED.wheelchairMin, WALKING_SPEED.wheelchairMax],
 };
 
-function pickKind(mix: GroupMix, u: number): Kind {
-  const total = mix.adult + mix.child + mix.elderly + mix.wheelchair;
-  if (total <= 0) return 'adult';
-  let acc = 0;
-  for (const k of ['adult', 'child', 'elderly', 'wheelchair'] as Kind[]) {
-    acc += mix[k] / total;
-    if (u < acc) return k;
-  }
-  return 'adult';
+/**
+ * How many of each kind an area holds: its mix, rounded so that the numbers add up (largest remainder). Drawing each
+ * person's kind at random instead would put a wheelchair user in one run in twenty-five of a two-person room with 2 %
+ * wheelchair users, and that one run would then decide the 95th percentile.
+ */
+export function kindCounts(mix: GroupMix, people: number): number[] {
+  const total = KINDS.reduce((t, k) => t + Math.max(0, mix[k]), 0);
+  if (total <= 0) return [people, 0, 0, 0];
+  const exact = KINDS.map((k) => (Math.max(0, mix[k]) / total) * people);
+  const out = exact.map((v) => Math.floor(v + 1e-9));
+  const byRemainder = exact.map((v, k) => ({ k, rest: v - out[k]! })).sort((a, b) => b.rest - a.rest || a.k - b.k);
+  for (let left = people - out.reduce((t, v) => t + v, 0), i = 0; left > 0; left--, i++) out[byRemainder[i % 4]!.k]!++;
+  return out;
+}
+
+/** The kinds of an area's people in random order. */
+function shuffledKinds(mix: GroupMix, people: number, rng: SeededRandom): Kind[] {
+  const list: Kind[] = [];
+  kindCounts(mix, people).forEach((n, k) => { for (let i = 0; i < n; i++) list.push(KINDS[k]!); });
+  for (let i = list.length - 1; i > 0; i--) { const j = rng.int(i + 1); const t = list[i]!; list[i] = list[j]!; list[j] = t; }
+  return list;
 }
 
 /**
  * Real crowds are not independent individuals: about 70 % of pedestrians move in groups, mostly pairs (Moussaïd et al. 2010).
- * Companions start together, wait for the slowest to be ready, walk at the pace of the slowest and leave by the same exit
+ * Companions wait for the slowest of them to be ready, walk at the pace of the slowest and leave by the same exit
  * (families, friends, a teacher with pupils). Draws are made in a fixed order so that paired runs stay paired.
  */
 /**
@@ -47,9 +60,11 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
       const lead = out[i]!;
       let slowest = lead.freeSpeed;
       let latest = lead.preMovementDelay;
+      let slowestOwn = lead.ownDelay ?? 0;
       for (let k = 1; k < size; k++) {
         slowest = Math.min(slowest, out[i + k]!.freeSpeed);
         latest = Math.max(latest, out[i + k]!.preMovementDelay);
+        slowestOwn = Math.max(slowestOwn, out[i + k]!.ownDelay ?? 0);
       }
       // a group with a wheelchair user goes the way the wheelchair can go
       const chairMember = ctx.narrowForChair ? out.slice(i, i + size).find((a) => a.kind === 3 && a.exitIdx >= 0) : undefined;
@@ -57,7 +72,7 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
       for (let k = 0; k < size; k++) {
         const a = out[i + k]!;
         a.freeSpeed = slowest;
-        a.preMovementDelay = noPre ? a.preMovementDelay : latest + GROUPS.gatherS;
+        if (!noPre) { a.preMovementDelay = latest; a.ownDelay = slowestOwn; }
         if (k > 0) {
           a.startCell = lead.startCell;
           const dx = (rng.next() - 0.5) * GROUPS.spreadM;
@@ -97,25 +112,31 @@ function companionSpot(ctx: SimContext, areaCells: Set<number>, lx: number, ly: 
   return { x: lx, y: ly };
 }
 
-const clampU = (v: number): number => Math.min(UNCERTAINTY.clampHi, Math.max(UNCERTAINTY.clampLo, v));
+const clampU = (v: number, lo: number = UNCERTAINTY.clampLo, hi: number = UNCERTAINTY.clampHi): number => Math.min(hi, Math.max(lo, v));
 
 export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOptions = {}): AgentSample {
   const { grid, plan } = ctx;
   // the trial's own draw of the uncertain inputs comes first, so it is the same whatever else is switched on or off
   const drawn: TrialParams = {
-    preMovement: clampU(dexp(UNCERTAINTY.preMovementSigma * rng.normal())),
+    preMovement: clampU(dexp(UNCERTAINTY.preMovementSigma * rng.normal()), UNCERTAINTY.preMovementLo, UNCERTAINTY.preMovementHi),
     speed: clampU(1 + UNCERTAINTY.walkingSpeedSigma * rng.normal()),
     doorFlow: clampU(1 + UNCERTAINTY.doorFlowSigma * rng.normal()),
     timeGap: clampU(1 + UNCERTAINTY.timeGapSigma * rng.normal()),
   };
   const params: TrialParams = opts.noParamUncertainty ? { preMovement: 1, speed: 1, doorFlow: 1, timeGap: 1 } : (opts.trialParams ?? drawn);
-  const response = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? { median: PRE_MOVEMENT.median, sigma: PRE_MOVEMENT.sigma };
+  const response = RESPONSE_PRESETS[plan.response ?? 'typical'] ?? RESPONSE_PRESETS.typical;
+  // One reaction time per room and trial, from a stream of its own, so that a change elsewhere leaves a room's draw alone.
+  const rooms = spacesOf(grid);
+  const roomStream = Math.floor(rng.next() * 4294967296);
+  const roomDelay = Array.from({ length: rooms.count + 1 }, (_, s) =>
+    (response.median > 0 ? new SeededRandom(deriveSeed(roomStream, s)).lognormalCapped(response.median, response.sigma, PRE_MOVEMENT.tailZ) * params.preMovement : 0));
   const T0 = ctx.hazards.epochs[0]!.T;
   const m = grid.metresPerCell;
   const out: AgentSample = [];
   out.params = params;
   ctx.clusters.forEach((cl, ci) => {
     const clusterStart = out.length;
+    const kinds = shuffledKinds(cl.mix, cl.people, rng);
     for (let k = 0; k < cl.people; k++) {
       if (cl.cells.length === 0) {
         out.push({ clusterId: cl.id, clusterIdx: ci, startCell: { row: 0, col: 0 }, x: 0, y: 0, freeSpeed: WEIDMANN.v0, preMovementDelay: 0, exitChoice: '', exitIdx: -1, perceive: [], replans: false, radius: CSM.radius.adult });
@@ -143,10 +164,11 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
         x = cx - ox; y = cy - oy;
         if (moveBlocked(grid.solid, cx, cy, x, y)) { x = cx; y = cy; }
       }
-      const kind = pickKind(cl.mix, rng.next());
+      const kind = kinds[k]!;
       const [mean, sd, lo, hi] = SPEED_PARAMS[kind];
       const freeSpeed = rng.truncatedNormal(mean, sd, lo, hi) * params.speed;
-      const delay = opts.noPreMovement ? 0 : rng.lognormalCapped(response.median, response.sigma, PRE_MOVEMENT.tailZ) * params.preMovement;
+      const own = opts.noPreMovement ? 0 : rng.lognormalCapped(PRE_MOVEMENT.personMedian, PRE_MOVEMENT.personSigma, PRE_MOVEMENT.tailZ);
+      const delay = opts.noPreMovement ? 0 : roomDelay[rooms.spaceOf[idx]! + 1]! + own;
       // Always draw the same random numbers, so a static and a dynamic run of one seed are paired.
       const perceiveRaw = ctx.exitIds.map(() => rng.lognormal(1, ROUTE.perceptionSigma));
       const replanRoll = rng.next();
@@ -167,7 +189,7 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
       const replans = !staticMode && !forced && replanRoll < ROUTE.replannerShare;
       out.push({
         clusterId: cl.id, clusterIdx: ci, startCell: { row, col }, x, y, freeSpeed,
-        preMovementDelay: plan.alarmTimeSeconds + delay,
+        preMovementDelay: plan.alarmTimeSeconds + delay, ownDelay: own,
         exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans, radius: CSM.radius[kind], kind: KINDS.indexOf(kind),
       });
     }
