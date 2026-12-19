@@ -32,6 +32,7 @@ proves it where one applies.
 - **The room can be edited in 3D straight after the scan**: ceiling height, furniture, people and exits.
 
 ### Changed
+- A new icon: the W of WayFarer as a route out of a room.
 - Home opens with a room that empties while you watch, with sliders for people, size, door and fire.
 - Science is a full explainer with ten working figures and typeset equations. The presenter is gone.
 - Help is rewritten, with seven real-world tests to carry out and the app's prediction for each.

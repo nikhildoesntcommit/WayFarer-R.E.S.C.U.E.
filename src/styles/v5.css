@@ -22,10 +22,7 @@ h1 { text-transform: none; letter-spacing: -0.02em; }
   background: var(--ink); color: #dfe5ee; padding: 18px 12px 14px; overflow-y: auto;
 }
 .side-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; color: #fff; text-decoration: none; }
-.logo-mark {
-  width: 36px; height: 36px; border-radius: 10px; background: var(--signal); color: var(--ink); flex: none;
-  display: grid; place-items: center; font-weight: 800; font-size: 1.15rem; letter-spacing: -0.04em;
-}
+.logo-mark { width: 40px; height: 40px; flex: none; }
 .side-brand-text { display: flex; flex-direction: column; line-height: 1.1; }
 .side-brand-text strong { font-size: 1.05rem; }
 .side-brand-text small { font-family: var(--font-mono); font-size: 0.72rem; color: var(--signal); letter-spacing: 0.08em; }
