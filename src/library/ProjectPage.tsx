@@ -82,7 +82,7 @@ export function ProjectPage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <Link className="btn small" to="/">← Library</Link>
+        <Link className="btn small" to="/">Plans</Link>
         <h2>{project.name}: scenarios</h2>
         <button className="btn primary" disabled={!!batch || project.scenarios.every((s) => s.current)} onClick={runAll} data-testid="run-all">Run all out of date</button>
       </header>

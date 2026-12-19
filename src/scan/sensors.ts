@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { aimFromSamples, headingDeg, HOLD_STILL_THRESHOLD, motionVariance, type AimSample } from './geometry';
+import { aimFromSamples, cameraAim, HOLD_STILL_THRESHOLD, motionVariance, type AimSample } from './geometry';
 
 export interface Orientation {
   beta: number;
   gamma: number;
   alpha: number;
+  /** where the back camera points: degrees clockwise, from wherever the readings started */
   heading: number;
+  /** the camera's tilt as if the phone had no roll: 90 is level, less is down */
+  pitch: number;
   /** true once at least one event with real values arrived */
   live: boolean;
-  /** the compass is absolute (iOS webkitCompassHeading or Chrome's deviceorientationabsolute) */
+  /** the direction comes from the compass, because this browser gives nothing else */
   absolute: boolean;
 }
 
@@ -21,7 +24,7 @@ type IOSPermission = { requestPermission?: () => Promise<'granted' | 'denied' | 
  * the camera view); `stillVariance` and `live` are sampled into state at 4 Hz.
  */
 export function useSensors() {
-  const orient = useRef<Orientation>({ beta: 90, gamma: 0, alpha: 0, heading: 0, live: false, absolute: false });
+  const orient = useRef<Orientation>({ beta: 90, gamma: 0, alpha: 0, heading: 0, pitch: 90, live: false, absolute: false });
   const accel = useRef<number[]>([]);
   const history = useRef<AimSample[]>([]);
   const [motion, setMotion] = useState<MotionState>('idle');
@@ -33,23 +36,17 @@ export function useSensors() {
     attached.current = true;
     const onOrient = (e: DeviceOrientationEvent, abs: boolean) => {
       if (e.beta === null || e.alpha === null) return;
-      const compass = (e as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
-      const isAbs = abs || e.absolute === true || typeof compass === 'number';
-      // a relative event must not overwrite an absolute heading once we have one
-      if (!isAbs && orient.current.absolute) {
-        orient.current = { ...orient.current, beta: e.beta, gamma: e.gamma ?? 0 };
-        return;
-      }
-      orient.current = {
-        beta: e.beta,
-        gamma: e.gamma ?? 0,
-        alpha: e.alpha,
-        heading: headingDeg(e.alpha, compass),
-        live: true,
-        absolute: isAbs,
-      };
+      // A room's shape needs the turn from one corner to the next, not north. The gyroscope gives that to about a degree
+      // over a minute; a compass indoors is pulled by steel and wiring by an amount that changes with direction, and that
+      // turns a rectangle into a parallelogram. So the compass (absolute) readings are used only if there are no others.
+      const isAbs = abs || e.absolute === true;
+      if (isAbs && orient.current.live && !orient.current.absolute) return;
+      if (!isAbs && orient.current.absolute) history.current = [];
+      const gamma = e.gamma ?? 0;
+      const aim = cameraAim(e.alpha, e.beta, gamma);
+      orient.current = { beta: e.beta, gamma, alpha: e.alpha, heading: aim.azimuthDeg, pitch: 90 - aim.belowDeg, live: true, absolute: isAbs };
       const now = performance.now();
-      history.current.push({ t: now, beta: e.beta, heading: orient.current.heading });
+      history.current.push({ t: now, beta: orient.current.pitch, heading: aim.azimuthDeg });
       while (history.current.length > 0 && now - history.current[0]!.t > 1000) history.current.shift();
     };
     window.addEventListener('deviceorientationabsolute', (e) => onOrient(e as DeviceOrientationEvent, true));

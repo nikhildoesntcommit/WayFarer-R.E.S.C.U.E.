@@ -20,7 +20,7 @@ describe('what changed and what it did (RES-07)', () => {
     const text = planChanges(base, b);
     expect(text).toContain('Exit A was widened from 0.80 m to 1.60 m.');
     expect(text).toContain('Hall: 80 people before, 60 after.');
-    expect(text.join(' ')).toMatch(/Reaction to the alarm: Typical before, Drilled after/);
+    expect(text.join(' ')).toMatch(/Reaction to the alarm: Typical before, Practised drill after/);
     expect(text.join(' ')).not.toMatch(/\b(a|b|hall)\b(?![a-z])/);
     expect(planChanges(base, structuredClone(base))).toEqual([]);
   });

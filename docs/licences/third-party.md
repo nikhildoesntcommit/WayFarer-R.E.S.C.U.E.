@@ -8,10 +8,8 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 
 | Package | Version | Licence |
 |---|---|---|
-| @capacitor/core | 9.1.1 | MIT |
 | @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 |
 | @fontsource/ibm-plex-sans | 5.3.0 | OFL-1.1 |
-| @fontsource/ibm-plex-serif | 5.3.0 | OFL-1.1 |
 | @mapbox/geojson-rewind | 0.5.2 | ISC |
 | @mapbox/jsonlint-lines-primitives | 2.0.3 | MIT |
 | @mapbox/point-geometry | 0.1.0 | ISC |
@@ -31,14 +29,12 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 | @types/geojson | 7946.0.16 | MIT |
 | @types/geojson-vt | 3.2.5 | MIT |
 | @types/har-format | 1.2.16 | MIT |
-| @types/leaflet | 1.9.22 | MIT |
 | @types/mapbox__point-geometry | 0.1.4 | MIT |
 | @types/mapbox__vector-tile | 1.3.4 | MIT |
 | @types/pbf | 3.0.5 | MIT |
 | @types/supercluster | 7.1.3 | MIT |
 | @webgpu/types | 0.1.74 | BSD-3-Clause |
 | earcut | 3.2.4 | ISC |
-| fflate | 0.8.3 | MIT |
 | geojson-vt | 4.0.3 | ISC |
 | get-stream | 6.0.1 | MIT |
 | gl-matrix | 3.4.4 | MIT |
@@ -57,7 +53,6 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 | minimist | 1.2.8 | MIT |
 | murmurhash-js | 1.0.0 | MIT |
 | pbf | 3.3.0 | BSD-3-Clause |
-| pmtiles | 3.2.1 | BSD-3-Clause |
 | potpack | 2.1.0 | ISC |
 | protocol-buffers-schema | 3.6.1 | MIT |
 | quickselect | 2.0.0 | ISC |
@@ -78,7 +73,7 @@ are under Creative Commons Attribution 4.0 (`docs/LICENSE.md`).
 | which | 4.0.0 | ISC |
 | zustand | 4.5.7 | MIT |
 
-69 packages. Development tools (compiler, test runners, linters) are not listed because they are not distributed.
+64 packages. Development tools (compiler, test runners, linters) are not listed because they are not distributed.
 
 ## Data bundled with the application (public/data)
 
@@ -95,7 +90,8 @@ All of this is the fallback data tier described in the README. It is replaced by
 
 | Item | Where it is used | Source | Licence | Status |
 |---|---|---|---|---|
-| IBM Plex Sans, Serif and Mono | All interface text | @fontsource packages (IBM) | SIL Open Font License 1.1 | Read from the package metadata |
+| IBM Plex Sans and Mono | All interface text | @fontsource packages (IBM) | SIL Open Font License 1.1 | Read from the package metadata |
+| STIX Two Math, cut down to the symbols used (src/science/stix-two-math.woff2) | Equations | STIX Fonts Project (docs/licences/stix-two-math.txt) | SIL Open Font License 1.1 | Read from the font's licence file |
 
 ## Models
 

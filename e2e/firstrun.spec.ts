@@ -2,19 +2,25 @@ import { expect, test } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] } }); // a device that has never opened the app
 
-test('first run: the statement of intended use is shown once, must be acknowledged, and is not shown again', async ({ page }) => {
+test('first run: the app opens ready to use, with nothing in the way; the safety warning is in Help only', async ({ page }) => {
   await page.goto('/');
-  const notice = page.getByTestId('intended-use');
-  await expect(notice).toContainText('planning aid');
-  await expect(notice).toContainText('not a certification');
-  await expect(notice).toContainText('not yet been compared with real evacuations');
-  await page.getByTestId('intended-use-ok').click();
-  await expect(notice).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole('link', { name: /Draw a layout/i })).toBeVisible();
-  await expect(page.getByTestId('intended-use')).toHaveCount(0);
-  // it stays available: Help carries the same text
+  await expect(page.getByTestId('room-trial')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('tour')).toHaveCount(0);
+  await expect(page.getByTestId('home')).not.toContainText(/cannot certify/i);
   await page.goto('/help');
-  await page.getByTestId('help-tab-build').click().catch(() => undefined);
-  await expect(page.getByTestId('help-intended-use').first()).toContainText('planning aid');
+  await expect(page.getByTestId('help-intended-use')).toContainText('cannot certify that a building is safe');
+});
+
+test('the room on Home answers with a time, and more people make it longer', async ({ page }) => {
+  await page.goto('/');
+  const answer = page.getByTestId('trial-answer');
+  const seconds = async () => Number(/Usually (\d+) seconds/.exec((await answer.textContent()) ?? '')?.[1] ?? NaN);
+  await expect.poll(seconds, { timeout: 60_000 }).toBeGreaterThan(20);
+  const before = await seconds();
+  await page.getByTestId('trial-people').fill('70');
+  await expect.poll(seconds, { timeout: 60_000 }).toBeGreaterThan(before + 10);
+  await page.getByTestId('trial-edit').click();
+  await page.waitForURL('**/scan/setup');
+  await expect(page.getByTestId('setup-people')).toHaveValue('70');
 });

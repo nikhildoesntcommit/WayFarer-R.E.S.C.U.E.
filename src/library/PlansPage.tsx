@@ -20,7 +20,6 @@ import { loadPlan } from '../model/load';
 const UNDO_KEEP_MS = 7 * 24 * 3600 * 1000;
 
 const fmtTime = (s: number) => (s < 120 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
-const fmtSize = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} kB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 const fmtDate = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** MODEL-05, PLAT-01: the project library. */
@@ -85,7 +84,7 @@ export function PlansPage() {
     try {
       const { name, bytes } = await exportProject(p.projectId, APP.version);
       downloadText(`${name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'project'}.wayfarer`, bytes, 'application/zip');
-    } catch (e) { window.alert(`The project could not be exported: ${e instanceof Error ? e.message : String(e)}`); }
+    } catch (e) { window.alert(`The plan could not be exported: ${e instanceof Error ? e.message : String(e)}`); }
   };
   const importFile = async (f: File) => {
     try {
@@ -104,15 +103,13 @@ export function PlansPage() {
       <main className="page" aria-label="Your plans">
         <div className="page-head">
           <div>
-            <p className="eyebrow">Saved on this device</p>
-            <h1>Your plans</h1>
-            <p>Every building, room and region you have made, with its last result. Nothing is sent anywhere.</p>
+            <h1>Plans</h1>
           </div>
-          <Link to="/" className="btn">+ New plan</Link>
+          <Link to="/" className="btn">New plan</Link>
         </div>
         <TemplateGallery />
         <div className="library-head">
-          <h2 className="section-title">Your projects</h2>
+          <h2 className="section-title">Saved on this device</h2>
           <button className="btn small" onClick={() => fileRef.current?.click()} data-testid="open-project-file">Open a project file…</button>
           <input ref={fileRef} type="file" accept=".wayfarer,application/zip" hidden data-testid="open-project-input" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ''; }} />
           {(projects?.length ?? 0) > 0 ? (
@@ -128,7 +125,7 @@ export function PlansPage() {
         {failed ? <p className="danger" role="alert">This browser is not letting the app read its storage, so saved projects cannot be listed.</p> : null}
         {projects === null ? <p className="muted" role="status">Loading your projects…</p> : null}
         {projects !== null && projects.length === 0 && !failed ? (
-          <p className="muted" data-testid="library-empty">Nothing saved yet. Every plan you make is kept here on this device, with its results; nothing is sent anywhere.</p>
+          <p className="muted" data-testid="library-empty">Nothing saved yet. Plans you make are kept here.</p>
         ) : null}
         <ul className="library" data-testid="library">
           {shown.map((p) => {
@@ -142,13 +139,13 @@ export function PlansPage() {
                 <div className="project-body">
                   <h3><button className="linklike" onClick={() => open(base.plan)} data-testid="project-name">{p.name}</button></h3>
                   <p className="muted small">
-                    Edited {fmtDate(p.updatedAt)} · {fmtSize(p.sizeBytes)} · {p.scenarios.length} scenario{p.scenarios.length === 1 ? '' : 's'}
-                    {base.plan.id === current?.id ? <> · <strong>open now</strong></> : null}
+                    Edited {fmtDate(p.updatedAt)}{p.scenarios.length > 1 ? `, ${p.scenarios.length} scenarios` : ''}
+                    {base.plan.id === current?.id ? <>, <strong>open now</strong></> : null}
                   </p>
                   <p className="small" data-testid="project-status">
                     {last ? (
                       base.current
-                        ? <>Last out by <strong>{fmtTime(last.p95)}</strong> in 95 of 100 trials · {last.runs} trials{last.notOut > 0 ? <span className="danger"> · {last.notOut.toFixed(1)} not out</span> : null}</>
+                        ? <>Usually empty after <strong>{fmtTime(last.p50)}</strong>, one time in twenty after {fmtTime(last.p95)}{last.notOut > 0 ? <span className="danger">. On average {last.notOut.toFixed(1)} not out</span> : null}</>
                         : <span className="warn-text">Result out of date: the plan has changed since it was run</span>
                     ) : <span className="muted">Not run yet</span>}
                   </p>

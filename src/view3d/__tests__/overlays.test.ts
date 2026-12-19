@@ -51,6 +51,10 @@ describe('results drawn in 3-D (RES-17, A5)', () => {
     const early = smokeAt(fire, 20)!, late = smokeAt(fire, 300)!;
     expect(early.cells).toBeGreaterThan(0);
     expect(late.cells).toBeGreaterThan(early.cells);
-    for (let i = 0; i < early.reached.length; i++) if (early.reached[i]) expect(late.reached[i]).toBe(1);
+    for (const s of early.sheets) {
+      const l = late.sheets.find((q) => q.space === s.space)!;
+      expect(l.heightM).toBeLessThan(s.heightM);
+      for (let i = 0; i < s.reached.length; i++) if (s.reached[i]) expect(l.reached[i]).toBe(1);
+    }
   });
 });

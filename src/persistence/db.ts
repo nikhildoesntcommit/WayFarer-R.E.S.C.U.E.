@@ -183,15 +183,6 @@ export async function loadLastPlan(): Promise<Plan | null> {
   return null;
 }
 
-export async function listPlans(): Promise<Plan[]> {
-  const all = await (await db()).getAllFromIndex('plans', 'by-updated');
-  return all.reverse();
-}
-
-export async function deletePlan(id: string): Promise<void> {
-  await (await db()).delete('plans', id);
-}
-
 export async function saveScenario(s: MapScenario): Promise<void> {
   await (await db()).put('scenarios', s);
 }

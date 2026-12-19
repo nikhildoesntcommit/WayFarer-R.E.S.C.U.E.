@@ -7,7 +7,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildModel, type LevelInput, type Part } from './geometry';
-import { dollhouseFaded, glide, levelLift, levelShown } from './camera';
+import { dollhouseFaded, glide, levelLift, levelShown, fitDistance } from './camera';
 import { areaRoutes, smokeAt } from './overlays';
 import { inspect } from './inspect';
 import type { PickKind } from './inspect';
@@ -44,7 +44,7 @@ export interface Overlay3D {
   result?: SimulationResult;
   /** draw each people area's route to the exit most of its people used */
   routes?: boolean;
-  /** draw the smoke the model has spread by this time (s after the alarm), as a sheet under the ceiling */
+  /** draw the flames and the underside of the smoke at this time (s) */
   smokeAtS?: number;
 }
 
@@ -220,11 +220,19 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     const span = Math.max(4, model.max.x - model.min.x, model.max.y - model.min.y);
     const half = span / 2;
     const camera = new THREE.PerspectiveCamera(40, 1, 0.05, span * 20);
-    const homePos = new THREE.Vector3(c.x - span * 0.55, c.y + span * 0.9, c.z + span * 0.95);
-    camera.position.copy(homePos);
+    const boxHalf: [number, number, number] = [Math.max(2, model.max.x - model.min.x) / 2, Math.max(1, model.max.z - model.min.z) / 2, Math.max(2, model.max.y - model.min.y) / 2];
+    const homePos = () => {
+      const d = new THREE.Vector3(-0.39, 0.64, 0.66).normalize();
+      return c.clone().addScaledVector(d, fitDistance(boxHalf, [d.x, d.y, d.z], camera.fov, frame.w / Math.max(1, frame.h)));
+    };
+    // the part of the view that nothing is drawn over: the building is framed in it
+    const frame = { w: 1, h: 1, pad: 0 };
+    let touched = !!eye.current;
+    camera.position.copy(homePos());
     const controls = new OrbitControls(camera, canvas);
     controls.target.copy(c);
     if (eye.current) { camera.position.copy(eye.current.pos); controls.target.copy(eye.current.target); }
+    controls.addEventListener('start', () => { touched = true; });
     controls.enableDamping = !still;
     controls.maxPolarAngle = Math.PI / 2 - 0.02;
     controls.minDistance = 1;
@@ -238,11 +246,17 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     let w = 0, h = 0;
     const size = () => {
       const r = el.getBoundingClientRect();
-      if (Math.round(r.width) === w && Math.round(r.height) === h) return;
+      const panel = el.querySelector<HTMLElement>('.view3d-inspect');
+      // a panel as wide as the view (a phone) hides its lower part; it only grows, so that picking something does not move the view
+      const pad = editable.current && panel && panel.offsetWidth > 0.8 * r.width ? Math.min(0.45 * r.height, Math.max(frame.pad, panel.offsetHeight)) : 0;
+      if (Math.round(r.width) === w && Math.round(r.height) === h && pad === frame.pad) return;
       w = Math.max(1, Math.round(r.width)); h = Math.max(1, Math.round(r.height));
+      frame.w = w; frame.h = Math.max(1, h - pad); frame.pad = pad;
       renderer.setSize(w, h, false);
-      camera.aspect = w / h;
+      camera.aspect = frame.w / frame.h;
+      if (pad > 0) camera.setViewOffset(w, frame.h, 0, 0, w, h); else camera.clearViewOffset();
       camera.updateProjectionMatrix();
+      if (!touched) { camera.position.copy(homePos()); controls.update(); }
     };
 
     // dollhouse: walls between the camera and the rooms fade
@@ -458,8 +472,8 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         highlight(m);
       },
       centre: () => ({ x: controls.target.x, y: -controls.target.z }),
-      top: () => moveTo(new THREE.Vector3(c.x, c.y + span * 1.6, c.z + 0.001), c.clone()),
-      home: () => moveTo(homePos.clone(), c.clone()),
+      top: () => { touched = true; moveTo(new THREE.Vector3(c.x, c.y + fitDistance(boxHalf, [0, 1, 0], camera.fov, frame.w / frame.h), c.z + 0.001), c.clone()); },
+      home: () => { touched = false; moveTo(homePos(), c.clone()); },
       setDollhouse: () => { dirty = true; },
       setLevels: (chosen, ex) => {
         levels.forEach((g, k) => { g.visible = levelShown(k, chosen); g.position.y = levelLift(k, ex, storey); });
@@ -482,7 +496,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
       });
       renderer.dispose();
-      eye.current = editable.current && model.parts.length ? { pos: camera.position.clone(), target: controls.target.clone() } : null;
+      eye.current = touched && editable.current && model.parts.length ? { pos: camera.position.clone(), target: controls.target.clone() } : null;
       canvas.remove();
       live.current = null;
     };
@@ -507,7 +521,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       <div className="view3d-tools seg" role="group" aria-label="3-D view">
         <button className="btn small" onClick={() => live.current?.top()} data-testid="view3d-top" title="Look straight down, as on the plan">Top</button>
         <button className="btn small" onClick={() => live.current?.home()} data-testid="view3d-home" title="Back to the first view">Reset</button>
-        <button className={`btn small ${dollhouse ? 'active' : ''}`} aria-pressed={dollhouse} onClick={() => setDollhouse((d) => !d)} data-testid="view3d-dollhouse" title="Fade the walls between you and the rooms">Dollhouse</button>
+        <button className={`btn small ${dollhouse ? 'active' : ''}`} aria-pressed={dollhouse} onClick={() => setDollhouse((d) => !d)} data-testid="view3d-dollhouse" title="Fade the walls between you and the rooms">See inside</button>
         <button className="btn small" onClick={() => void save('glb')} data-testid="view3d-save-glb" title="The building as a glTF file (.glb), in metres, for 3-D tools">glTF</button>
         <button className="btn small" onClick={() => void save('usdz')} data-testid="view3d-save-usdz" title="The building as a USDZ file at 1:50; on an iPhone it opens in AR so you can place it on a table">USDZ (AR)</button>
         {saving ? <span className="muted" role="status" data-testid="view3d-saving">{saving}</span> : null}
@@ -521,7 +535,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
           </>
         ) : null}
       </div>
-      <div className="view3d-inspect" role="status" aria-live="polite" data-testid="view3d-inspect">
+      <div className={`view3d-inspect ${!about && !editable.current ? 'idle' : ''}`} role="status" aria-live="polite" data-testid="view3d-inspect">
         {about ? (
           <>
             <div className="view3d-inspect-head"><strong>{about.title}</strong><button className="btn small" aria-label="Close" onClick={() => { setPicked(null); live.current?.markDirty(); }}>×</button></div>
@@ -590,24 +604,29 @@ function overlayGroupOf(o: Overlay3D, plan: Plan, model: ReturnType<typeof build
   if (o.routes && o.result) for (const r of areaRoutes(plan, o.result)) g.add(ribbon(r.points, 0.12, z0 + 0.04, COLOURS.brass));
   if (o.smokeAtS !== undefined) {
     const sm = smokeAt(plan, o.smokeAtS);
-    if (sm && sm.cells > 0) {
-      const { frame: f } = sm;
+    for (const sheet of sm?.sheets ?? []) {
+      const { frame: f } = sm!;
       const c = document.createElement('canvas');
       c.width = f.cols; c.height = f.rows;
       const x = c.getContext('2d');
-      if (x) {
-        const img = x.createImageData(f.cols, f.rows);
-        for (let i = 0; i < sm.reached.length; i++) {
-          if (!sm.reached[i]) continue;
-          const r = Math.floor(i / f.cols), col = i % f.cols;
-          const p = 4 * ((f.rows - 1 - r) * f.cols + col);
-          img.data[p] = 70; img.data[p + 1] = 74; img.data[p + 2] = 82; img.data[p + 3] = 150;
-        }
-        x.putImageData(img, 0, 0);
-        const m = picture(c, f.originX, f.originY, f.originX + f.cols * f.metresPerCell, f.originY + f.rows * f.metresPerCell, z0 + H - 0.05, { nearest: true });
-        m.userData = { kind: 'smoke', cells: sm.cells };
-        g.add(m);
+      if (!x) continue;
+      const img = x.createImageData(f.cols, f.rows);
+      for (let i = 0; i < sheet.reached.length; i++) {
+        if (!sheet.reached[i]) continue;
+        const p = 4 * ((f.rows - 1 - Math.floor(i / f.cols)) * f.cols + (i % f.cols));
+        img.data[p] = 60; img.data[p + 1] = 63; img.data[p + 2] = 70; img.data[p + 3] = 165;
       }
+      x.putImageData(img, 0, 0);
+      const m = picture(c, f.originX, f.originY, f.originX + f.cols * f.metresPerCell, f.originY + f.rows * f.metresPerCell, z0 + Math.min(H - 0.05, sheet.heightM), { nearest: true });
+      m.userData = { kind: 'smoke', cells: sm!.cells };
+      g.add(m);
+    }
+    for (const f of sm?.fires ?? []) {
+      const h = Math.min(H * 0.8, 0.4 + 2 * f.flameM);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(f.flameM, h, 20), new THREE.MeshBasicMaterial({ color: COLOURS.vermillion, transparent: true, opacity: 0.9 }));
+      flame.position.copy(toView(f.x, f.y, z0 + h / 2));
+      flame.userData = { kind: 'flame' };
+      g.add(flame);
     }
   }
   return g;

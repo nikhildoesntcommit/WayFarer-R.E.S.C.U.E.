@@ -136,13 +136,12 @@ export function DisasterSetup() {
   return (
     <div className="screen">
       <header className="topbar">
-        <button className="btn small" onClick={() => (step === 'kind' ? nav('/') : setStep(step === 'result' ? 'origin' : 'kind'))}>← Back</button>
+        <button className="btn small" onClick={() => (step === 'kind' ? nav('/') : setStep(step === 'result' ? 'origin' : 'kind'))}>Back</button>
         <h2>Map: {step === 'kind' ? 'choose a disaster' : step === 'origin' ? `${KINDS.find((k) => k.id === kind)!.title}: origin and severity` : 'affected area'}</h2>
       </header>
 
       {step === 'kind' ? (
         <div className="page">
-          <span className="step-tag">STEP C1</span>
           <div className="wizard-cards">
             {KINDS.map((k) => (
               <button key={k.id} className="card" data-testid={`kind-${k.id}`} onClick={() => { setKind(k.id); setAnalysis(null); setStep('origin'); }}>
@@ -157,7 +156,6 @@ export function DisasterSetup() {
       ) : (
         <>
           <div className="panel" style={{ margin: 0, borderRadius: 0, borderLeft: 0, borderRight: 0 }}>
-            <span className="step-tag">STEP {step === 'origin' ? 'C2' : 'C3'}</span>
             {step === 'origin' ? (
               <>
                 <p style={{ margin: '2px 0 8px' }}>
@@ -192,7 +190,7 @@ export function DisasterSetup() {
                   ) : null}
                   {kind === 'cyclone' ? (
                     <label className="field" style={{ margin: 0 }}>
-                      <span className="label">Category <span className="num">{category}</span> · max sustained wind <span className="num">{vmax}<span className="unit">m/s</span></span></span>
+                      <span className="label">Category <span className="num">{category}</span>, sustained wind <span className="num">{vmax}<span className="unit">m/s</span></span></span>
                       <input type="range" min={1} max={5} step={1} value={category} onChange={(e) => { setCategory(Number(e.target.value) as 1 | 2 | 3 | 4 | 5); setAnalysis(null); }} aria-label="Cyclone category" data-testid="category" />
                     </label>
                   ) : null}

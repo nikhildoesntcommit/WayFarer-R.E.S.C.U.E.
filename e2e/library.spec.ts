@@ -18,7 +18,7 @@ test('library: a run is stored and reopens at once; scenarios run unattended and
   // MODEL-05: the library lists it, with its result
   await page.goto('/plans');
   await expect(page.getByTestId('project')).toHaveCount(1);
-  await expect(page.getByTestId('project-status')).toContainText('Last out by');
+  await expect(page.getByTestId('project-status')).toContainText('Usually empty after');
 
   // RES-08: a second scenario (a copy, same seed), changed, then both run unattended
   await page.getByTestId('project-scenarios').click();

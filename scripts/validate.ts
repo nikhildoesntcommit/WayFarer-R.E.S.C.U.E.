@@ -4,7 +4,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { VV_CASES } from '../src/engine/vv/cases';
-import { APP, CSM, PRE_MOVEMENT, SIM } from '../src/constants';
+import { APP, CSM, RESPONSE_PRESETS, SIM } from '../src/constants';
 import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow } from '../src/engine/__tests__/cases';
 import { convergenceLadders, trialConvergence } from '../src/engine/vv/numerics';
 import { componentSection, matrixDocument, runAllCases } from '../src/engine/vv/report';
@@ -126,7 +126,7 @@ L.push('What is left is mostly the grid itself: a path can only bend at a cell c
 L.push('## Model settings in force', '');
 L.push(`- time gap T = ${CSM.timeGapS} s, body radius adult ${CSM.radius.adult} m, neighbour repulsion ${CSM.neighbourStrength} / ${CSM.neighbourRangeM} m, wall repulsion ${CSM.wallStrength} / ${CSM.wallRangeM} m`);
 L.push(`- time step ${SIM.dtS} s, navigation cell ${SIM.defaultMetresPerCell} m`);
-L.push(`- pre-movement: lognormal, median ${PRE_MOVEMENT.median} s, sigma ${PRE_MOVEMENT.sigma}, cut at the 99th percentile`);
+L.push(`- reaction: one lognormal delay for each room (typical: median ${RESPONSE_PRESETS.typical.median} s, sigma ${RESPONSE_PRESETS.typical.sigma}), plus a personal delay; each cut at the 99th percentile`);
 L.push('');
 writeFileSync('VALIDATION.md', L.join('\n'));
 mkdirSync('docs/vv', { recursive: true });

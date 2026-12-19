@@ -51,7 +51,7 @@ describe('in-context help covers the interface (DOC-02)', () => {
   });
 
   it('every topic says what it is in a sentence or two and leads to a Help section that exists', () => {
-    const help = readFileSync(join(SRC, 'HelpPage.tsx'), 'utf8');
+    const help = ['HelpPage.tsx', 'RealTests.tsx'].map((f) => readFileSync(join(SRC, 'help', f), 'utf8')).join('\n');
     for (const s of Object.keys(HELP_SECTIONS)) expect(help, `Help page heading for ${s}`).toContain(`id={sectionAnchor('${s}')}`);
     for (const [id, tp] of Object.entries(HELP_TOPICS)) {
       expect(tp.what.length, id).toBeGreaterThanOrEqual(30);

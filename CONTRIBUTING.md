@@ -25,8 +25,8 @@ npm run test:e2e   # browser tests (npx playwright install first)
 
 Rules the code follows (CI enforces most of them):
 
-1. **Every figure has a source or says ASSUMED.** Constants live in `src/constants.ts` (and
-   `src/engine/disaster/params.ts`) with their source. Nothing in the interface states an accuracy that is not measured
+1. **Every figure has a source or says ASSUMED.** Constants live in `src/constants.ts` with their
+   source. Nothing in the interface states an accuracy that is not measured
    in `VALIDATION.md`.
 2. **A change to the engine must keep the validation record within its locks.** `npm run validate` regenerates
    `VALIDATION.md`; `npm run validate:check` compares every figure with `docs/vv/locks.json`. Moving a lock is allowed

@@ -49,7 +49,7 @@ export interface TopBarProps {
 export function TopBar(p: TopBarProps) {
   return (
     <header className="topbar editor-topbar">
-      <button className="btn small tb-back" onClick={p.back} aria-label="Back to your plans">← Plans</button>
+      <button className="btn small tb-back" onClick={p.back} aria-label="Back to your plans">Plans</button>
       <input aria-label="Plan name" className="plan-name" value={p.plan.name} onChange={(e) => p.rename(e.target.value)} />
       <span className="seg layers tb-layers" role="group" aria-label="Layer">
         <button className={`btn small${p.mode === 'draw' ? ' active' : ''}`} aria-pressed={p.mode === 'draw'} onClick={() => p.layer('draw')} data-testid="layer-building">Building</button>
@@ -148,7 +148,7 @@ export function MoreBar(p: MoreBarProps) {
         </>
       ) : (
         <button className="btn small" onClick={p.openScenario} data-testid="scenario">
-          Alarm at {p.plan.alarmTimeSeconds} s · response: {response.label.split(' (')[0]}
+          Alarm at {p.plan.alarmTimeSeconds} s, reaction: {response.label.split(' (')[0]}
         </button>
       )}
       <span className="seg">

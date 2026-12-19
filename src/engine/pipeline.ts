@@ -499,14 +499,6 @@ export function finalizeTally(tally: Tally, meta: AggMeta, masterSeed: number, m
   };
 }
 
-/** Aggregate per-run outputs (kept for callers that already hold every run). */
-export function aggregateResults(ctx: SimContext, runsOut: RunResult[], masterSeed: number): SimulationResult {
-  const meta = metaOf(ctx);
-  const tally = newTally(meta);
-  runsOut.forEach((r, i) => addRun(tally, meta, i, r));
-  return finalizeTally(tally, meta, masterSeed);
-}
-
 /** One trial, by index: the same index gives the same trial on any thread of any device. */
 export function runTrial(ctx: SimContext, masterSeed: number, index: number, opts: SimOptions = {}): RunResult {
   const rng = new SeededRandom(deriveSeed(masterSeed, index));

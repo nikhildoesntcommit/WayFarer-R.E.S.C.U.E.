@@ -11,12 +11,10 @@ import { plannedRuns, type ProgressInfo } from '../engine/pipeline';
 import { useApp } from '../store';
 import { storeResult } from '../persistence/library';
 import { logEvent } from '../diagnostics/log';
-import { countOut, drawFire, drawTraceFrame } from './visualiser';
+import { countOut, drawFire, drawTraceFrame, frameAt, playbackSpeed } from './visualiser';
 import { buildFires } from '../engine/hazards';
 import { rasterize } from '../engine/grid';
 import { Info } from '../help/Info';
-
-const PLAYBACK_X = 8; // preview plays at 8x real time
 
 export function SimulationStage() {
   const nav = useNavigate();
@@ -31,7 +29,8 @@ export function SimulationStage() {
   const canvas = useRef<PlanCanvasHandle>(null);
   const trace = useRef<TraceFrame[] | null>(null);
   const t0 = useRef(0);
-  const frameIdx = useRef(0);
+  const clock = useRef(0); // seconds of the trial shown
+  const speed = useRef(8);
   const ended = useRef(false);
 
   useEffect(() => {
@@ -49,6 +48,7 @@ export function SimulationStage() {
       (t) => {
         if (!alive) return;
         trace.current = t;
+        speed.current = playbackSpeed(t[t.length - 1]?.t ?? 0);
         t0.current = performance.now();
       },
       // UQ-01: stop when the 95th-percentile figure has settled, or at the plan's maximum
@@ -82,11 +82,8 @@ export function SimulationStage() {
     const loop = () => {
       const tr = trace.current;
       if (tr && tr.length > 0 && !ended.current) {
-        const elapsed = ((performance.now() - t0.current) / 1000) * PLAYBACK_X;
-        let i = frameIdx.current;
-        while (i < tr.length - 1 && tr[i + 1]!.t <= elapsed) i++;
-        frameIdx.current = i;
-        if (i >= tr.length - 1) {
+        clock.current = ((performance.now() - t0.current) / 1000) * speed.current;
+        if (clock.current >= tr[tr.length - 1]!.t) {
           ended.current = true;
           setPreviewEnded(true);
         }
@@ -119,16 +116,16 @@ export function SimulationStage() {
 
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: false, labels: false });
-    const tr = trace.current;
-    if (fireLayer) drawFire(g, fireLayer.grid, fireLayer.fires, tr?.[frameIdx.current]?.t ?? 0);
-    drawTraceFrame(g, tr?.[frameIdx.current]);
+    const now = frameAt(trace.current, clock.current);
+    if (fireLayer) drawFire(g, fireLayer.grid, fireLayer.fires, now?.t ?? 0);
+    drawTraceFrame(g, now);
     scaleBar(g);
   };
 
   const runs = plan ? plannedRuns(plan) : MONTE_CARLO.defaultRuns;
   // the bar shows trials done against the most that may be needed; a run that settles early jumps to the end
   const pct = done ? 100 : progress ? Math.round((progress.completed / runs) * 100) : 0;
-  const counts = countOut(trace.current?.[frameIdx.current]);
+  const counts = countOut(frameAt(trace.current, clock.current));
   void tick;
 
   if (error) {
@@ -148,7 +145,7 @@ export function SimulationStage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <h2>Simulating up to {runs} trials</h2>
+        <h2>Simulating</h2>
         <button className="btn small" onClick={() => nav('/mark')}>Cancel</button>
         <button className="btn primary" disabled={!done} onClick={() => nav('/results')} data-testid="view-results">
           {done ? 'View results' : `${pct}%`}
@@ -158,9 +155,9 @@ export function SimulationStage() {
         <div className="editor-col">
           <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel={`Evacuation preview (trial 1 of ${runs})`} />
           <div className="subbar">
-            <span className="label">Trial 1 preview, {PLAYBACK_X}× speed</span>
-            <span className="num">{counts.out}<span className="unit">out</span> / {counts.total}</span>
-            {counts.dead > 0 ? <span className="danger num">{counts.dead}<span className="unit">casualties</span></span> : null}
+            <span className="label">Run 1, {speed.current}× speed</span>
+            <span className="num">{counts.out} of {counts.total} out</span>
+            {counts.dead > 0 ? <span className="danger num">{counts.dead} overcome</span> : null}
             <button className="btn small" onClick={() => (done ? nav('/results') : undefined)} disabled={!done} data-testid="skip-preview">Skip preview</button>
           </div>
           <div className="validation" aria-live="polite">
@@ -171,10 +168,10 @@ export function SimulationStage() {
               <span className="label">Trials</span> <Info topic="sim.trials" /> <span className="num">{progress?.completed ?? 0}/{runs}</span>
             </span>
             <span className="row">
-              <span className="label">P50</span> <Info topic="sim.p50" /> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}
+              <span className="label">Usual time</span> <Info topic="sim.p50" /> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}
             </span>
             <span className="row">
-              <span className="label">P95</span> <Info topic="sim.p95" /> {progress && Number.isFinite(progress.p95) ? <Num v={progress.p95} unit="s" digits={0} className="roll" key={`b${progress.completed}`} /> : '—'}
+              <span className="label">One in twenty</span> <Info topic="sim.p95" /> {progress && Number.isFinite(progress.p95) ? <Num v={progress.p95} unit="s" digits={0} className="roll" key={`b${progress.completed}`} /> : '—'}
             </span>
           </div>
         </div>

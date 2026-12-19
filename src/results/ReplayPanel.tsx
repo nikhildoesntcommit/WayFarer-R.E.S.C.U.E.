@@ -8,6 +8,9 @@ import { COLOURS } from '../theme';
 import { KIND_NAMES } from './tables';
 import { exitNames } from '../analysis/analyse';
 import { SERIES_COLORS } from './charts';
+import { rasterize } from '../engine/grid';
+import { buildFires } from '../engine/hazards';
+import { drawFire, frameAt, playbackSpeed } from '../simulation/visualiser';
 import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
 import type { Scene3DHandle } from '../view3d/Scene3D';
 
@@ -20,7 +23,7 @@ function exitPalette(): string[] {
   return SERIES_COLORS.map((v, k) => css?.getPropertyValue(v.slice(4, -1)).trim() || ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'][k]!);
 }
 const KIND_COLOURS = ['#2a78d6', '#eb6834', '#6250d6', '#008300'];
-const SPEEDS = [1, 4, 8, 16];
+const SPEEDS = [1, 2, 4, 8, 16, 32];
 
 /**
  * RES-04. Any trial of the stored result, replayed from its seed: play, pause, scrub, speed; the typical, quickest or
@@ -35,9 +38,9 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   const [row, setRow] = useState(picks.typical);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [frame, setFrame] = useState(0);
+  const [now, setNow] = useState(0); // seconds into the trial
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(8);
+  const [speed, setSpeed] = useState(1);
   const [colour, setColour] = useState<Colour>('status');
   const [follow, setFollow] = useState<number | null>(null);
   const [keepInView, setKeepInView] = useState(true);
@@ -47,34 +50,37 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   const [view, setView] = useViewMode();
   const scene3d = useRef<Scene3DHandle>(null);
   const [, setSceneReady] = useState(0);
-  const clock = useRef<{ t0: number; f0: number } | null>(null);
 
   useEffect(() => {
     setReplay(null);
     setError(null);
-    setFrame(0);
+    setNow(0);
     setPlaying(false);
     setFollow(null);
     const job = replayInWorker(plan, seed, trialIdx[row] ?? row);
-    job.promise.then(setReplay, (e: Error) => setError(e.message));
+    job.promise.then((r) => { setReplay(r); setSpeed(playbackSpeed(r.trace[r.trace.length - 1]?.t ?? 0)); }, (e: Error) => setError(e.message));
     return job.cancel;
   }, [plan, seed, row, trialIdx]);
 
   const delays = useMemo(() => (replay && colour === 'delay' ? delaySoFar(replay.trace) : null), [replay, colour]);
-  const frames = replay?.trace.length ?? 0;
+  const endS = replay?.trace[replay.trace.length - 1]?.t ?? 0;
+  const f = useMemo(() => frameAt(replay?.trace, now), [replay, now]);
+  // the last recorded frame at or before now (the path and the delays are kept per frame)
+  const frame = useMemo(() => { const tr = replay?.trace ?? []; let k = 0; while (k < tr.length - 1 && tr[k + 1]!.t <= now) k++; return k; }, [replay, now]);
+  const fire = useMemo(() => {
+    if (!plan.hazards.some((h) => h.kind === 'fire_origin')) return null;
+    try { const grid = rasterize(plan); return { grid, fires: buildFires(plan, grid) }; } catch { return null; }
+  }, [plan]);
 
   useEffect(() => {
     if (!playing || !replay) return;
     let id = 0;
-    clock.current = { t0: performance.now(), f0: frame };
-    const startT = replay.trace[frame]?.t ?? 0;
+    const t0 = performance.now();
+    const from = now >= endS ? 0 : now;
     const loop = () => {
-      const tr = replay.trace;
-      const want = startT + ((performance.now() - clock.current!.t0) / 1000) * speed;
-      let i = clock.current!.f0;
-      while (i < tr.length - 1 && tr[i + 1]!.t <= want) i++;
-      setFrame(i);
-      if (i >= tr.length - 1) { setPlaying(false); return; }
+      const t = Math.min(endS, from + ((performance.now() - t0) / 1000) * speed);
+      setNow(t);
+      if (t >= endS) { setPlaying(false); return; }
       id = requestAnimationFrame(loop);
     };
     id = requestAnimationFrame(loop);
@@ -86,20 +92,19 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   // A6: the same frame, the same colours, in 3-D (no re-simulation: the frames are the 2-D replay's)
   useEffect(() => {
     if (view !== '3d') return;
-    const f = replay?.trace[frame];
     scene3d.current?.setPeople(f ? { pos: f.pos, status: f.status, colour: (i) => fillOf(i, f.status[i]!), follow } : null);
   });
-  const smokeStep = plan.hazards.some((h) => h.kind === 'fire_origin') ? Math.floor((replay?.trace[frame]?.t ?? 0) / 5) * 5 : null;
+  const smokeStep = fire ? Math.floor(now / 2) * 2 : null;
   const overlay3d = useMemo(() => (smokeStep === null ? undefined : { smokeAtS: smokeStep }), [smokeStep]);
 
   useEffect(() => {
-    const p = follow !== null ? replay?.trace[frame] : undefined;
+    const p = follow !== null ? f : undefined;
     if (p && keepInView && p.status[follow!] !== 3) canvas.current?.centre({ x: p.pos[2 * follow!]!, y: p.pos[2 * follow! + 1]! });
     else canvas.current?.redraw();
-  }, [frame, colour, replay, follow, keepInView]);
+  }, [f, colour, replay, follow, keepInView]);
 
   const pickAt = (w: { x: number; y: number }): void => {
-    const fr = replay?.trace[frame];
+    const fr = f;
     if (!fr) return;
     let best = -1;
     let bestD = 1.0; // within a metre of the tap
@@ -123,7 +128,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
 
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: false, labels: false });
-    const f = replay?.trace[frame];
+    if (fire) drawFire(g, fire.grid, fire.fires, now);
     if (f) {
       const r = Math.max(1.5, Math.min(4, 0.22 * g.scale));
       for (let i = 0; i < f.status.length; i++) {
@@ -159,7 +164,6 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   };
 
   const flatReplay = <PlanCanvas ref={canvas} paint={paint} handlers={{ onDown: pickAt }} initialFit={plan.buildingPerimeterWorld} cursor="pointer" ariaLabel={`Replay of trial ${row + 1}. Tap a person to follow them.`} />;
-  const f = replay?.trace[frame];
   let out = 0;
   if (f) for (const s of f.status) if (s === 3) out++;
   const kindsPresent = replay ? [...new Set(Array.from(replay.kinds))].sort() : [];
@@ -170,7 +174,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     const outAt = replay.trace.find((q) => q.status[follow] === 3)?.t;
     const held = delaySoFar(replay.trace.slice(0, frame + 1))[frame]?.[follow] ?? 0;
     followText = `Person ${follow + 1}, ${KIND_WORDS[replay.kinds[follow] ?? 0]}: ${STATUS_WORDS[f.status[follow]!] ?? 'inside'}; held up ${Math.round(held)} s so far; `
-      + (outAt !== undefined ? `leaves by ${exitName(replay.exits[follow]!)} at T+${Math.round(outAt)} s.` : 'does not get out in this trial.');
+      + (outAt !== undefined ? `leaves by ${exitName(replay.exits[follow]!)} after ${Math.round(outAt)} s.` : 'does not get out in this trial.');
   }
 
   return (
@@ -189,12 +193,12 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
       </div>
       {error ? <p className="danger" role="alert">{error}</p> : !replay ? <p className="muted" role="status">Re-running trial {row + 1} from its seed…</p> : (
         <div className="replay-controls">
-          <button className="btn small" onClick={() => { if (frame >= frames - 1) setFrame(0); setPlaying((p) => !p); }} data-testid="replay-play">{playing ? 'Pause' : 'Play'}</button>
+          <button className="btn small" onClick={() => setPlaying((p) => !p)} data-testid="replay-play">{playing ? 'Pause' : 'Play'}</button>
           <input
-            type="range" min={0} max={Math.max(0, frames - 1)} value={frame} aria-label="Time in the trial" data-testid="replay-scrub"
-            onChange={(e) => { setPlaying(false); setFrame(Number(e.target.value)); }} style={{ flex: 1 }}
+            type="range" min={0} max={endS} step={0.1} value={now} aria-label="Time in the trial" data-testid="replay-scrub"
+            onChange={(e) => { setPlaying(false); setNow(Number(e.target.value)); }} style={{ flex: 1 }}
           />
-          <span className="num" data-testid="replay-clock">T+{Math.round(f?.t ?? 0)} s · {out}/{f?.status.length ?? 0} out</span>
+          <span className="num" data-testid="replay-clock">{Math.round(now)} s, {out} of {f?.status.length ?? 0} out</span>
           <label className="inline">Speed <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}</select></label>
           <label className="inline">Colour <select value={colour} onChange={(e) => setColour(e.target.value as Colour)} data-testid="replay-colour">
             <option value="status">What they are doing</option>
@@ -214,7 +218,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
       )}
       {followText ? <p className="replay-follow" role="status" data-testid="replay-follow-text">{followText}</p> : null}
       <p className="muted chart-note">
-        {colour === 'status' ? 'Grey: not yet moving. Black: walking. Amber: queueing. Red cross: overcome.' : null}
+        {colour === 'status' ? `Grey: not yet moving. Black: walking. Amber: queueing. Red: overcome.${fire ? ' Nobody can enter the dashed circle: it is too hot. The grey shade is smoke, dark where it is down to head height.' : ''}` : null}
         {colour === 'kind' ? kindsPresent.map((k) => <span key={k} className="legend-item"><span className="swatch" style={{ background: KIND_COLOURS[k] }} aria-hidden="true" />{KIND_NAMES[['adult', 'child', 'elderly', 'wheelchair'][k]!]}</span>) : null}
         {colour === 'exit' ? exitsPresent.map((e) => <span key={e} className="legend-item"><span className="swatch" style={{ background: palette[e % palette.length] }} aria-hidden="true" />{exitName(e)}</span>) : null}
         {colour === 'exit' && replay && replay.exits.some((e) => e < 0) ? <span className="legend-item"><span className="swatch" style={{ background: COLOURS.inkFaint }} aria-hidden="true" />does not get out</span> : null}

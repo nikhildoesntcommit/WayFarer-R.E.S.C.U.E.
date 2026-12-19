@@ -34,7 +34,7 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
   return (
     <div className="screen">
       <header className="topbar">
-        <button className="btn small" onClick={() => nav(isMap ? '/map' : '/mark')}>← Back</button>
+        <button className="btn small" onClick={() => nav(isMap ? '/map' : '/mark')}>Back</button>
         <h2>Results</h2>
         <button className="btn small" onClick={() => setWhatIf({ open: true, pick: null })} disabled={!plan || actionable.length === 0} data-testid="open-whatif">What-if</button>
         <button className="btn small" onClick={() => nav('/report')} data-testid="open-report">Report</button>

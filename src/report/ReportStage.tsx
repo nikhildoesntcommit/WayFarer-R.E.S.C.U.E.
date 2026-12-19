@@ -69,7 +69,7 @@ export function ReportStage() {
   return (
     <div className="screen">
       <header className="topbar">
-        <button className="btn small" onClick={() => nav('/results')}>← Results</button>
+        <button className="btn small" onClick={() => nav('/results')}>Results</button>
         <h2>Report</h2>
       </header>
       <div className="report-bar">
@@ -151,7 +151,7 @@ export function ReportStage() {
           {model.findings.map((f) => (
             <div key={f.n} className={`report-finding ${f.severity}`}>
               <span className="n">{f.n}.</span>
-              <span className="sev">{f.severity} · {f.category}</span>
+              <span className="sev">{f.severity}, {f.category}</span>
               <p style={{ margin: '2px 0' }}>{f.message}</p>
               <p style={{ margin: 0 }}><em>Recommendation:</em> {f.recommendation}</p>
             </div>
@@ -185,13 +185,11 @@ export function ReportStage() {
           </div>
 
           <footer className="report-foot">
-            Engine: {model.footer.model} · v{model.footer.version} · seed {model.footer.seed} · {model.footer.runs} trials · generated {model.footer.generated}
-            {model.footer.dataTier ? <> · data tier: {model.footer.dataTier}</> : null}
+            WayFarer {model.footer.version}, {model.footer.model}. {model.footer.runs} trials from seed {model.footer.seed}, made {model.footer.generated}.
+            {model.footer.dataTier ? <> Data tier: {model.footer.dataTier}.</> : null}
             {plan && !result.mapStats ? (
-              <><br /><span data-testid="report-fingerprint">Plan fingerprint {planHash(plan)} · constants {result.manifest?.constantsHash ?? '—'}. The JSON copy of this report carries the plan itself and checksums; “Verify a report” on the home screen checks it.</span></>
+              <><br /><span data-testid="report-fingerprint">Plan fingerprint {planHash(plan)}, constants {result.manifest?.constantsHash ?? '—'}. The JSON copy of this report carries the plan itself and checksums; “Verify a report” under Plans checks it.</span></>
             ) : null}
-            <br />
-            {model.footer.disclaimer}
           </footer>
         </article>
       </div>

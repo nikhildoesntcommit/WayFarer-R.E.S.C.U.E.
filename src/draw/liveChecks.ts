@@ -120,8 +120,14 @@ export function roomIssues(plan: Plan): DrawingIssue[] {
     }
   }
   const grid = ctx.grid;
+  // a strip one cell thick is the inside of a wall that does not line up with the grid, not a room
+  const solid = new Set<number>();
+  for (let r = 1; r < grid.rows - 1; r++) for (let c = 1; c < grid.cols - 1; c++) {
+    const i = r * grid.cols + c, k = g.spaceOf[i]!;
+    if (k >= 0 && g.spaceOf[i - 1] === k && g.spaceOf[i + 1] === k && g.spaceOf[i - grid.cols] === k && g.spaceOf[i + grid.cols] === k) solid.add(k);
+  }
   for (const s of g.spaces) {
-    if (s.areaM2 < 2) continue; // a sliver beside a door frame
+    if (s.areaM2 < 2 || !solid.has(s.index)) continue; // a sliver beside a door frame
     const name = /^Space \d+$/.test(s.label) ? 'A room' : s.label;
     const doors = g.openings.filter((o) => o.a === s.index || o.b === s.index);
     if (doors.length === 0) {

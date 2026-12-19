@@ -286,7 +286,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     // EDIT-15: room names, and the outline of a selected room
     for (const r of namedRoomList) {
       const c = polygonCentroid(r.polygon);
-      drawLabel(g, `${r.info.label} · ${r.areaM2.toFixed(0)} m²`, c, { colour: COLOURS.inkSoft, size: 11 });
+      drawLabel(g, `${r.info.label}, ${r.areaM2.toFixed(0)} m²`, c, { colour: COLOURS.inkSoft, size: 11 });
     }
     if (selectedRoom) dashed(g, selectedRoom.polygon, true);
     // EDIT-22: a ring where each drawing check points (the building layer only)
@@ -364,7 +364,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
         <div className="editor-col">
           <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
             {/* EDIT-19: on a phone the primary action sits within reach of the thumb */}
-            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people →' : 'Run simulation →'}</button>
+            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people' : 'Run simulation'}</button>
             <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating first={params.get('view') === '3d' ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}

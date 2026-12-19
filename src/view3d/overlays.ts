@@ -4,10 +4,11 @@
  *
  * - Routes: from each people area, the way down the routing field to the exit most of its people used in the result
  *   (the field the simulation's people follow at the start, before any jam; a guide to the way, not anyone's path).
- * - Smoke: the cells the modelled smoke front has reached by a given time (V3 fire model). The model follows how far the
- *   smoke spreads over the floor plan, not how deep the layer is, so the view draws it as a sheet under the ceiling.
+ * - Smoke: the underside of each room's smoke layer at a given time, at the height the fire model gives it.
  */
+import { FIRE } from '../constants';
 import { buildSimContext } from '../engine/context';
+import { flameRadius } from '../engine/fire';
 import type { Grid } from '../engine/grid';
 import { peopleSources } from '../utils/sources';
 import { polygonCentroid } from '../utils/geo';
@@ -87,31 +88,29 @@ export function areaRoutes(plan: Plan, result: SimulationResult): Route[] {
   return out;
 }
 
-export interface SmokeSheet { frame: GridFrame; reached: Uint8Array; cells: number }
+/** The underside of the smoke in one room at one moment. */
+export interface SmokeSheet { space: number; heightM: number; reached: Uint8Array }
+export interface Smoke { frame: GridFrame; sheets: SmokeSheet[]; cells: number; fires: { x: number; y: number; flameM: number }[] }
 
-/** Per plan: the grid and the earliest time any fire's smoke reaches each cell (Infinity = never), computed once. */
-const firstSmoke = new WeakMap<Plan, { frame: GridFrame; at: Float32Array } | null>();
-function smokeTimes(plan: Plan): { frame: GridFrame; at: Float32Array } | null {
-  if (firstSmoke.has(plan)) return firstSmoke.get(plan)!;
-  let out: { frame: GridFrame; at: Float32Array } | null = null;
-  if (plan.hazards.some((h) => h.kind === 'fire_origin')) {
-    try {
-      const ctx = buildSimContext(plan);
-      const at = new Float32Array(ctx.grid.rows * ctx.grid.cols).fill(Infinity);
-      for (const f of ctx.hazards.fires) for (let i = 0; i < at.length; i++) at[i] = Math.min(at[i]!, f.smokeAt[i]!);
-      out = { frame: ctx.grid, at };
-    } catch { out = null; }
-  }
-  firstSmoke.set(plan, out);
-  return out;
-}
-
-/** The cells the modelled smoke has reached `tS` seconds after the alarm, or null when the plan has no fire. */
-export function smokeAt(plan: Plan, tS: number): SmokeSheet | null {
-  const st = smokeTimes(plan);
-  if (!st) return null;
-  const reached = new Uint8Array(st.at.length);
+/** The smoke and flames `tS` seconds after the start, or null when the plan has no fire. */
+export function smokeAt(plan: Plan, tS: number): Smoke | null {
+  if (!plan.hazards.some((h) => h.kind === 'fire_origin')) return null;
+  let ctx;
+  try { ctx = buildSimContext(plan); } catch { return null; }
+  const sheets = new Map<number, SmokeSheet>();
   let cells = 0;
-  for (let i = 0; i < reached.length; i++) if (st.at[i]! <= tS) { reached[i] = 1; cells++; }
-  return { frame: st.frame, reached, cells };
+  for (const f of ctx.hazards.fires) {
+    const k = Math.min(FIRE.maxSmokeTimeS, Math.floor(tS - f.activeAt));
+    if (k < 0) continue;
+    for (let i = 0; i < f.ceilingAt.length; i++) {
+      if (f.ceilingAt[i]! > tS) continue;
+      const s = f.spaceOf[i]!;
+      let sheet = sheets.get(s);
+      if (!sheet) { sheet = { space: s, heightM: Infinity, reached: new Uint8Array(f.ceilingAt.length) }; sheets.set(s, sheet); }
+      sheet.heightM = Math.min(sheet.heightM, f.layers[s]!.heightM[k]!);
+      if (!sheet.reached[i]) { sheet.reached[i] = 1; cells++; }
+    }
+  }
+  const fires = ctx.hazards.fires.filter((f) => tS >= f.activeAt).map((f) => ({ x: f.x, y: f.y, flameM: Math.max(0.15, flameRadius(tS - f.activeAt)) }));
+  return { frame: ctx.grid, sheets: [...sheets.values()], cells, fires };
 }

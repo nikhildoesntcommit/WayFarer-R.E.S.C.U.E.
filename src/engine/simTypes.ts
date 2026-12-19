@@ -54,6 +54,8 @@ export interface AgentSampling {
   y: number;
   freeSpeed: number; // m/s
   preMovementDelay: number; // s (already includes the plan's alarm time)
+  /** the person's own share of that delay, s: what is left of it once they have seen the fire themselves */
+  ownDelay?: number;
   exitChoice: string; // door ID, '' when no exit is reachable
   exitIdx: number;
   /** Fixed per-exit misjudgement of travel time (lognormal, median 1). Length = number of exits. */

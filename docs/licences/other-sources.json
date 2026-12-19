@@ -13,7 +13,8 @@
     {
       "title": "Fonts",
       "items": [
-        { "item": "IBM Plex Sans, Serif and Mono", "use": "All interface text", "source": "@fontsource packages (IBM)", "licence": "SIL Open Font License 1.1", "status": "Read from the package metadata" }
+        { "item": "IBM Plex Sans and Mono", "use": "All interface text", "source": "@fontsource packages (IBM)", "licence": "SIL Open Font License 1.1", "status": "Read from the package metadata" },
+        { "item": "STIX Two Math, cut down to the symbols used (src/science/stix-two-math.woff2)", "use": "Equations", "source": "STIX Fonts Project (docs/licences/stix-two-math.txt)", "licence": "SIL Open Font License 1.1", "status": "Read from the font's licence file" }
       ]
     },
     {

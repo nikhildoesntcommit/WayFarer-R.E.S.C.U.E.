@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { StorageSettings } from './library/StorageSettings';
 import { TEXT_SCALES, useSettings, type Settings } from './settings';
 import { topicOf } from './help/topics';
 
@@ -20,19 +20,17 @@ function Toggle({ id, k, checked, onChange }: { id: string; k: keyof Settings; c
   );
 }
 
-export function SettingsPage({ extra }: { extra?: ReactNode }) {
+export function SettingsPage() {
   const { settings, set, reset } = useSettings();
   const s: Settings = settings;
   return (
     <div className="screen">
       <header className="topbar">
-        <Link to="/" className="btn small hide-wide" data-testid="settings-back">← Home</Link>
+        <Link to="/" className="btn small hide-wide" data-testid="settings-back">Home</Link>
         <h2>Settings</h2>
         <button className="btn small" onClick={reset} data-testid="settings-reset">Reset all</button>
       </header>
       <main className="page" aria-label="Settings">
-        <p className="muted">Accessibility options apply everywhere in the app, are kept on this device only, and take effect immediately. Storage and the example plan are further down.</p>
-
         <div className="setting">
           <h3 id="ts-t">{about('textScale').title}</h3>
           <div className="ctl">
@@ -60,7 +58,7 @@ export function SettingsPage({ extra }: { extra?: ReactNode }) {
             <span style={{ background: 'var(--vermillion)' }}>Danger / fire</span>
           </div>
         </div>
-        {extra}
+        <StorageSettings />
       </main>
     </div>
   );

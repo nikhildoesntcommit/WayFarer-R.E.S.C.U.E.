@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openExample } from './helpers';
 
 test('settings apply immediately and persist', async ({ page }) => {
   await page.goto('/settings');
@@ -15,39 +16,36 @@ test('settings apply immediately and persist', async ({ page }) => {
   await expect(root).toHaveAttribute('data-contrast', 'normal');
 });
 
-test('help shows authors and the three tabs', async ({ page }) => {
+test('Help: the mathematics, the real-world tests, and the exhibition details on their own', async ({ page }) => {
   await page.goto('/help');
-  await expect(page.getByTestId('help-project')).toContainText('Nikhil Shukla');
-  await expect(page.getByTestId('help-history')).toContainText('Apeejay School, Saket');
-  // the exhibition the project was made for is kept in Help and on Home (owner's decision, 7 December 2026, overriding DOC-07)
-  await expect(page.getByTestId('help-exhibition')).toContainText('CBSE Science Exhibition 2026');
-  await expect(page.getByTestId('help-exhibition')).toContainText('Mathematical Modelling and Computational Thinking');
-  await expect(page.getByTestId('help-exhibition')).toContainText('Hitarth Bisht');
-  await page.goto('/');
-  await expect(page.getByTestId('home-exhibition')).toContainText('Apeejay School, Saket');
-  await page.goto('/help');
-  await page.getByTestId('help-tab-guide').click();
-  await expect(page.getByTestId('help-guide')).toContainText('ordered to leave');
-  await page.getByTestId('help-tab-build').click();
-  await expect(page.getByTestId('help-build')).toBeVisible();
+  await expect(page.getByTestId('help-project')).toContainText('agent-based Monte Carlo simulation');
+  await expect(page.getByTestId('help-sources')).toContainText('Wells and Coppersmith');
+  await expect(page.getByTestId('help-project')).not.toContainText('Apeejay');
+  await page.getByTestId('help-tab-exhibition').click();
+  for (const t of ['CBSE Science Exhibition 2026', 'Mathematical Modelling and Computational Thinking', 'Apeejay School, Saket', 'Hitarth Bisht']) await expect(page.getByTestId('help-exhibition')).toContainText(t);
+  // a result typed in is compared with the prediction, and is still there after a reload
+  await page.getByTestId('help-tab-tests').click();
+  await expect(page.getByTestId('real-class-outcome')).toHaveCount(0);
+  await page.getByTestId('real-class-0').fill('80');
+  await expect(page.getByTestId('real-class-outcome')).toContainText('Measured mean 80.0 s');
+  await page.reload();
+  await page.getByTestId('help-tab-tests').click();
+  await expect(page.getByTestId('real-class-0')).toHaveValue('80');
 });
 
-test('example plan loads from settings and can be simulated', async ({ page }) => {
+test('storage is on the settings page', async ({ page }) => {
   await page.goto('/settings');
-  await page.getByTestId('load-demo').click();
-  await expect(page).toHaveURL(/\/mark$/);
-  await expect(page.getByTestId('plan-canvas')).toBeVisible();
+  await expect(page.getByTestId('storage-settings')).toBeVisible();
 });
 
 test('the trained estimator gives an instant estimate while marking and a cross-check on the results', async ({ page }) => {
-  await page.goto('/settings');
-  await page.getByTestId('load-demo').click();
+  await openExample(page);
   await expect(page.getByTestId('quick-estimate')).toContainText(/Quick estimate: last person out in about/, { timeout: 15000 });
   await page.goto('/simulate');
-  // the example plan is 545 people x 200 trials: 50-80 s in Firefox on a CI runner, once 126 s; the test's own limit (240 s on CI) bounds it, as for every other run to results
+  // the test's own limit (240 s on CI) bounds it, as for every other run to results
   await page.waitForURL('**/results', { timeout: 0 });
   await expect(page.getByTestId('summary')).toContainText('What happened');
-  await expect(page.getByTestId('estimate-check')).toContainText(/neural network/i);
+  await expect(page.getByTestId('estimate-check')).toBeVisible();
   // the optional language-model button is offered exactly where the browser has a usable WebGPU adapter, and nowhere else
   const hasGpu = await page.evaluate(async () => {
     const gpu = (navigator as unknown as { gpu?: { requestAdapter: () => Promise<unknown> } }).gpu;

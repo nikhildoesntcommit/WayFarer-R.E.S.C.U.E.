@@ -17,8 +17,9 @@ const I = {
   scout: <><circle cx="12" cy="12" r="2.5" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" /></>,
   science: <><path d="M9 3h6M10 3v6L4.5 18.5A1.6 1.6 0 0 0 5.9 21h12.2a1.6 1.6 0 0 0 1.4-2.5L14 9V3" /><path d="M7 15h10" /></>,
   map: <><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z" /><path d="M9 4v14M15 6v14" /></>,
+  layout: <><path d="M12 3 20.500 7.500v9L12 21l-8.500-4.500v-9z" /><path d="M3.500 7.500 12 12l8.500-4.500M12 12v9" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.4v.6M12 16.8v.2" /></>,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1" /></>,
+  settings: <><circle cx="12" cy="12" r="3.1" /><path d="M10.300 2.900h3.400l.5 2.500 1.700.7 2.100-1.400 2.400 2.400-1.400 2.100.7 1.700 2.500.5v3.400l-2.500.5-.7 1.700 1.400 2.100-2.400 2.400-2.100-1.400-1.700.7-.5 2.500h-3.400l-.5-2.500-1.700-.7-2.100 1.400-2.400-2.400 1.400-2.100-.7-1.700-2.500-.5v-3.400l2.500-.5.7-1.700-1.400-2.100 2.400-2.400 2.100 1.400 1.700-.7z" transform="translate(12 12) scale(.88) translate(-12 -12.300)" /></>,
 };
 
 export function Icon({ name, size = 22 }: { name: keyof typeof I; size?: number }) {
@@ -33,7 +34,7 @@ const PLAN_ROUTES = ['/plans', '/project', '/mark', '/draw', '/results', '/whati
 
 const ITEMS: Item[] = [
   { to: '/', label: 'Home', icon: <Icon name="home" />, match: (p) => p === '/' },
-  { to: '/scan', label: 'Scan', icon: <Icon name="scan" />, match: (p) => p.startsWith('/scan') || p === '/calibrate' },
+  { to: '/scan', label: 'Scan', icon: <Icon name="scan" />, match: (p) => p.startsWith('/scan') },
   { to: '/plans', label: 'Plans', icon: <Icon name="plans" />, match: (p) => PLAN_ROUTES.some((r) => p.startsWith(r)) },
   { to: '/scout', label: 'S.C.O.U.T.', icon: <Icon name="scout" />, match: (p) => p.startsWith('/scout') },
   { to: '/science', label: 'Science', icon: <Icon name="science" />, match: (p) => p.startsWith('/science') },
@@ -47,7 +48,7 @@ const FOOT: Item[] = [
 ];
 
 /** Screens shown on their own, with nothing round them. */
-const IMMERSIVE = ['/science/present', '/scan/room', '/scan/practice', '/scan/sweep', '/scan/camera', '/calibrate', '/simulate', '/map-simulate', '/field'];
+const IMMERSIVE = ['/scan/room', '/scan/practice', '/scan/camera', '/scan/setup', '/simulate', '/map-simulate', '/field'];
 /** Screens where the plan needs every pixel: a narrow rail on a laptop, no tab bar on a phone. */
 const WORKSPACE = ['/mark', '/draw', '/results', '/whatif', '/report', '/compare', '/map'];
 
@@ -66,7 +67,7 @@ function ScoutDot() {
   const status = useScout((s) => s.status);
   const occ = useScout((s) => s.occ);
   if (status !== 'live') return null;
-  return <NavLink to="/scout" className="scout-live" title="S.C.O.U.T. is connected"><span className="pulse" aria-hidden="true" />S.C.O.U.T. live · <strong>{occ}</strong> inside</NavLink>;
+  return <NavLink to="/scout" className="scout-live" title="S.C.O.U.T. is connected"><span className="pulse" aria-hidden="true" />S.C.O.U.T. live: <strong>{occ}</strong> inside</NavLink>;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {

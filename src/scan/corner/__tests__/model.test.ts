@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { area, cornerPlan, defaultPeople, scaleAll, selfCrossing, snapDoor, squareUp, wallLengths } from '../model';
+import { area, cornerPlan, defaultPeople, scaleAll, selfCrossing, snapDoor, squareFit, wallLengths } from '../model';
 import { runMonteCarloSync } from '../../../engine/pipeline';
 
 const room = [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 6 }, { x: 0, y: 6 }];
@@ -11,18 +11,12 @@ describe('corner scan', () => {
     expect(selfCrossing(room)).toBe(false);
     expect(selfCrossing([room[0]!, room[2]!, room[1]!, room[3]!])).toBe(true);
   });
-  it('squares a slightly skewed rectangle to the mean of its opposite walls', () => {
-    const skew = [{ x: 0, y: 0 }, { x: 8.1, y: 0.2 }, { x: 8.0, y: 6.1 }, { x: -0.1, y: 5.9 }];
-    const sq = squareUp(skew);
-    const L = wallLengths(sq);
+  it('squares a slightly skewed rectangle without changing its size', () => {
+    const L = wallLengths(squareFit([{ x: 0, y: 0 }, { x: 8.1, y: 0.2 }, { x: 8.0, y: 6.1 }, { x: -0.1, y: 5.9 }]).corners);
     expect(L[0]).toBeCloseTo(L[2]!, 6);
     expect(L[1]).toBeCloseTo(L[3]!, 6);
     expect(L[0]).toBeGreaterThan(7.9);
     expect(L[0]).toBeLessThan(8.2);
-  });
-  it('leaves an L-shaped or odd room alone when a corner is far from square', () => {
-    const odd = [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 5, y: 6 }, { x: 0, y: 6 }];
-    expect(squareUp(odd)).toBe(odd);
   });
   it('snaps a doorway to its wall and measures its width', () => {
     const d = snapDoor(room, { a: { x: 3.1, y: 0.15 }, b: { x: 4.0, y: -0.1 } })!;

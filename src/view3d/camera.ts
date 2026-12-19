@@ -43,3 +43,24 @@ export function glide(t: number, durationMs: number, still: boolean): number {
   const u = Math.max(0, Math.min(1, t / durationMs));
   return u * u * (3 - 2 * u);
 }
+
+/**
+ * How far back the camera must stand, looking along `dir` (a unit vector from the building's middle to the camera), for
+ * every corner of a box of half-sizes `half` to be inside the picture. `aspect` is width over height: on a phone held
+ * upright it is the width that limits.
+ */
+export function fitDistance(half: [number, number, number], dir: [number, number, number], fovYDeg: number, aspect: number, margin = 1.08): number {
+  const tanV = Math.tan((fovYDeg * Math.PI) / 360), tanH = tanV * aspect;
+  const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  // the picture's own right and up, for a world whose second axis is up
+  const rl = Math.hypot(dir[2], dir[0]) || 1;
+  const right = rl > 1e-6 && Math.hypot(dir[2], dir[0]) > 1e-6 ? [dir[2] / rl, 0, -dir[0] / rl] : [1, 0, 0];
+  const up = [dir[1] * right[2]! - dir[2] * right[1]!, dir[2] * right[0]! - dir[0] * right[2]!, dir[0] * right[1]! - dir[1] * right[0]!];
+  let far = 0;
+  for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) {
+    const p = [i * half[0], j * half[1], k * half[2]];
+    const towards = dot(p, dir);
+    far = Math.max(far, towards + Math.abs(dot(p, right)) / tanH, towards + Math.abs(dot(p, up)) / tanV);
+  }
+  return far * margin;
+}

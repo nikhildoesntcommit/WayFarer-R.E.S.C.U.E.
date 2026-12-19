@@ -1,18 +1,20 @@
+import { CameraPrivacy } from '../CameraPrivacy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../store';
 import { savePlanWithMeta } from '../../persistence/library';
 import { useSensors } from '../sensors';
-import { AimError, computeCornerPosition, DEFAULT_PHONE_HEIGHT_M, nearestCornerDistance } from '../geometry';
+import { AimError, ARM_M, computeCornerPosition, DEFAULT_PHONE_HEIGHT_M, nearestCornerDistance } from '../geometry';
 import { thisDevice } from '../scanInfo';
 import type { WorldPoint } from '../../types';
-import { area, cornerPlan, defaultPeople, scaleAll, selfCrossing, snapDoor, squareUp, wallLengths, type ScanDoor } from './model';
+import { area, cornerPlan, defaultPeople, scaleAll, selfCrossing, snapDoor, squareFit, straighten, wallLengths, type ScanDoor } from './model';
 
 /**
  * The camera room scan for every phone. Stand in the room, hold the phone upright at a known height, and aim the
  * crosshair at each corner of the floor in turn, then at the two sides of each doorway. The phone's motion sensors give
- * the angle down to the floor and the direction, and so the distance: d = h ÷ tan(angle below the horizon). Nothing from
- * the camera is stored; the picture is only there to aim with.
+ * the angle down to the floor and the direction, and so the distance: d = h / tan(angle below the horizon). Nothing from
+ * the camera is stored; the picture is only there to aim with. The size is then checked, and the room set up in 3-D
+ * (RoomSetup).
  */
 
 type Stage = 'intro' | 'corners' | 'doors' | 'review';
@@ -105,9 +107,6 @@ export function CornerScan() {
   const [square, setSquare] = useState(true);
   const [tapeWall, setTapeWall] = useState(0);
   const [tapeM, setTapeM] = useState('');
-  const [people, setPeople] = useState<number | null>(null);
-  const [response, setResponse] = useState<'drilled' | 'typical' | 'slow'>('typical');
-  const [name, setName] = useState('My classroom');
 
   useEffect(() => { try { localStorage.setItem(HEIGHT_KEY, String(height)); } catch { /* not remembered */ } }, [height]);
   useEffect(() => () => { stream.current?.getTracks().forEach((t) => t.stop()); }, []);
@@ -120,10 +119,9 @@ export function CornerScan() {
       if (!alive) return;
       const o = sensors.orient.current;
       if (!o.live) setAim({ ok: false, why: 'Waiting for the motion sensors…' });
-      else if (Math.abs(o.gamma) > 30 && o.beta < 60) setAim({ ok: false, why: 'Hold the phone upright, not sideways' });
       else {
         try {
-          const r = computeCornerPosition({ beta: o.beta, headingDeg: o.heading, phoneHeightM: height, videoWidth: 1000, videoHeight: 1000, tapX: 500, tapY: 500 });
+          const r = computeCornerPosition({ beta: o.pitch, headingDeg: o.heading, armM: ARM_M, phoneHeightM: height, videoWidth: 1000, videoHeight: 1000, tapX: 500, tapY: 500 });
           setAim(r.distanceM > 15 ? { ok: false, why: 'Too far: aim lower' } : { ok: true, p: { x: r.x, y: r.y }, d: r.distanceM });
         } catch (e) {
           setAim({ ok: false, why: e instanceof AimError ? 'Tilt down to the floor' : 'Aim at the floor' });
@@ -168,7 +166,7 @@ export function CornerScan() {
     if (!o.live) { setFlash('No motion sensor readings yet'); return null; }
     if (s && s.spreadDeg > 3) { setFlash('Hold still for a moment, then press again'); return null; }
     try {
-      const r = computeCornerPosition({ beta: s?.beta ?? o.beta, headingDeg: s?.heading ?? o.heading, phoneHeightM: height, videoWidth: 1000, videoHeight: 1000, tapX: 500, tapY: 500 });
+      const r = computeCornerPosition({ beta: s?.beta ?? o.pitch, headingDeg: s?.heading ?? o.heading, armM: ARM_M, phoneHeightM: height, videoWidth: 1000, videoHeight: 1000, tapX: 500, tapY: 500 });
       if (r.distanceM > 15) { setFlash('That point is too far to measure well. Walk closer.'); return null; }
       navigator.vibrate?.(30);
       return { x: r.x, y: r.y };
@@ -210,22 +208,22 @@ export function CornerScan() {
   };
 
   // ---- review ----
-  const shaped = useMemo(() => (square ? squareUp(corners) : corners), [corners, square]);
-  const squaredApplied = square && shaped !== corners;
+  const fit = useMemo(() => (square ? squareFit(corners, height) : { corners, squared: false, movedM: 0, turn: 0 }), [corners, square, height]);
+  const straight = useMemo(() => straighten(fit.corners, doors, fit.turn), [fit, doors]);
+  const shaped = straight.corners;
   const tape = Number(tapeM.replace(',', '.'));
   const lens = wallLengths(shaped);
   const k = tape > 0.5 && tape < 60 && lens[tapeWall] ? tape / lens[tapeWall]! : 1;
   const final = useMemo(() => {
     // doors are snapped to the squared room by moving each with the corner it is nearest to
-    const sc = scaleAll(shaped, doors, k);
+    const sc = scaleAll(shaped, straight.doors, k);
     return sc;
-  }, [shaped, doors, k]);
+  }, [shaped, straight, k]);
   const floorArea = area(final.corners);
-  const nPeople = people ?? (final.corners.length >= 3 ? defaultPeople(final.corners) : 0);
-  const finish = async (go: 'simulate' | 'edit') => {
+  const finish = async () => {
     try {
       const plan = cornerPlan({
-        corners: final.corners, doors: final.doors, people: nPeople, response, name: name.trim() || 'Scanned room', heightM: height * k, squared: squaredApplied,
+        corners: final.corners, doors: final.doors, people: defaultPeople(final.corners), response: 'typical', name: 'Scanned room', phoneHeightM: height, squared: fit.squared,
         ...(k !== 1 ? { calibration: { measuredM: lens[tapeWall]!, trueM: tape, scale: k } } : {}),
         device: thisDevice(),
       });
@@ -233,7 +231,7 @@ export function CornerScan() {
       setSource('draw');
       setPlan(plan);
       stream.current?.getTracks().forEach((t) => t.stop());
-      nav(go === 'simulate' ? '/simulate' : '/mark');
+      nav('/scan/setup');
     } catch (e) {
       setProblem((e as Error).message);
     }
@@ -243,30 +241,22 @@ export function CornerScan() {
     return (
       <div className="cs-intro" data-testid="corner-intro">
         <div className="inner">
-          <Link to="/scan" className="btn small" data-testid="scan-back">← Back</Link>
-          <p className="eyebrow" style={{ marginTop: 16 }}>Camera room scan · any phone</p>
-          <h1 style={{ fontSize: '1.7rem', margin: '0 0 8px' }}>Measure the room by aiming at it</h1>
-          <p className="muted">Stand anywhere in the room. The phone works out how far each point is from the angle you tilt it down by, and how high you hold it.</p>
-          <ol className="cs-steps">
-            <li><b>1</b><span><strong>Hold the phone upright</strong> at the height below, and stay on one spot.</span></li>
-            <li><b>2</b><span><strong>Aim at each floor corner</strong>, where two walls meet the floor, going round the room in one direction. Press the yellow button at each.</span></li>
-            <li><b>3</b><span><strong>Aim at both sides of each doorway</strong>, where the frame meets the floor.</span></li>
-            <li><b>4</b><span><strong>Check and simulate.</strong> One tape measurement of a wall makes it exact.</span></li>
-          </ol>
+          <Link to="/scan" className="btn small" data-testid="scan-back">Back</Link>
+          <h1 style={{ fontSize: '1.7rem', margin: '16px 0 8px' }}>How high are you holding the phone?</h1>
           <div className="panel">
-            <h3 style={{ margin: '0 0 4px' }}>How high is the phone?</h3>
-            <p className="small muted" style={{ marginTop: 0 }}>Floor to the camera while you hold it. About 0.8 × your height; a tape measure is best.</p>
-            <div className="row-gap" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <h2 style={{ margin: '0 0 8px', fontSize: '1.05rem' }}>From the floor</h2>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {HEIGHTS.map((h) => <button key={h} type="button" className={`btn small${Math.abs(height - h) < 0.001 ? ' primary' : ''}`} onClick={() => setHeight(h)}>{h.toFixed(1)} m</button>)}
-              <label className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                or <input type="number" step="0.01" min="0.6" max="2.1" value={height} onChange={(e) => setHeight(Math.min(2.1, Math.max(0.6, Number(e.target.value) || DEFAULT_PHONE_HEIGHT_M)))} style={{ width: 80, minHeight: 36, borderRadius: 8, border: '1px solid #c2cad6', padding: '0 8px', font: 'inherit' }} data-testid="corner-height" /> m
+              <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                <input type="number" inputMode="decimal" step="0.01" min="0.6" max="2.1" aria-label="Height of the phone above the floor, in metres" value={height} onChange={(e) => setHeight(Math.min(2.1, Math.max(0.6, Number(e.target.value) || DEFAULT_PHONE_HEIGHT_M)))} className="cs-num" data-testid="corner-height" /> m
               </label>
             </div>
+            <p className="small muted" style={{ margin: '8px 0 0' }}>Measure it if you can: the size of the room depends on it.</p>
           </div>
           {sensors.motion === 'unavailable' ? <p className="danger" role="alert">This device has no motion sensors, so it cannot measure by aiming. Open WayFarer on a phone, or draw the room instead.</p> : null}
           {problem ? <p className="danger" role="alert">{problem}</p> : null}
           <button type="button" className="btn go big block" style={{ marginTop: 14 }} onClick={() => void start()} disabled={sensors.motion === 'unavailable'} data-testid="corner-start">Start scanning</button>
-          <p className="small muted" style={{ marginTop: 10 }}>The camera picture is only used to aim with. It is never saved or sent anywhere.</p>
+          <CameraPrivacy />
         </div>
       </div>
     );
@@ -276,51 +266,28 @@ export function CornerScan() {
     return (
       <div className="cs-review" data-testid="corner-review">
         <header className="topbar">
-          <button className="btn small" onClick={() => setStage('doors')}>← Back</button>
-          <h2>Check the room</h2>
-          <button className="btn small primary go" onClick={() => void finish('simulate')} data-testid="corner-simulate">Simulate</button>
+          <button className="btn small" onClick={() => setStage('doors')}>Back</button>
+          <h2>Check the size</h2>
         </header>
-        <div style={{ padding: '10px 12px 0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <span className="chip">{final.corners.length} walls</span>
-          <span className="chip">{floorArea.toFixed(1)} m² floor</span>
-          <span className={`chip ${final.doors.length ? 'green' : 'red'}`}>{final.doors.length} doorway{final.doors.length === 1 ? '' : 's'}</span>
-          {squaredApplied ? <span className="chip amber">corners squared</span> : null}
-          {k !== 1 ? <span className="chip amber">scaled ×{k.toFixed(3)} by tape</span> : null}
-        </div>
         <div className="plan-box" style={{ marginTop: 10 }}>
           <MiniPlan corners={final.corners} doors={final.doors} closed size={320} labels />
         </div>
-        <div className="page" style={{ flex: '0 0 auto', maxHeight: '46vh', overflowY: 'auto' }}>
-          {final.doors.length === 0 ? <p className="danger">No doorway was marked, so nobody can get out. Go back and mark the door.</p> : null}
-          <label className="field"><span className="label">Name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="setting" style={{ gridTemplateColumns: '1fr auto' }}>
-            <span><h3>Square the corners</h3><p>Most rooms are rectangles: small aiming errors are removed.</p></span>
-            <span className="ctl"><input type="checkbox" className="switch" checked={square} onChange={(e) => setSquare(e.target.checked)} /></span>
+        <div className="cs-check">
+          <p style={{ margin: 0 }} data-testid="corner-size"><strong>{floorArea.toFixed(1)} m²</strong> of floor, {final.doors.length} doorway{final.doors.length === 1 ? '' : 's'}.{fit.movedM > 0.4 ? ` The aim was up to ${(fit.movedM * k).toFixed(1)} m out, so measure a wall.` : ''}</p>
+          <label className="cs-line">
+            <span>Right-angled corners</span>
+            <input type="checkbox" className="switch" checked={square} onChange={(e) => setSquare(e.target.checked)} data-testid="corner-square" />
           </label>
-          <div className="setting" style={{ gridTemplateColumns: '1fr' }}>
-            <span><h3>Tape check (optional)</h3><p>Measure one wall with a tape and type its real length: the whole room is scaled to match.</p></span>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <select value={tapeWall} onChange={(e) => setTapeWall(Number(e.target.value))} style={{ minHeight: 40, borderRadius: 10, border: '1px solid #c2cad6', font: 'inherit', padding: '0 8px' }}>
-                {lens.map((L, i) => <option key={i} value={i}>Wall {i + 1}: {L.toFixed(2)} m scanned</option>)}
-              </select>
-              <input inputMode="decimal" placeholder="real length, m" value={tapeM} onChange={(e) => setTapeM(e.target.value)} style={{ width: 140, minHeight: 40, borderRadius: 10, border: '1px solid #c2cad6', font: 'inherit', padding: '0 10px' }} data-testid="corner-tape" />
-            </div>
-          </div>
-          <div className="setting" style={{ gridTemplateColumns: '1fr auto' }}>
-            <span><h3>People in the room</h3><p>Suggested from the floor area: one person per 1.5 m².</p></span>
-            <span className="ctl"><input type="number" min="1" max="2000" value={nPeople} onChange={(e) => setPeople(Math.max(1, Math.round(Number(e.target.value) || 1)))} style={{ width: 90, minHeight: 40, borderRadius: 10, border: '1px solid #c2cad6', font: 'inherit', padding: '0 10px' }} data-testid="corner-people" /></span>
-          </div>
-          <div className="setting" style={{ gridTemplateColumns: '1fr' }}>
-            <span><h3>How quickly do they react to the alarm?</h3></span>
-            <div className="seg" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {(['drilled', 'typical', 'slow'] as const).map((r) => <button key={r} type="button" className={`btn small${response === r ? ' active' : ''}`} onClick={() => setResponse(r)}>{r === 'drilled' ? 'Practised drill' : r === 'typical' ? 'Typical' : 'Slow'}</button>)}
-            </div>
+          <div className="cs-line">
+            <label htmlFor="cs-tape">Correct a wall</label>
+            <select value={tapeWall} aria-label="Which wall was measured" onChange={(e) => setTapeWall(Number(e.target.value))} className="cs-num wide">
+              {lens.map((L, i) => <option key={i} value={i}>{L.toFixed(2)} m</option>)}
+            </select>
+            <span>is</span>
+            <input id="cs-tape" inputMode="decimal" placeholder="by tape" value={tapeM} onChange={(e) => setTapeM(e.target.value)} className="cs-num" data-testid="corner-tape" /> m
           </div>
           {problem ? <p className="danger" role="alert">{problem}</p> : null}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-            <button className="btn go big" disabled={!final.doors.length} onClick={() => void finish('simulate')}>Simulate the evacuation</button>
-            <button className="btn big" onClick={() => void finish('edit')} data-testid="corner-edit">Edit the plan</button>
-          </div>
+          <button className="btn go big block" onClick={() => void finish()} data-testid="corner-next">See it in 3D</button>
         </div>
       </div>
     );
@@ -339,8 +306,8 @@ export function CornerScan() {
         {camOk ? <video ref={video} className="cs-video" playsInline muted autoPlay /> : <div className="cs-video" style={{ background: 'linear-gradient(#1c2940, #0e1726)' }} />}
         <div className="cs-shade" />
         <div className="cs-top">
-          <button className="cs-pill" onClick={() => { stream.current?.getTracks().forEach((t) => t.stop()); nav('/scan'); }}>✕ Stop</button>
-          <span className="cs-pill">Phone at {height.toFixed(2)} m</span>
+          <button className="cs-pill" onClick={() => { stream.current?.getTracks().forEach((t) => t.stop()); nav('/scan'); }}>Stop</button>
+          <span className="cs-pill">Phone {height.toFixed(2)} m up</span>
         </div>
         <div className="cs-step"><strong>{flash || step}</strong></div>
         <Reticle ok={!!aim?.ok} door={doorsMode} />

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { narrate, narratorSupported } from '../ai/narrator';
-import { estimatePlan, estimatorInfo } from '../ai/surrogate';
+import { estimatePlan } from '../ai/surrogate';
 import { situationSummary } from '../ai/summary';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
 
@@ -32,13 +32,9 @@ export function SummaryCard({ result, findings, plan, scenario }: { result: Simu
       {summary.points.map((t, i) => <p key={i} style={{ margin: '6px 0' }}>{t}</p>)}
       {est ? (
         <p className="muted" style={{ fontSize: '0.88rem' }} data-testid="estimate-check">
-          <strong>Cross-check.</strong> A small neural network trained on {estimatorInfo.trainedOn.toLocaleString('en-IN')} simulated rooms estimates the P95 at{' '}
-          <span className="num">{secs(est.p95)}</span> (likely {secs(est.p95Low)}–{secs(est.p95High)}); the full simulation gives <span className="num">{secs(result.p95)}</span>.{' '}
           {est.outOfRange.length > 0
-            ? `This room is outside what the network was trained on (${est.outOfRange.slice(0, 2).join(', ')}), so the estimate is not reliable.`
-            : agree
-              ? 'They agree.'
-              : 'They disagree by more than the network’s usual error: check the layout for something unusual (a blocked route, a hotspot beside an exit).'}
+            ? 'The quick estimate does not cover a plan like this one.'
+            : <>The quick estimate said {secs(est.p95Low)} to {secs(est.p95High)} for the slowest runs; the simulation gives {secs(result.p95)}.{agree ? '' : ' They differ, so look for something unusual in the layout, such as a blocked way out.'}</>}
         </p>
       ) : null}
       {canNarrate ? (

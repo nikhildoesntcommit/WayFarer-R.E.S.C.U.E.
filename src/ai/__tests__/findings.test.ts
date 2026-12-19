@@ -98,14 +98,14 @@ describe('situation summary', () => {
       exitUtilisation: { 'exit-A': 0.9, 'exit-B': 0.1 }, exitQueueTimes: { 'exit-A': 40, 'exit-B': 1 }, p95: 120,
     }), [], null, null);
     expect(balanced.headline).toContain('300');
-    expect(balanced.points.join(' ')).toContain('used fairly evenly');
-    expect(skewed.points.join(' ')).toMatch(/Queueing dominates/);
+    expect(balanced.points.join(' ')).toContain('share the crowd fairly evenly');
+    expect(skewed.points.join(' ')).toMatch(/Queues set the time/);
     expect(skewed.points.join(' ')).toContain('90%');
     expect(balanced.points.join(' ')).not.toEqual(skewed.points.join(' '));
   });
   it('a lost crowd is reported as lost, not as a success', () => {
     const s = situationSummary(baseResult({ casualties: 200 * 20, evacuated: 200 * 280 }), [], null, null);
-    expect(s.headline).toMatch(/Not everyone/);
+    expect(s.headline).toMatch(/on average 20 are lost/);
   });
 });
 

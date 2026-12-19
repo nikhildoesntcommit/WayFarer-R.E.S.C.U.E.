@@ -59,8 +59,6 @@ export interface Grid {
   speedFactor: Float32Array | null;
 }
 
-export const cellIndex = (g: Pick<Grid, 'cols'>, row: number, col: number): number => row * g.cols + col;
-
 export function cellOfPoint(g: Pick<Grid, 'originX' | 'originY' | 'metresPerCell' | 'rows' | 'cols'>, x: number, y: number): Cell | null {
   const col = Math.floor((x - g.originX) / g.metresPerCell);
   const row = Math.floor((y - g.originY) / g.metresPerCell);
@@ -97,12 +95,6 @@ export function polygonTouchesRect(poly: WorldPolygon, x0: number, y0: number, x
     ) return true;
   }
   return false;
-}
-
-/** Is the link between two neighbouring cells open? (i and j must be 4-neighbours.) */
-export function linkOpen(g: Pick<Grid, 'links' | 'cols'>, i: number, j: number): boolean {
-  const lo = i < j ? i : j;
-  return !(g.links[lo]! & (i - j === 1 || j - i === 1 ? 1 : 2));
 }
 
 /**

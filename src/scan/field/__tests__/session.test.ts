@@ -34,7 +34,6 @@ describe('a field session turned into results (SCAN-01)', () => {
     expect(targetClassOf('rays')).toBe('depth');
     expect(targetClassOf('orientation')).toBe('no-ar');
     expect(targetClassOf('typed')).toBe('no-ar');
-    expect(targetClassOf('lidar')).toBe('lidar');
   });
 
   it('a saved plan file is compared as it was saved, and the tables say what it scored', async () => {

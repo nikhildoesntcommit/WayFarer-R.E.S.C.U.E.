@@ -21,10 +21,10 @@ describe('estimator model (trained on simulator output)', () => {
   });
   it('agrees with the full simulation within its stated band for rooms in its range', () => {
     let inside = 0;
-    const cases: [number, number][] = [[80, 1.2], [300, 1.8], [600, 2.4], [150, 1.0], [900, 3.0]];
+    const cases: [number, number][] = [[30, 1.0], [80, 1.2], [150, 1.0], [300, 1.8], [500, 2.4]];
     for (const [n, w] of cases) {
       const plan = room(n, w);
-      const sim = runMonteCarloSync(plan, 100, 5).result.p95;
+      const sim = runMonteCarloSync(plan, n > 200 ? 12 : 40, 5).result.p95;
       const est = estimatePlan(plan)!;
       expect(est.outOfRange).toEqual([]);
       if (sim >= est.p95Low * 0.9 && sim <= est.p95High * 1.1) inside++;

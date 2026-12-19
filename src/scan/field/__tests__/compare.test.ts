@@ -44,12 +44,11 @@ describe('field comparison of a scan with hand measurements (SCAN-01)', () => {
     expect(ab.scannedM).toBeCloseTo(6.09, 6);
     expect(ab.relative).toBeCloseTo(0.015, 6);
     expect(c.area.relative).toBeCloseTo(1.015 ** 2 - 1, 6);
-    // 1.5 %: inside the depth target (2.5 %, area 3 % against 4 %), outside LiDAR (1 %)
+    // 1.5 %: inside the depth target (2.5 %, area 3 % against 4 %)
     expect(judge(c, 'depth').met).toBe(true);
-    expect(judge(c, 'lidar').met).toBe(false);
-    expect(judge(c, 'lidar').reasons.join(' ')).toContain('walls outside the length tolerance');
     const far = compareScan({ outline: move(truth, 0, 0, 0, 1.06), doors: [] }, noDoors);
     expect(judge(far, 'no-ar').met).toBe(false);
+    expect(judge(far, 'no-ar').reasons.join(' ')).toContain('walls outside the length tolerance');
   });
 
   it('finds doors, measures their width and position, and counts missed and invented ones', () => {

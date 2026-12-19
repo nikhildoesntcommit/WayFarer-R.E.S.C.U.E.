@@ -1,10 +1,10 @@
 {
  "case.bottleneck-length.longFlow": {
-  "value": 1.06796,
+  "value": 1.11111,
   "tol": 0.0533981
  },
  "case.bottleneck-length.longS": {
-  "value": 140,
+  "value": 131.5,
   "tol": 7
  },
  "case.bottleneck-length.pass": {
@@ -12,23 +12,23 @@
   "tol": 0
  },
  "case.bottleneck-length.shortFlow": {
-  "value": 1.35802,
+  "value": 1.30952,
   "tol": 0.0679012
  },
  "case.bottleneck-length.shortS": {
-  "value": 112.5,
+  "value": 115,
   "tol": 5.625
  },
  "case.bottleneck-series.flow1": {
-  "value": 1.41026,
+  "value": 1.34969,
   "tol": 0.0705128
  },
  "case.bottleneck-series.flow2": {
-  "value": 1.21547,
+  "value": 1.1828,
   "tol": 0.0607735
  },
  "case.bottleneck-series.lastS": {
-  "value": 142.823,
+  "value": 146.043,
   "tol": 7.14116
  },
  "case.bottleneck-series.pass": {
@@ -36,19 +36,19 @@
   "tol": 0
  },
  "case.bottleneck-series.peakMiddle": {
-  "value": 32,
+  "value": 35,
   "tol": 1.6
  },
  "case.bottleneck-width.flow08": {
-  "value": 0.78853,
+  "value": 0.794224,
   "tol": 0.0394265
  },
  "case.bottleneck-width.flow10": {
-  "value": 1.06796,
+  "value": 1.11111,
   "tol": 0.0533981
  },
  "case.bottleneck-width.flow12": {
-  "value": 1.57143,
+  "value": 1.56028,
   "tol": 0.0785714
  },
  "case.bottleneck-width.pass": {
@@ -56,7 +56,7 @@
   "tol": 0
  },
  "case.corner.lastS": {
-  "value": 25.0106,
+  "value": 26.6915,
   "tol": 1.25053
  },
  "case.corner.out": {
@@ -96,11 +96,11 @@
   "tol": 0.01
  },
  "case.crowd-corner.cornerS": {
-  "value": 163.006,
+  "value": 159.849,
   "tol": 8.1503
  },
  "case.crowd-corner.longS": {
-  "value": 121.109,
+  "value": 120.101,
   "tol": 6.05544
  },
  "case.crowd-corner.pass": {
@@ -108,23 +108,23 @@
   "tol": 0
  },
  "case.crowd-corner.shortS": {
-  "value": 107.384,
+  "value": 109.135,
   "tol": 5.36918
  },
  "case.demographics.ks_adult": {
-  "value": 0.0313463,
+  "value": 0.0140596,
   "tol": 0.01
  },
  "case.demographics.ks_child": {
-  "value": 0.0108914,
+  "value": 0.0225064,
   "tol": 0.01
  },
  "case.demographics.ks_elderly": {
-  "value": 0.0137264,
+  "value": 0.027347,
   "tol": 0.01
  },
  "case.demographics.ks_wheelchair": {
-  "value": 0.0128675,
+  "value": 0.0100141,
   "tol": 0.01
  },
  "case.demographics.pass": {
@@ -132,7 +132,7 @@
   "tol": 0
  },
  "case.door-drain.err": {
-  "value": 0.000497009,
+  "value": 0.00133515,
   "tol": 0.01
  },
  "case.door-drain.handS": {
@@ -140,7 +140,7 @@
   "tol": 2.1978
  },
  "case.door-drain.measuredS": {
-  "value": 43.9779,
+  "value": 44.0147,
   "tol": 2.19889
  },
  "case.door-drain.pass": {
@@ -148,7 +148,7 @@
   "tol": 0
  },
  "case.dynamic-exit.choseExit1First": {
-  "value": 38,
+  "value": 39,
   "tol": 1.9
  },
  "case.dynamic-exit.out": {
@@ -172,7 +172,7 @@
   "tol": 0
  },
  "case.exit-allocation.wouldHaveChosenOther": {
-  "value": 5,
+  "value": 4,
   "tol": 0.25
  },
  "case.exit-allocation.wrongExit": {
@@ -180,7 +180,7 @@
   "tol": 0.01
  },
  "case.exit-flow-limit.overall": {
-  "value": 0.894516,
+  "value": 0.910169,
   "tol": 0.0447258
  },
  "case.exit-flow-limit.pass": {
@@ -192,11 +192,11 @@
   "tol": 0.05
  },
  "case.exit-flow-limit.uncapped": {
-  "value": 1.90333,
+  "value": 1.9086,
   "tol": 0.0951663
  },
  "case.flow-density.flowAtDensest": {
-  "value": 0.773884,
+  "value": 0.711988,
   "tol": 0.0386942
  },
  "case.flow-density.pass": {
@@ -208,35 +208,35 @@
   "tol": 0.075
  },
  "case.flow-density.peakFlow": {
-  "value": 1.40815,
+  "value": 1.37461,
   "tol": 0.0704073
  },
  "case.flow-density.v_1.0": {
-  "value": 1.21383,
+  "value": 1.20087,
   "tol": 0.0606917
  },
  "case.flow-density.v_1.5": {
-  "value": 0.938765,
+  "value": 0.916409,
   "tol": 0.0469382
  },
  "case.flow-density.v_2.0": {
-  "value": 0.575118,
+  "value": 0.582761,
   "tol": 0.0287559
  },
  "case.flow-density.v_2.5": {
-  "value": 0.39935,
+  "value": 0.402058,
   "tol": 0.0199675
  },
  "case.flow-density.v_3.0": {
-  "value": 0.328287,
+  "value": 0.312338,
   "tol": 0.0164144
  },
  "case.flow-density.v_3.5": {
-  "value": 0.22111,
+  "value": 0.203425,
   "tol": 0.0110555
  },
  "case.large-room-doors.fourS": {
-  "value": 303.37,
+  "value": 294.348,
   "tol": 15.1685
  },
  "case.large-room-doors.pass": {
@@ -244,11 +244,11 @@
   "tol": 0
  },
  "case.large-room-doors.ratio": {
-  "value": 1.82144,
+  "value": 1.98559,
   "tol": 0.0910722
  },
  "case.large-room-doors.twoS": {
-  "value": 552.57,
+  "value": 584.454,
   "tol": 27.6285
  },
  "case.premovement-assigned.pass": {
@@ -264,27 +264,35 @@
   "tol": 0.01
  },
  "case.premovement-distribution.ks_drilled": {
-  "value": 0.0175098,
+  "value": 0.0147492,
+  "tol": 0.01
+ },
+ "case.premovement-distribution.ks_person": {
+  "value": 0.0205489,
   "tol": 0.01
  },
  "case.premovement-distribution.ks_slow": {
-  "value": 0.0175098,
+  "value": 0.0147492,
   "tol": 0.01
  },
  "case.premovement-distribution.ks_typical": {
-  "value": 0.0175098,
+  "value": 0.0147492,
   "tol": 0.01
  },
  "case.premovement-distribution.max_drilled": {
-  "value": 79.9879,
+  "value": 18.0839,
   "tol": 3.9994
  },
+ "case.premovement-distribution.max_person": {
+  "value": 10.0935,
+  "tol": 0.504675
+ },
  "case.premovement-distribution.max_slow": {
-  "value": 578.599,
+  "value": 211.168,
   "tol": 28.93
  },
  "case.premovement-distribution.max_typical": {
-  "value": 208.883,
+  "value": 36.1679,
   "tol": 10.4441
  },
  "case.premovement-distribution.pass": {
@@ -292,15 +300,15 @@
   "tol": 0
  },
  "case.served-queue.ef": {
-  "value": 0.000907973,
+  "value": 0.00396674,
   "tol": 0.01
  },
  "case.served-queue.es": {
-  "value": 0.00728553,
+  "value": 0.0102713,
   "tol": 0.01
  },
  "case.served-queue.fastS": {
-  "value": 32.997,
+  "value": 33.0978,
   "tol": 1.64985
  },
  "case.served-queue.pass": {
@@ -308,11 +316,11 @@
   "tol": 0
  },
  "case.served-queue.slowS": {
-  "value": 66.4144,
+  "value": 66.6113,
   "tol": 3.32072
  },
  "case.two-exit-choice.lastS": {
-  "value": 733.588,
+  "value": 739.686,
   "tol": 36.6794
  },
  "case.two-exit-choice.pass": {
@@ -320,103 +328,103 @@
   "tol": 0
  },
  "case.two-exit-choice.shareFar": {
-  "value": 0.338,
+  "value": 0.332,
   "tol": 0.0169
  },
  "case.two-exit-choice.shareNear": {
-  "value": 0.662,
+  "value": 0.668,
   "tol": 0.0331
  },
  "case.two-exit-choice.waitNear": {
-  "value": 325.757,
+  "value": 327.329,
   "tol": 16.2878
  },
  "door.0.8.capped": {
-  "value": 0.64891,
+  "value": 0.647755,
   "tol": 0.0324455
  },
  "door.0.8.uncapped": {
-  "value": 1.50764,
+  "value": 1.50195,
   "tol": 0.075382
  },
  "door.1.2.capped": {
-  "value": 1.16691,
+  "value": 1.16963,
   "tol": 0.0583454
  },
  "door.1.2.uncapped": {
-  "value": 2.62544,
+  "value": 2.60383,
   "tol": 0.131272
  },
  "door.1.8.capped": {
-  "value": 1.95054,
+  "value": 1.946,
   "tol": 0.0975268
  },
  "door.1.8.uncapped": {
-  "value": 4.07193,
+  "value": 3.93063,
   "tol": 0.203596
  },
  "door.1.capped": {
-  "value": 0.909769,
+  "value": 0.907603,
   "tol": 0.0454885
  },
  "door.1.uncapped": {
-  "value": 2.10654,
+  "value": 2.18178,
   "tol": 0.105327
  },
  "door.2.4.capped": {
-  "value": 2.7281,
+  "value": 2.72555,
   "tol": 0.136405
  },
  "door.2.4.uncapped": {
-  "value": 4.92641,
+  "value": 5.11185,
   "tol": 0.246321
  },
  "fd.1.0.speed": {
-  "value": 1.21383,
+  "value": 1.20087,
   "tol": 0.0606917
  },
  "fd.1.5.speed": {
-  "value": 0.938765,
+  "value": 0.916409,
   "tol": 0.0469382
  },
  "fd.2.0.speed": {
-  "value": 0.575118,
+  "value": 0.582761,
   "tol": 0.0287559
  },
  "fd.2.5.speed": {
-  "value": 0.39935,
+  "value": 0.402058,
   "tol": 0.0199675
  },
  "fd.3.0.speed": {
-  "value": 0.328287,
+  "value": 0.312338,
   "tol": 0.0164144
  },
  "fd.3.5.speed": {
-  "value": 0.22111,
+  "value": 0.203425,
   "tol": 0.0110555
  },
  "grid.0.125.last": {
-  "value": 108.081,
+  "value": 106.641,
   "tol": 5.40406
  },
  "grid.0.125.mean": {
-  "value": 52.0308,
+  "value": 52.0127,
   "tol": 2.60154
  },
  "grid.0.25.last": {
-  "value": 106.848,
+  "value": 106.999,
   "tol": 5.3424
  },
  "grid.0.25.mean": {
-  "value": 51.9468,
+  "value": 52.0046,
   "tol": 2.59734
  },
  "grid.0.5.last": {
-  "value": 106.145,
+  "value": 107.267,
   "tol": 5.30723
  },
  "grid.0.5.mean": {
-  "value": 52.0477,
+  "value": 52.0841,
   "tol": 2.60238
  },
  "routing.block-graze.errorPct": {
@@ -500,55 +508,55 @@
   "tol": 0.01
  },
  "step.0.05.last": {
-  "value": 106.673,
+  "value": 107.562,
   "tol": 5.33364
  },
  "step.0.05.mean": {
-  "value": 52.0378,
+  "value": 51.9451,
   "tol": 2.60189
  },
  "step.0.1.last": {
-  "value": 106.848,
+  "value": 106.999,
   "tol": 5.3424
  },
  "step.0.1.mean": {
-  "value": 51.9468,
+  "value": 52.0046,
   "tol": 2.59734
  },
  "step.0.2.last": {
-  "value": 344.073,
+  "value": 222.638,
   "tol": 17.2037
  },
  "step.0.2.mean": {
-  "value": 59.4228,
+  "value": 53.6264,
   "tol": 2.97114
  },
  "trials.160.p95": {
-  "value": 308.417,
+  "value": 157.212,
   "tol": 15.4209
  },
  "trials.320.p95": {
-  "value": 307.411,
+  "value": 160.098,
   "tol": 15.3706
  },
  "trials.40.p95": {
-  "value": 307.136,
+  "value": 162.199,
   "tol": 15.3568
  },
  "trials.80.p95": {
-  "value": 310.087,
+  "value": 157.431,
   "tol": 15.5043
  },
  "trials.slope": {
-  "value": -0.63513,
+  "value": -0.758941,
   "tol": 0.0317565
  },
  "walk.level.s": {
-  "value": 31.0374,
+  "value": 30.975,
   "tol": 1.55187
  },
  "walk.stairs.s": {
-  "value": 62.0748,
+  "value": 61.9501,
   "tol": 3.10374
  }
 }

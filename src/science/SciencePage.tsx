@@ -1,282 +1,167 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { APP } from '../constants';
-import { useScout } from '../scout/store';
-import { doorFlow, PEOPLE, useExperiment, VARIANTS, weidmann, type Results } from './experiment';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import VV from '../engine/vv/summary.json';
+import { ChangesFigure, DoorFigure, EchoFigure, ReactionFigure, RouteFigure, ScanFigure, SmokeFigure, SpeedFigure, SquareFigure, TrialsFigure } from './figures';
+import { Equation } from './math';
 
-/**
- * The science behind WayFarer, for visitors and judges: the question, the hypothesis, the four pieces of the model with
- * something to play with for each, the experiment run live, the hardware, and how the model was checked. The presenter
- * shows the same, one idea per screen, for the laptop at the stall.
- */
+const PARTS = [
+  ['time', 'Where the time goes'], ['reaction', 'Reacting'], ['routes', 'Finding the way out'], ['crowd', 'Walking in a crowd'], ['doors', 'Doors'],
+  ['fire', 'Fire and smoke'], ['chance', 'Chance'], ['changes', 'Testing a change'], ['scan', 'Measuring a room'], ['scout', 'Counting people'], ['checks', 'Checking the model'], ['references', 'References'],
+] as const;
 
-const fmtS = (s: number) => (s < 120 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
-
-// ---------------- the pieces, each usable on the page and in the presenter ----------------
-
-function DoorFlowToy({ big = false }: { big?: boolean }) {
-  const [w, setW] = useState(0.9);
-  const [n, setN] = useState(40);
-  const f = doorFlow(w);
-  return (
-    <div>
-      <div className="formula">flow = (w − 0.3 m) × 1.3 people per second per metre</div>
-      <div className="slider-row"><span>Door width <strong>{w.toFixed(2)} m</strong></span><input type="range" min="0.7" max="2.4" step="0.05" value={w} onChange={(e) => setW(Number(e.target.value))} aria-label="Door width" /></div>
-      <div className="slider-row"><span>People <strong>{n}</strong></span><input type="range" min="10" max="300" step="5" value={n} onChange={(e) => setN(Number(e.target.value))} aria-label="People" /></div>
-      <p style={{ margin: '8px 0 0' }}>
-        <span className={big ? 'present-big' : 'sci-big'}>{f.toFixed(2)}<small> people/s</small></span>
-      </p>
-      <p>At that rate {n} people need at least <strong>{fmtS(n / Math.max(f, 0.01))}</strong> just to pass the door, however fast they walk.</p>
-    </div>
-  );
+function Part({ id, children }: { id: (typeof PARTS)[number][0]; children: ReactNode }) {
+  return <section id={id} aria-labelledby={`${id}-h`}><h2 id={`${id}-h`}>{PARTS.find((p) => p[0] === id)![1]}</h2>{children}</section>;
 }
 
-function SpeedCurve({ dark = false }: { dark?: boolean }) {
-  const [rho, setRho] = useState(2);
-  const W = 420, H = 190, P = 34;
-  const X = (r: number) => P + (r / 5.4) * (W - P - 10), Y = (v: number) => H - P + 4 - (v / 1.4) * (H - P - 16);
-  const pts = Array.from({ length: 108 }, (_, i) => { const r = 0.05 + (i * 5.35) / 107; return `${i ? 'L' : 'M'}${X(r).toFixed(1)},${Y(weidmann(r)).toFixed(1)}`; }).join('');
-  const ink = dark ? '#fff' : '#0E1726', faint = dark ? 'rgba(255,255,255,0.4)' : '#9aa4b2';
+/** One person's evacuation as a line: the three delays the whole page is about. */
+function TimeLine() {
+  const rows: [string, number, string][] = [['Reacting', 24, '#8793a5'], ['Walking', 4, '#0f8a4a'], ['Waiting at the door', 21, '#c26a00']];
+  let x = 0;
   return (
-    <div>
-      <div className="formula">v(ρ) = 1.34 × [1 − e^(−1.913 (1/ρ − 1/5.4))] m/s</div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Walking speed against crowd density">
-        <line x1={P} y1={H - P + 4} x2={W - 6} y2={H - P + 4} stroke={faint} />
-        <line x1={P} y1={10} x2={P} y2={H - P + 4} stroke={faint} />
-        <path d={pts} fill="none" stroke={dark ? '#FFC20E' : '#0E1726'} strokeWidth="3" />
-        <line x1={X(rho)} y1={Y(weidmann(rho))} x2={X(rho)} y2={H - P + 4} stroke="#2a6df4" strokeDasharray="4 4" />
-        <circle cx={X(rho)} cy={Y(weidmann(rho))} r="6" fill="#2a6df4" />
-        <text x={W - 8} y={H - 8} textAnchor="end" fontSize="12" fill={ink}>people per m²</text>
-        <text x={P + 4} y={18} fontSize="12" fill={ink}>speed, m/s</text>
-        {[1, 2, 3, 4, 5].map((r) => <text key={r} x={X(r)} y={H - P + 20} textAnchor="middle" fontSize="11" fill={faint}>{r}</text>)}
+    <figure className="sci-fig">
+      <svg viewBox="0 0 420 86" role="img" aria-label="Of 49 seconds, 24 go on reacting, 4 on walking and 21 on waiting at the door">
+        {rows.map(([l, s, c]) => { const a = x; x += s * 8.5; return <g key={l}><rect x={a + 2} y="24" width={s * 8.5 - 3} height="30" fill={c} /><text x={l === 'Walking' ? a + s * 4 : a + 4} y={l === 'Walking' ? 76 : 16} textAnchor={l === 'Walking' ? 'middle' : 'start'} fontSize="13" fill="#0e1726">{l} {s} s</text></g>; })}
       </svg>
-      <div className="slider-row"><span>Crowd <strong>{rho.toFixed(1)}</strong> per m²</span><input type="range" min="0.2" max="5.2" step="0.1" value={rho} onChange={(e) => setRho(Number(e.target.value))} aria-label="Crowd density" /><strong>{weidmann(rho).toFixed(2)} m/s</strong></div>
-    </div>
+      <figcaption>The average pupil in a class of 40, leaving an 8 × 6 m classroom by one 0.9 m door.</figcaption>
+    </figure>
   );
 }
 
-/** A small grid with the arrival time spreading out from the door, round a wall: the eikonal equation solved by fast marching. */
-function Wavefront({ dark = false }: { dark?: boolean }) {
-  const C = 24, R = 14, cell = 16;
-  const wall = (x: number, y: number) => (x === 12 && y > 2 && y < 13) || (y === 6 && x > 3 && x < 12);
-  // Dijkstra on 8 neighbours: close to the eikonal solution on this grid
-  const T = new Float64Array(C * R).fill(Infinity);
-  const door = [0, 7];
-  T[door[1]! * C + door[0]!] = 0;
-  const done = new Uint8Array(C * R);
-  for (let k = 0; k < C * R; k++) {
-    let bi = -1, bv = Infinity;
-    for (let i = 0; i < C * R; i++) if (!done[i] && T[i]! < bv) { bv = T[i]!; bi = i; }
-    if (bi < 0) break;
-    done[bi] = 1;
-    const x = bi % C, y = (bi / C) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= C || ny >= R || wall(nx, ny)) continue;
-      const v = bv + Math.hypot(dx, dy);
-      if (v < T[ny * C + nx]!) T[ny * C + nx] = v;
-    }
-  }
-  const max = Math.max(...Array.from(T).filter(Number.isFinite));
-  const [t, setT] = useState(max);
-  useEffect(() => {
-    let f = 0;
-    const id = window.setInterval(() => { f = (f + 0.6) % (max + 8); setT(f); }, 60);
-    return () => window.clearInterval(id);
-  }, [max]);
-  return (
-    <div>
-      <div className="formula">|∇T| = 1 / v</div>
-      <svg viewBox={`0 0 ${C * cell} ${R * cell}`} width="100%" role="img" aria-label="The arrival time spreading from the exit round a wall">
-        {Array.from({ length: C * R }, (_, i) => {
-          const x = i % C, y = (i / C) | 0;
-          if (wall(x, y)) return <rect key={i} x={x * cell} y={y * cell} width={cell} height={cell} fill={dark ? '#fff' : '#0E1726'} />;
-          const v = T[i]!;
-          const on = v <= t;
-          const shade = Math.round(255 - (v / max) * 150);
-          return <rect key={i} x={x * cell + 0.5} y={y * cell + 0.5} width={cell - 1} height={cell - 1} rx="2" fill={on ? `rgb(255,${shade},${Math.round(shade * 0.2)})` : dark ? 'rgba(255,255,255,0.06)' : '#e9edf3'} />;
-        })}
-        <rect x={0} y={door[1]! * cell} width={6} height={cell} fill="#0F8A4A" />
-      </svg>
-      <p className="small" style={{ marginTop: 6 }}>The colour is each spot’s walking time to the exit (green, left), found by the fast marching method: nearest first, like a ripple. It bends round walls, so everyone takes the shortest real route.</p>
-    </div>
-  );
-}
-
-function Bars({ results, running, onRerun, big = false }: { results: Results; running: boolean; onRerun: () => void; big?: boolean }) {
-  const base = results.base?.p50;
-  const max = Math.max(1, ...VARIANTS.map((v) => results[v.id]?.p50 ?? 0));
-  return (
-    <div>
-      <div className="bars" aria-live="polite">
-        {VARIANTS.map((v) => {
-          const r = results[v.id];
-          const pct = r ? (r.p50 / max) * 100 : 0;
-          const tone = v.id === 'base' ? '' : r && base && r.p50 < base * 0.75 ? 'green' : 'yellow';
-          return (
-            <div className="bar-row" key={v.id}>
-              <span><strong>{v.label}</strong>{big ? null : <span className="muted small"> · {v.change}</span>}</span>
-              <span className="bar-track"><span className={`bar-fill ${tone}`} style={{ width: `${pct}%` }} /></span>
-              <span className="bar-val">{r ? fmtS(r.p50) : running ? '…' : '–'}</span>
-            </div>
-          );
-        })}
-      </div>
-      <p className="small" style={{ margin: '4px 0 0' }}>
-        Typical time until the last pupil is out (the median of the trials), {PEOPLE} pupils, 8 m × 6 m classroom. {running ? 'Simulating now…' : <button className="linklike" onClick={onRerun}>Run it again</button>}
-      </p>
-    </div>
-  );
-}
-
-function Finding({ results }: { results: Results }) {
-  const b = results.base?.p50, d = results.drilled?.p50, s = results.second?.p50, w = results.wide?.p50;
-  if (b && d && s && w) {
-    const best = Math.min(s, w);
-    const saved = b - best;
-    return (
-      <p>
-        A class that practises reacting gets out in <strong>{fmtS(d)}</strong> instead of <strong>{fmtS(b)}</strong>, {Math.round((1 - d / b) * 100)}% less.
-        A second door or a wider door {saved > 5 ? <>saves only <strong>{fmtS(saved)}</strong></> : <>makes almost no difference</>}. In a classroom, most of the time goes on noticing the alarm and deciding to move, not on queueing at the door:
-        so the hypothesis holds for warning, and only partly for exits. In a hall of hundreds the door does become the limit.
-      </p>
-    );
-  }
-  return <p className="muted">The finding appears when the experiment has run.</p>;
-}
-
-function ScoutLive() {
-  const status = useScout((s) => s.status);
-  const occ = useScout((s) => s.occ);
-  return status === 'live'
-    ? <p><span className="chip green">● S.C.O.U.T. connected</span> <strong>{occ}</strong> people inside now. <Link to="/scout">Open the live page →</Link></p>
-    : <p className="muted">Not connected now. <Link to="/scout">Connect S.C.O.U.T. →</Link></p>;
-}
-
-// ---------------- the page ----------------
-
-function Section({ id, eyebrow, title, children }: { id: string; eyebrow: string; title: string; children: ReactNode }) {
-  return (
-    <section className="sci-section" id={id} aria-labelledby={`${id}-h`}>
-      <p className="eyebrow">{eyebrow}</p>
-      <h2 id={`${id}-h`}>{title}</h2>
-      {children}
-    </section>
-  );
-}
-
+/** The science of evacuation, from the alarm to the last person out, with the mathematics the simulator solves. */
 export function SciencePage() {
-  const exp = useExperiment();
   return (
     <div className="sci" data-testid="science">
-      <div className="sci-inner">
-        <div className="page-head">
-          <div>
-            <p className="eyebrow">{APP.exhibition.name} · {APP.exhibition.category}</p>
-            <h1>The science behind WayFarer</h1>
-            <p>Sub-theme: {APP.exhibition.subTheme}. Theme: {APP.exhibition.theme}.</p>
-          </div>
-          <Link to="/science/present" className="btn go big" data-testid="science-present">Present on this screen</Link>
-        </div>
-        <nav className="sci-toc" aria-label="On this page">
-          {[['question', 'Question'], ['model', 'The model'], ['experiment', 'Experiment'], ['scout', 'S.C.O.U.T.'], ['checked', 'How we checked'], ['limits', 'Limits']].map(([id, t]) => <a key={id} href={`#${id}`} className="chip">{t}</a>)}
+      <div className="sci-layout">
+        <nav className="sci-nav" aria-label="On this page">
+          <ol>{PARTS.map(([id, t]) => <li key={id}><a href={`#${id}`}>{t}</a></li>)}</ol>
         </nav>
+        <main className="sci-text" aria-label="The science of evacuation">
+          <h1>The science of getting out</h1>
+          <p className="sci-intro">An alarm rings in a full building. How long until the last person is outside? The answer depends on how people react, how crowds move, how wide the doors are and how fast smoke comes down. Each of these can be calculated. Move the sliders to see how.</p>
 
-        <Section id="question" eyebrow="1 · The problem" title="If everyone had to leave at once, how long would it take, and who would get stuck?">
-          <p className="sci-lead">School evacuation plans are usually drawn by estimation, and their weak points show only in a real emergency. India’s National School Safety Policy Guidelines (NDMA, 2016) ask every school to plan for disasters and practise with mock drills; WayFarer lets a school test its plan on a screen first, for free, on any phone or laptop.</p>
-          <div className="sci-grid">
-            <div className="sci-card"><h3>Hypothesis</h3><p>An extra exit, or a quicker reaction to the alarm, lowers the time to get everyone out and the number of people at risk.</p></div>
-            <div className="sci-card"><h3>Method</h3><p>A mathematical model of every person, run 200 times with random differences between people, on plans scanned with a phone, drawn, or taken from a map.</p></div>
-            <div className="sci-card"><h3>What makes it ours</h3><p>A phone measures the room, our S.C.O.U.T. sensor counts who is inside, and the model turns both into a time and a safe number of people.</p></div>
-          </div>
-        </Section>
+          <Part id="time">
+            <p>Every person leaving a building spends time in three ways. First they notice the alarm and decide to go. Then they walk. Then, if others are leaving too, they wait.</p>
+            <TimeLine />
+            <p>Which part is longest depends on the building. Five people in an office spend nearly all their time reacting. Three hundred people in a hall spend it waiting at the doors. A plan that shortens the wrong part saves nothing, which is why WayFarer measures all three.</p>
+          </Part>
 
-        <Section id="model" eyebrow="2 · The model" title="Four pieces of mathematics">
-          <div className="sci-grid">
-            <div className="sci-card"><h3>Doors limit the flow</h3><p>From fire-engineering data (SFPE Handbook): about 1.3 people a second pass each metre of door, after 15 cm at each side that nobody uses.</p><DoorFlowToy /></div>
-            <div className="sci-card"><h3>Crowds walk slower</h3><p>Measured by Weidmann (1993): free walking is 1.34 m/s, and speed falls to zero when people are packed at 5.4 per m².</p><SpeedCurve /></div>
-            <div className="sci-card"><h3>The shortest route round walls</h3><p>The eikonal equation gives every spot its walking time to the nearest exit; the fast marching method (Sethian, 1996) solves it.</p><Wavefront /></div>
-            <div className="sci-card"><h3>200 trials, not one</h3><p>People react and walk differently. Each trial draws new reaction times (a lognormal spread) and speeds. P50 is the typical time; P95 is the time to plan for. The run stops early once P95 has settled.</p>
-              <div className="formula">reaction ~ lognormal(median 41 s); P95 = 95th percentile of 200</div>
-            </div>
-          </div>
-        </Section>
+          <Part id="reaction">
+            <p>Nobody leaves the instant a bell rings. People finish a sentence, look at each other, pick up a bag. In recorded school drills this took 8 to 40 seconds on average. In libraries, where nobody is in charge, it took about a minute.</p>
+            <p>People in one room hear the same bell and see each other stand up, so a class leaves as a group. WayFarer gives each room one delay <i>R</i>, adds a second or two <i>P</i> for each person, and multiplies every room by a factor <i>B</i> for how alert the whole building is that day.</p>
+            <Equation id="reaction" />
+            <p>The delays follow a lognormal distribution: most rooms are quick, a few are very slow, and none can react before the bell.</p>
+            <ReactionFigure n={1} />
+          </Part>
 
-        <Section id="experiment" eyebrow="3 · The experiment, live" title="One classroom, one change at a time">
-          <p className="sci-lead">Each bar is the same 40 pupils in the same 8 m × 6 m room, with the same random numbers: only the change differs. This runs on this device now.</p>
-          <div className="sci-card"><Bars results={exp.results} running={exp.running} onRerun={exp.rerun} /></div>
-          <div className="sci-card" style={{ marginTop: 12 }}><h3>What we found</h3><Finding results={exp.results} /></div>
-        </Section>
+          <Part id="routes">
+            <p>The nearest exit in a straight line may be behind a wall. What matters is <i>T</i>, the time it takes to walk out from each point of the floor. Near the exit <i>T</i> is small, and it grows with distance at a rate set by the walking speed <i>F</i> at that point. Written as an equation:</p>
+            <Equation id="eikonal" />
+            <p>This is the eikonal equation. It also describes light bending through glass and the arrival of earthquake waves. Picture a ripple that starts at the exit, spreads across the floor and bends round corners. The moment it reaches you is your walking time.</p>
+            <p>WayFarer solves it by the fast marching method (Sethian, 1996). The floor is divided into squares of side <i>h</i> = 0.25 m. The method always finishes the square with the smallest time first, then updates the squares beside it from their earliest neighbours <i>T<sub>x</sub></i> and <i>T<sub>y</sub></i>:</p>
+            <Equation id="upwind" />
+            <p>Each square is settled once, so even a large floor takes milliseconds. To leave, a person walks in the direction in which <i>T</i> falls fastest. Smoke, stairs and crowds lower <i>F</i>, the ripple slows there, and the best route changes by itself.</p>
+            <RouteFigure n={2} />
+            <p>People do not all choose the quickest exit. Each misjudges the times a little, and about 70 in 100 reconsider when they see a long queue.</p>
+          </Part>
 
-        <Section id="scout" eyebrow="4 · The hardware" title="S.C.O.U.T.: Sensor for Counting Occupants Using Transit">
-          <div className="sci-grid">
-            <div className="sci-card"><h3>How it counts</h3><p>An HC-SR04 ultrasonic sensor sends a 40 kHz pulse across the doorway and times the echo. A person passing makes the distance drop, then return.</p><div className="formula">distance = speed of sound × time ÷ 2</div><p className="small">At 343 m/s that is 58 µs of echo per centimetre.</p></div>
-            <div className="sci-card"><h3>What it is made of</h3><p>An Arduino Uno, the ultrasonic sensor, a 16×2 LCD that shows who is inside, and a button that sets counting in or out. Every crossing goes to the laptop over USB.</p></div>
-            <div className="sci-card"><h3>Why it matters</h3><p>The app simulates exactly the people counted, says how long the room would take to empty now, and finds the safe number of people. In a timed drill it measures the real flow through the door, to check the model.</p><ScoutLive /></div>
-          </div>
-        </Section>
+          <Part id="crowd">
+            <p>Alone, an adult walks at about 1.34 m/s. In a crowd, nobody can walk faster than the space in front allows. If the person ahead is a distance <i>s</i> away and everyone keeps a time gap of <i>τ</i> seconds, the speed of person <i>i</i> is</p>
+            <Equation id="motion" />
+            <p>Here <i>v<sub>i</sub></i> is that person's own free speed and <i>r</i> is the radius of a body, about 20 cm. The direction <b>e</b> points down the slope of <i>T</i>, with a push away from each neighbour that fades quickly with distance:</p>
+            <Equation id="direction" />
+            <p>This is the collision-free speed model of Tordeux, Chraibi and Seyfried (2016). WayFarer solves it for every person ten times a second. Nothing in it says that a dense crowd is slow. That comes out of the gaps. The time gap <i>τ</i> is set so that the simulated crowds follow the curve Weidmann fitted to real ones, where <i>ρ</i> is people per square metre:</p>
+            <Equation id="weidmann" />
+            <SpeedFigure n={3} />
+            <p>The number of people passing a point is density times speed. It peaks at about two people per square metre, then drops. Pushing forward makes a crowd denser, and so slower. WayFarer marks anything above 3.5 people per square metre as dangerous.</p>
+          </Part>
 
-        <Section id="checked" eyebrow="5 · Verification" title="How we know the model does what it should">
-          <ul className="crit">
-            <li><b>✓</b><span>A single walker’s time matches the hand calculation, distance ÷ speed.</span></li>
-            <li><b>✓</b><span>Flow through a door matches the SFPE value, (w − 0.3) × 1.3 people per second.</span></li>
-            <li><b>✓</b><span>Speed against crowd density follows Weidmann’s measured curve.</span></li>
-            <li><b>✓</b><span>Results stay the same on a finer grid, so the grid is fine enough.</span></li>
-            <li><b>✓</b><span>The same inputs and seed always give the same answer, so every comparison is fair.</span></li>
-          </ul>
-          <p className="small" style={{ marginTop: 8 }}>Every check and its numbers: <Link to="/help">Help → What was measured</Link>.</p>
-        </Section>
+          <Part id="doors">
+            <p>A door passes a limited number of people each second. Fire engineers use the figure from the SFPE Handbook: 1.3 people per second for every metre of width, after taking 15 cm from each side that people do not use.</p>
+            <Equation id="door" />
+            <p>The 15 cm matters most for narrow doors. Widening a door from 0.8 m to 1.2 m is 50 % more width and 80 % more flow.</p>
+            <DoorFigure n={4} />
+          </Part>
 
-        <Section id="limits" eyebrow="6 · Honest limits" title="What it cannot tell you">
-          <div className="sci-grid">
-            <div className="sci-card"><p>It is a planning aid, not a safety certificate: results are only as good as the plan and the numbers given to it.</p></div>
-            <div className="sci-card"><p>Reaction times come from published studies, not from your school, until S.C.O.U.T. times a real drill.</p></div>
-            <div className="sci-card"><p>The regional disaster model spreads population evenly over each district (Census 2011) and uses major roads only.</p></div>
-          </div>
-        </Section>
-        <p className="small muted">{APP.exhibition.school} · {APP.exhibition.team}</p>
-      </div>
-    </div>
-  );
-}
+          <Part id="fire">
+            <p>A fire in a furnished room grows with the square of time. WayFarer uses the standard "fast" design fire, which reaches one megawatt in about two and a half minutes:</p>
+            <Equation id="fire" />
+            <p>Hot smoke rises in a plume and draws in air on the way. The higher it rises, the more smoke it makes. With <i>Q<sub>c</sub></i> the heat carried upwards and <i>z</i> the height of clear air, the plume carries</p>
+            <Equation id="plume" />
+            <p>kilograms of smoke each second. This collects under the ceiling, and the bottom of the layer comes down as the room fills:</p>
+            <Equation id="layer" />
+            <p>A small room fills in under a minute. A high ceiling buys time. When the layer reaches a doorway, smoke runs into the next room and starts to fill that.</p>
+            <SmokeFigure n={5} />
+            <p>Smoke harms people in two ways. It hides the way out, so they slow down. Purser (2003) gives the loss of speed against the optical density <i>D</i> of the smoke:</p>
+            <Equation id="purser" />
+            <p>It is also poisonous. The simulator adds up the dose of carbon monoxide and hot gas (<i>θ</i> in °C) that each person breathes along their own path. At a dose of 1 they collapse.</p>
+            <Equation id="fed" />
+            <p>Nobody walks through flames either. Heat falls off with the square of distance, and people turn back where it passes 10 kW/m².</p>
+            <Equation id="radiant" />
+          </Part>
 
-// ---------------- the presenter ----------------
+          <Part id="chance">
+            <p>Ring the same bell in the same room tomorrow and the time will differ. People sit in other places, react sooner or later, and walk faster or slower. One simulated evacuation is one throw of the dice.</p>
+            <p>So WayFarer runs up to 200, and draws new reactions, speeds and starting places for each. This is the Monte Carlo method. Sort the 200 times and read off two. Half the evacuations finish before <b>P50</b>, the typical time. Ninety-five in a hundred finish before <b>P95</b>, the time to plan for:</p>
+            <Equation id="mc" />
+            <TrialsFigure n={6} />
+            <p>The draws are not left entirely to luck. Latin hypercube sampling spreads them evenly over slow days and quick days, so fewer runs are needed. WayFarer stops early once P95 is known to within 3 %.</p>
+          </Part>
 
-export function Presenter() {
-  const nav = useNavigate();
-  const exp = useExperiment();
-  const [i, setI] = useState(0);
-  const slides: { key: string; body: ReactNode }[] = [
-    { key: 'q', body: <><p className="eyebrow">{APP.exhibition.subTheme}</p><h1>If the alarm rang now, how long until everyone is out?</h1><p>Evacuation plans are usually estimated. WayFarer works it out, person by person, 200 times over.</p></> },
-    { key: 'h', body: <><p className="eyebrow">Hypothesis</p><h1>An extra exit, or a quicker reaction, gets everyone out sooner.</h1><p>We tested it with a mathematical model of every person, on rooms scanned with a phone, and with a sensor we built.</p></> },
-    { key: 'd', body: <><p className="eyebrow">1 · Doors limit the flow</p><h1>A door lets through only so many people a second.</h1><DoorFlowToy big /></> },
-    { key: 's', body: <><p className="eyebrow">2 · Crowds walk slower</p><h1>The denser the crowd, the slower everyone walks.</h1><div style={{ maxWidth: 760 }}><SpeedCurve dark /></div></> },
-    { key: 'w', body: <><p className="eyebrow">3 · The shortest way out</p><h1>Every spot gets its walking time to the exit, round the walls.</h1><div style={{ maxWidth: 760 }}><Wavefront dark /></div></> },
-    { key: 'e', body: <><p className="eyebrow">4 · The experiment, running now</p><h1>40 pupils, one classroom, one change at a time.</h1><Bars results={exp.results} running={exp.running} onRerun={exp.rerun} big /></> },
-    { key: 'f', body: <><p className="eyebrow">What we found</p><h1>Practising the drill beats adding a door.</h1><Finding results={exp.results} /></> },
-    { key: 'c', body: <><p className="eyebrow">S.C.O.U.T. · built by us</p><h1>Our doorway sensor counts who is inside.</h1><p>Arduino Uno · HC-SR04 ultrasonic sensor · 16×2 LCD. The app simulates exactly the people it counts.</p><ScoutLive /></> },
-    { key: 't', body: <><p className="eyebrow">Try it</p><h1>Free, offline, on any phone or laptop.</h1><p>nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E.</p><p>{APP.exhibition.school} · {APP.exhibition.team}</p></> },
-  ];
-  const go = useCallback((d: number) => setI((v) => Math.min(slides.length - 1, Math.max(0, v + d))), [slides.length]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(1); }
-      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(-1); }
-      if (e.key === 'Escape') nav('/science');
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [go, nav]);
-  return (
-    <div className="present" data-testid="presenter">
-      <div className="present-body" onClick={(e) => { if ((e.target as HTMLElement).closest('input,button,a')) return; go(1); }}>
-        <div className="present-slide" key={slides[i]!.key}>{slides[i]!.body}</div>
-      </div>
-      <div className="present-bar">
-        <button className="btn small" onClick={() => nav('/science')}>✕ Close</button>
-        <button className="btn small" onClick={() => go(-1)} disabled={i === 0} aria-label="Previous">←</button>
-        <div className="present-dots">{slides.map((s, k) => <button key={s.key} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Screen ${k + 1}`} />)}</div>
-        <button className="btn small" onClick={() => go(1)} disabled={i === slides.length - 1} aria-label="Next">→</button>
+          <Part id="changes">
+            <p>To learn what a wider door does, change only the door. Both versions get the same people, in the same places, with the same reactions. If the luck is the same on both sides it cancels out:</p>
+            <Equation id="crn" />
+            <p>The more alike the two runs are, the larger their covariance and the smaller the error in the difference.</p>
+            <ChangesFigure n={7} />
+            <p>Try 5 people, then 80. With few people, a quicker reaction helps most. With many, the door is the limit and more width wins. This is the main lesson of evacuation planning: find what limits your building first.</p>
+          </Part>
+
+          <Part id="scan">
+            <p>A phone's motion sensors report three angles: <i>α</i> (turn), <i>β</i> (tilt) and <i>γ</i> (roll). Multiplying the three rotations gives the direction <b>c</b> in which the camera points, however the phone is held:</p>
+            <Equation id="rotation" />
+            <p>Aim at a corner of the floor and the phone, the floor and the corner make a right-angled triangle. With the phone <i>h</i> above the floor and aimed <i>θ</i> below level, the distance is</p>
+            <Equation id="reach" />
+            <ScanFigure n={8} />
+            <p>Each corner comes out a few centimetres wrong, so four corners give a slightly crooked shape. Most rooms have square corners, and WayFarer uses that. It looks for the direction <i>φ</i> and the wall positions <i>c</i> that fit all the corners best by weighted least squares, trusting near corners more than far ones:</p>
+            <Equation id="square" />
+            <SquareFigure n={9} />
+          </Part>
+
+          <Part id="scout">
+            <p>S.C.O.U.T. (Sensor for Counting Occupants Using Transit) is a small box beside a doorway, built round an Arduino Uno. It sends a burst of ultrasound across the opening and times the echo:</p>
+            <Equation id="echo" />
+            <EchoFigure n={10} />
+            <p>Each time the distance drops and recovers, somebody has passed. The box adds or subtracts one and sends the count to the app, which simulates that number of people in the room. <Link to="/scout">Open S.C.O.U.T.</Link></p>
+          </Part>
+
+          <Part id="checks">
+            <p>A model is only useful if it gets known answers right. Each change to WayFarer is tested against {VV.cases.length} cases whose answer is known, from a calculation by hand or from published guidance, and against {VV.routing.cases} routes of known length. Lengths agree to within {VV.routing.worstErrorPct.toFixed(1)} %.</p>
+            <ul className="sci-checks" data-testid="science-checks">
+              {VV.cases.map((c) => (
+                <li key={c.id}>
+                  <details>
+                    <summary>{c.title} <b className={c.met ? '' : 'no'}>{c.met ? 'Passed' : 'Failed'}</b></summary>
+                    <p><strong>Expected:</strong> {c.expected}.</p>
+                    <p><strong>Simulated:</strong> {c.measured}.</p>
+                  </details>
+                </li>
+              ))}
+            </ul>
+            {VV.cases.some((c) => c.id === 'crowd-corner' && !c.met) ? <p>The one that fails is a large crowd turning a corner. Simulated people all hug the inside of the bend, so the crowd takes longer than it should. Treat times for big crowds in winding corridors as too long.</p> : null}
+            <p>These cases test the mathematics. Whether real people behave as the model says is a different question, and only drills can answer it. <Link to="/help#help-tests">The real-world tests</Link> are set up for that.</p>
+          </Part>
+
+          <Part id="references">
+            <ul className="sci-refs">
+              <li>Lovreglio, R., Kuligowski, E., Gwynne, S. and Boyce, K. (2019). <a href="https://pure.ulster.ac.uk/ws/files/71289763/Lovreglio_et_al_Fire_Safety_Journal_January_2019.pdf" target="_blank" rel="noreferrer">A pre-evacuation database for use in egress simulations</a>. Fire Safety Journal 105.</li>
+              <li>Purser, D. (2003). <a href="https://publications.iafss.org/publications/fss/7/91" target="_blank" rel="noreferrer">ASET and RSET: addressing some issues in relation to occupant behaviour and tenability</a>. Fire Safety Science 7.</li>
+              <li>National Institute of Standards and Technology (1994). <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5516.pdf" target="_blank" rel="noreferrer">NISTIR 5516</a>. Plume and smoke-filling correlations.</li>
+              <li>Tordeux, A., Chraibi, M. and Seyfried, A. (2016). Collision-free speed model for pedestrian dynamics. Traffic and Granular Flow '15.</li>
+              <li>Weidmann, U. (1993). Transporttechnik der Fussgänger. ETH Zürich.</li>
+              <li>Sethian, J. (1996). A fast marching level set method for monotonically advancing fronts. Proceedings of the National Academy of Sciences 93.</li>
+              <li>Society of Fire Protection Engineers. SFPE Handbook of Fire Protection Engineering. Flow through doors and dose models.</li>
+            </ul>
+          </Part>
+        </main>
       </div>
     </div>
   );

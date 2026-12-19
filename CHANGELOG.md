@@ -9,46 +9,41 @@ development plan, the **patch** number for corrections only, and the **major** n
 met (5.0.0). Task identifiers such as `EDIT-11` refer to the development plan, and each entry names the test that
 proves it where one applies.
 
-## [Unreleased]
+## [4.5.0]: not released yet
 
-### Changed: one app (exhibition build)
-- **One frame round every screen.** A side bar on a laptop and a tab bar on a phone (Home, Scan, Plans, S.C.O.U.T.,
-  Science), a new look (white surfaces, rounded cards, one yellow action per screen) and a narrow rail while a plan is
-  being worked on (`src/shell/AppShell.tsx`, `src/styles/v5.css`).
-- **Home asks the question first** and leads to every way in; the full project library moved to **Plans**
-  (`src/Home.tsx`, `src/library/PlansPage.tsx`).
-- **Results open on the answer**: when everyone is out, how sure, and the one change that would help most, then the
-  crowd-density map (`src/results/ResultHero.tsx`).
-- **The editor on a phone**: two rows at the top (name; layers, undo, redo, more), tools along the bottom, the run
-  button by the thumb.
+### Fixed: the simulation
+- **People in one room now leave together.** Each person used to draw a reaction time of their own with a wide spread, so a
+  room emptied in dribs and drabs and its time was set by the slowest of many draws. Two people in a 4 × 4 m room took
+  70 s, and 145 s in one run out of twenty. A room now draws one delay, with a short personal delay on top, fitted to the
+  school drills in Lovreglio et al. (2019). The same room takes 26 s and 43 s.
+- **Fire affects people.** Smoke fills each room from the ceiling and spills through doorways (`src/engine/fire.ts`),
+  slows people by its density (Purser 2003), and adds to a dose of carbon monoxide and heat. Nobody walks through flames.
+  Results give the time left before the escape route becomes unsafe (`src/analysis/fireMargin.ts`).
+- P50 and P95 are described as what they are: when the last person is out, in half and in 95 of 100 runs.
+- The instant estimate was retrained on 2,298 rooms run through the corrected model, now including classes of children and
+  larger crowds. On rooms it had not seen, 90 % of its one-in-twenty times are within 20 % of the simulation.
+- The drawing check no longer takes the inside of a thick wall for a room without a door.
+- The results no longer say "Everyone gets out" when somebody did not in a few runs.
+- Small rooms no longer get wheelchair users at random, and people who crawl under smoke get up again after it.
 
-### Added
-- **Camera room scan for every phone.** Aim at each floor corner and both sides of each doorway; the phone's tilt and
-  heading give each point (d = h ÷ tan θ). Corners are squared, one tape measurement rescales the room, and the plan
-  goes straight to the simulation (`src/scan/corner/`, `model.test.ts`). The full 3-D mesh scan stays in the iPhone
-  app (`docs/iphone-app.md`).
-- **Science**: the question, hypothesis, the four pieces of mathematics with something to play with for each, the
-  classroom experiment run live, S.C.O.U.T., verification and limits; and a presenter for the stall's big screen
-  (`src/science/`).
-- **S.C.O.U.T. on an Arduino Uno** with a 16×2 LCD and one ultrasonic sensor (`firmware/scout-uno/`).
-- **3D layout.** The editor's 3D view can now be built in, not only looked at: rooms of a typed size, a room beyond a wall,
-  doors, and furniture blocks that are dragged, turned, raised, copied and deleted, with the same undo as 2D. On Home as
-  *3D layout* (`src/view3d/layout.ts`, `layout.test.ts`, `e2e/view3d.spec.ts`).
-- **The scan shows its net.** In the iPhone app a blue grid clears as surfaces are captured and a white net covers them, with
-  a small plan in the corner (`ios/App/App/ScanNet.swift`). Built for a device; not yet tried in a real room.
-- **The net of the whole room without LiDAR.** On iPhones without a LiDAR scanner the net is made from the camera alone: a
-  depth model on the phone, scaled by ARKit's tracking and fused into one surface (`DepthFusion.swift`, `DepthNet.swift`).
-  Walls, height, doorways and furniture blocks come out of the net with no corner marked (`src/scan/roomplan/net.ts`).
-  `npm run native:ios` fetches the model (19 MB, Apache-2.0). Without it, corners are marked by hand as before.
-- **Doors told from cupboards**, and any doorway in doubt asked about before the plan is used (`src/scan/roomplan/doors.ts`).
-- **Furniture heights** are kept in the plan (`heightM`, optional in format version 3) and drawn in 3D.
+### Fixed: the scanner
+- **A rectangular room comes out rectangular.** The aim now uses all three rotation angles of the phone and allows for the
+  length of the arm, and the corners are fitted to square walls by weighted least squares.
+- **The room can be edited in 3D straight after the scan**: ceiling height, furniture, people and exits.
 
 ### Changed
-- **One way to scan.** *Start scan* picks the best the device has. Removed: tapping corners in AR, walking along the walls,
-  typing the size (use the 3D layout) and aiming from one spot. Their old addresses lead to the scan.
+- Home opens with a room that empties while you watch, with sliders for people, size, door and fire.
+- Science is a full explainer with ten working figures and typeset equations. The presenter is gone.
+- Help is rewritten, with seven real-world tests to carry out and the app's prediction for each.
+- The safety warning is in Help only, and no longer in reports.
+- Scan, Settings, Plans, results and the tour say less. One tour, started from Home or Help.
+- On a touch screen every button is at least 44 px high, and the editor shows one line when a plan is ready to run.
+- A plan opened twice from an example is kept once.
+- A camera room scan for every phone, a 3D layout editor, furniture heights, and S.C.O.U.T. on an Arduino Uno.
 
-### Fixed
-- The web page could never reach the iPhone's scanner: waiting for Capacitor's plug-in never ended (`native.ts`).
+### Removed
+- The iPhone app and everything that belonged to it, the one-spot wall trace and the calibration screen.
+- Unused code, styles and packages left from earlier versions.
 
 ## [4.4.0] — 2026-12-07
 

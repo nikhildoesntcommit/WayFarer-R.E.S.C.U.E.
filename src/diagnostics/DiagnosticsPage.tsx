@@ -129,7 +129,7 @@ export function DiagnosticsPage({ extra }: { extra?: React.ReactNode }) {
   return (
     <div className="screen">
       <header className="topbar">
-        <Link to="/" className="btn small">← Home</Link>
+        <Link to="/" className="btn small">Home</Link>
         <h2>Diagnostics</h2>
       </header>
       <main className="page" aria-label="Diagnostics">

@@ -21,6 +21,27 @@ export function headingDeg(alpha: number, webkitCompassHeading?: number | null):
 }
 
 /**
+ * Where the back camera points, from the phone's three rotation angles (W3C deviceorientation, Z-X'-Y'' order): the third
+ * column of the rotation matrix, reversed. `azimuthDeg` is clockwise from the angles' own zero, `belowDeg` is how far the
+ * axis points below the horizon. All three angles are needed: read from alpha and beta alone, a phone tilted 5 degrees to one side
+ * puts the corner about 5 degrees off, which shears a rectangle.
+ */
+export function cameraAim(alpha: number, beta: number, gamma: number): { azimuthDeg: number; belowDeg: number } {
+  const r = Math.PI / 180;
+  const cA = Math.cos(alpha * r), sA = Math.sin(alpha * r), cB = Math.cos(beta * r), sB = Math.sin(beta * r), cG = Math.cos(gamma * r), sG = Math.sin(gamma * r);
+  const x = -cA * sG - sA * sB * cG;
+  const y = -sA * sG + cA * sB * cG;
+  const az = (Math.atan2(x, y) / r + 360) % 360;
+  return { azimuthDeg: az, belowDeg: Math.asin(Math.max(-1, Math.min(1, cB * cG))) / r };
+}
+
+/**
+ * How far in front of the body the phone is held (m). Someone scanning turns on the spot, so the phone moves round them on
+ * a circle of this radius and every point is this much further from the centre than from the phone. ASSUMED.
+ */
+export const ARM_M = 0.3;
+
+/**
  * Floor position of the point under pixel (tapX, tapY), relative to the phone, x = east, y = north (metres).
  * beta: device pitch (90° = upright, camera level; smaller = camera tilted down).
  */
@@ -33,6 +54,8 @@ export function computeCornerPosition(a: {
   tapX: number;
   tapY: number;
   fovDeg?: number;
+  /** distance from the axis the person turns about to the phone (m) */
+  armM?: number;
 }): { x: number; y: number; distanceM: number; angleBelowDeg: number } {
   const fov = ((a.fovDeg ?? CAMERA_FOV_DEG) * Math.PI) / 180;
   const focalPx = a.videoWidth / 2 / Math.tan(fov / 2);
@@ -43,7 +66,8 @@ export function computeCornerPosition(a: {
   const distanceM = a.phoneHeightM / Math.tan(angleBelow);
   if (distanceM > MAX_FLOOR_DISTANCE_M) throw new AimError('That point is too far away to measure. Aim lower or move closer.');
   const h = (a.headingDeg * Math.PI) / 180;
-  return { x: distanceM * Math.sin(h), y: distanceM * Math.cos(h), distanceM, angleBelowDeg: (angleBelow * 180) / Math.PI };
+  const reach = distanceM + (a.armM ?? 0);
+  return { x: reach * Math.sin(h), y: reach * Math.cos(h), distanceM, angleBelowDeg: (angleBelow * 180) / Math.PI };
 }
 
 /** Map a tap on an `object-fit: cover` video element to pixel coordinates of the video frame. */
@@ -59,7 +83,6 @@ export function motionVariance(samples: number[]): number {
   return Math.sqrt(samples.reduce((s, v) => s + (v - m) ** 2, 0) / samples.length);
 }
 export const HOLD_STILL_THRESHOLD = 0.6;
-export const DUPLICATE_CORNER_M = 0.5;
 
 export function nearestCornerDistance(corners: WorldPoint[], p: WorldPoint): number {
   let d = Infinity;
@@ -109,7 +132,3 @@ export function aimUncertaintyM(distanceM: number, phoneHeightM: number, sigmaDe
   return ((distanceM * distanceM + phoneHeightM * phoneHeightM) / phoneHeightM) * ((sigmaDeg * Math.PI) / 180);
 }
 
-/** Baseline sensor noise of phone pitch (degrees); consumer gyro/accelerometer fusion is good to about this. */
-export const PITCH_NOISE_DEG = 0.5;
-/** A tap is refused only when the aim wandered more than this (degrees) while it was taken. */
-export const MAX_AIM_SPREAD_DEG = 3;

@@ -5,12 +5,17 @@ import { loadPlan } from '../../model/load';
 import { planFileText, parsePlanFile } from '../../model/load';
 import { validatePlan } from '../../marking/validation';
 import { TEMPLATES } from '../catalogue';
+import { drawingIssues } from '../../draw/liveChecks';
 
 describe('templates (MODEL-10)', () => {
   it('there are eleven, with distinct ids and names', () => {
     expect(TEMPLATES.length).toBe(11);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(11);
     expect(new Set(TEMPLATES.map((t) => t.name)).size).toBe(11);
+  });
+
+  it('none of them opens with a drawing check raised (the inside of a wall is not a room without a door)', () => {
+    for (const t of TEMPLATES) expect(drawingIssues(t.build()), t.name).toEqual([]);
   });
 
   for (const t of TEMPLATES) {

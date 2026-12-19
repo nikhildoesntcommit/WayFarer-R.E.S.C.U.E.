@@ -1,10 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Home } from './Home';
-import { HelpPage } from './HelpPage';
-import { SettingsRoute } from './SettingsRoute';
+import { Home } from './home/Home';
+import { HelpPage } from './help/HelpPage';
+import { SettingsPage } from './SettingsPage';
 import { SpaceScan } from './scan/SpaceScan';
 import { RoomScan } from './scan/room/RoomScan';
-import { CalibrateStage } from './scan/CalibrateStage';
 import { FieldPage } from './scan/field/FieldPage';
 import { EditorRoute } from './editor/EditorRoute';
 import { DisasterSetup } from './map/DisasterSetup';
@@ -16,24 +15,24 @@ import { DiagnosticsPage } from './diagnostics/DiagnosticsPage';
 import { ProjectPage } from './library/ProjectPage';
 import { ComparePage } from './compare/ComparePage';
 import { ScoutPage } from './scout/ScoutPage';
+import { RoomSetup } from './scan/RoomSetup';
 import { CornerScan } from './scan/corner/CornerScan';
 import { PlansPage } from './library/PlansPage';
-import { Presenter, SciencePage } from './science/SciencePage';
+import { SciencePage } from './science/SciencePage';
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/help" element={<HelpPage />} />
-      <Route path="/settings" element={<SettingsRoute />} />
+      <Route path="/settings" element={<SettingsPage />} />
       <Route path="/scan" element={<SpaceScan />} />
       <Route path="/scan/room" element={<RoomScan source="ar" key="ar" />} />
       <Route path="/scan/practice" element={<RoomScan source="practice" key="practice" />} />
       <Route path="/scan/camera" element={<CornerScan />} />
-      <Route path="/scan/sweep" element={<RoomScan source="sweep" key="sweep" />} />
+      <Route path="/scan/setup" element={<RoomSetup />} />
       {/* every other way of scanning is now the one scan; links and bookmarks to them still arrive */}
       <Route path="/scan/*" element={<Navigate to="/scan" replace />} />
-      <Route path="/calibrate" element={<CalibrateStage />} />
       <Route path="/field" element={<FieldPage />} />
       <Route path="/draw" element={<EditorRoute />} />
       <Route path="/map" element={<DisasterSetup />} />
@@ -49,7 +48,6 @@ export function AppRoutes() {
       <Route path="/scout" element={<ScoutPage />} />
       <Route path="/plans" element={<PlansPage />} />
       <Route path="/science" element={<SciencePage />} />
-      <Route path="/science/present" element={<Presenter />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

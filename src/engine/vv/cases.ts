@@ -125,12 +125,15 @@ export function assignedStarts(): { worstLateS: number; worstEarlyS: number; sta
   return { worstLateS: late, worstEarlyS: early, starts };
 }
 
-/** The reaction times the sampler draws for one response preset, pooled over many trials, against the stated distribution. */
-export function preMovementDistribution(preset: ResponsePreset): { n: number; ks: number; limit: number; maxS: number; capS: number; atCapShare: number } {
-  const { median, sigma } = RESPONSE_PRESETS[preset];
-  const ctx = buildSimContext(room8x5(10, preset));
+/** The reaction times the sampler draws against their stated distributions: the room's (one per trial), or a person's own. */
+export function preMovementDistribution(preset: ResponsePreset | 'person'): { n: number; ks: number; limit: number; maxS: number; capS: number; atCapShare: number } {
+  const own = preset === 'person';
+  const { median, sigma } = own ? { median: PRE_MOVEMENT.personMedian, sigma: PRE_MOVEMENT.personSigma } : RESPONSE_PRESETS[preset];
+  const ctx = buildSimContext(room8x5(own ? 10 : 1, own ? 'typical' : preset));
   const xs: number[] = [];
-  for (let seed = 1; seed <= 300; seed++) for (const a of sampleAgents(ctx, new SeededRandom(seed), { noGroups: true, noParamUncertainty: true })) xs.push(a.preMovementDelay);
+  for (let seed = 1; seed <= (own ? 300 : 3000); seed++) {
+    for (const a of sampleAgents(ctx, new SeededRandom(seed), { noGroups: true, noParamUncertainty: true })) xs.push(own ? a.ownDelay! : a.preMovementDelay - a.ownDelay!);
+  }
   const cap = median * dexp(sigma * PRE_MOVEMENT.tailZ);
   const body = xs.filter((x) => x < cap * (1 - 1e-9));
   // the distribution is a lognormal cut at its 99th percentile: the continuous part is compared as such, the atom at the cut separately
@@ -496,9 +499,9 @@ export const VV_CASES: VvCase[] = [
     id: 'premovement-distribution',
     title: 'Reaction times follow the stated distribution',
     kind: 'analytical',
-    setup: 'Ten people, 300 trials, for each response setting (drilled, typical, slow): the reaction times drawn are compared with the stated lognormal cut at its 99th percentile (Kolmogorov-Smirnov distance).',
+    setup: 'The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with its stated lognormal cut at the 99th percentile (Kolmogorov-Smirnov distance).',
     run: () => {
-      const rs = (Object.keys(RESPONSE_PRESETS) as ResponsePreset[]).map((p) => ({ p, ...preMovementDistribution(p) }));
+      const rs = (['drilled', 'typical', 'slow', 'person'] as const).map((p) => ({ p, ...preMovementDistribution(p) }));
       const ok = rs.every((r) => r.ks < r.limit && r.maxS <= r.capS * (1 + 1e-9) && Math.abs(r.atCapShare - 0.01) < 0.006);
       const values: Record<string, number> = {};
       rs.forEach((r) => { values[`ks_${r.p}`] = r.ks; values[`max_${r.p}`] = r.maxS; });
@@ -717,8 +720,3 @@ VV_CASES.push({
   },
 });
 
-export const vvCase = (id: string): VvCase => {
-  const c = VV_CASES.find((x) => x.id === id);
-  if (!c) throw new Error(`no verification case "${id}"`);
-  return c;
-};

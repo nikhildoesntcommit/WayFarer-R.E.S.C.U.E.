@@ -1,17 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, type NavigateFunction } from 'react-router-dom';
-import { savePlanWithMeta } from '../persistence/library';
+import { contentKey, listLibrary, savePlanWithMeta } from '../persistence/library';
 import { useApp } from '../store';
+import { startTour, TOUR_TEMPLATE } from '../tour/tour';
 import { TEMPLATES } from '../templates/catalogue';
 import { PlanThumb } from './PlanThumb';
 
-/** A template becomes a new project of its own, saved on this device, and opens on the marking screen. */
+/** Opens an example on the marking screen. The first time it is saved as a project; after that the saved one is opened, unless it has been changed. */
 export async function openTemplate(id: string, nav: NavigateFunction): Promise<void> {
   const t = TEMPLATES.find((x) => x.id === id)!;
-  const plan = t.build();
-  await savePlanWithMeta(plan, { id: plan.id, projectId: plan.id, scenarioName: 'Base' }).catch(() => {});
+  const fresh = t.build();
+  const key = contentKey(fresh);
+  const saved = (await listLibrary().catch(() => [])).find((p) => !p.archived && contentKey(p.scenarios[0]!.plan) === key)?.scenarios[0]!.plan;
+  const plan = saved ?? fresh;
+  if (!saved) await savePlanWithMeta(plan, { id: plan.id, projectId: plan.id, scenarioName: 'Base' }).catch(() => {});
   useApp.setState({ plan, source: plan.source, result: null, findings: [], analysis: null, scenario: null });
   nav('/mark');
+}
+
+/** The one tour: starts it and opens its building. */
+export function beginTour(nav: NavigateFunction): void {
+  startTour();
+  void openTemplate(TOUR_TEMPLATE, nav);
 }
 
 /** MODEL-10: start from a curated building with a worked scenario. */

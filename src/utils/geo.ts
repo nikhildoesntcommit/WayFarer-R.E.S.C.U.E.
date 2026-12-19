@@ -1,4 +1,3 @@
-import { MAP } from '../constants';
 import type { WorldPoint, WorldPolygon } from '../types';
 import { hyp } from './dmath';
 
@@ -92,28 +91,7 @@ export function thickSegmentPolygon(a: WorldPoint, b: WorldPoint, thickness: num
   ];
 }
 
-/** Points along a polyline edge at most `step` apart (inclusive of both ends). */
-export function sampleSegment(a: WorldPoint, b: WorldPoint, step: number): WorldPoint[] {
-  const len = dist(a, b);
-  const n = Math.max(1, Math.ceil(len / step));
-  const out: WorldPoint[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-  }
-  return out;
-}
-
 // ---------- geodesic (km) ----------
-
-export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = Math.PI / 180;
-  const dLat = (lat2 - lat1) * toRad;
-  const dLon = (lon2 - lon1) * toRad;
-  const s =
-    Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
-  return 2 * MAP.earthRadiusKm * Math.asin(Math.min(1, Math.sqrt(s)));
-}
 
 /** Douglas–Peucker simplification. For a closed ring the ring is split at its two farthest-apart anchors. */
 export function simplifyPolyline(points: WorldPolygon, tol: number, closed = false): WorldPolygon {

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { HELP_TOPICS } from '../src/help/topics';
-import { toResults } from './helpers';
+import { openExample, toResults } from './helpers';
 
 /**
  * DOC-02. In-context help: a "?" says what a tool, a result or a view is, in place, and "More" opens the right part of
@@ -33,14 +33,11 @@ test('a tool says what it is, and More opens its Help section over the editor wi
 });
 
 test('every results view and the simulation figures say what they are (DOC-02)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByTestId('show-templates').click();
-  await page.getByTestId('use-classroom-block').click();
-  await page.waitForURL('**/mark');
+  await openExample(page, 'classroom-block');
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await page.getByTestId('info-sim.p95').locator('summary').click();
-  await expect(page.getByTestId('info-sim.p95').getByRole('note')).toContainText('95 out of 100');
+  await expect(page.getByTestId('info-sim.p95').getByRole('note')).toContainText('95 of 100');
   await toResults(page);
   await page.waitForURL('**/results');
   await expect(page.getByTestId('info-results.findings')).toBeVisible();

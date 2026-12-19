@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { buildRoom, toResults } from './helpers';
+import { openExample, buildRoom, toResults } from './helpers';
 
 /**
  * RES-17: the 2-D | 3-D switch. Where the browser offers WebGL2 the 3-D view draws the building (a canvas that is not
@@ -29,10 +29,7 @@ async function colours(page: Page): Promise<number> {
 }
 
 async function openTemplate(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByTestId('show-templates').click();
-  await page.getByTestId('use-classroom-block').click();
-  await page.waitForURL('**/mark');
+  await openExample(page, 'classroom-block');
 }
 
 test.describe('2-D | 3-D view (RES-17)', () => {
@@ -100,8 +97,8 @@ test.describe('2-D | 3-D view (RES-17)', () => {
         return (await panel.textContent()) ?? '';
       }, { timeout: 30_000, intervals: [300, 600, 1000] }).toMatch(want);
     };
-    // the west exit of the classroom block: 1.2 m wide, centred at (0, 8.2)
-    await tapUntil(0, 8.2, 1.0, /Exit [A-Z]/);
+    // the west exit of the classroom block: 1.2 m wide, centred at (0, 8.2); its far top corner shows over the corridor wall
+    await tapUntil(0, 8.6, 1.9, /Exit [A-Z]/);
     await expect(panel).toContainText('Clear width1.20 m');
     await expect(panel).toContainText('Drag it to move it along its wall');
     // the top of the corridor wall, seen from above
@@ -109,7 +106,7 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     await expect.poll(async () => Number(await host.getAttribute('data-polar'))).toBeLessThan(1);
     await tapUntil(11, 7, 2.7, 'Solid wall');
     await expect(panel).toContainText('Length30.00 m');
-    await expect(panel).toContainText('Height2.70 m (drawn: the plan records no height');
+    await expect(panel).toContainText('Height2.70 m (assumed)');
     // the plan is unchanged and can be undone no further than before
     await expect(page.getByTestId('undo')).toBeDisabled();
   });
@@ -207,7 +204,7 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     // the floor picture, two exit bands, one route, the smoke sheet
     await expect.poll(async () => Number(await host.getAttribute('data-overlay'))).toBeGreaterThanOrEqual(5);
     expect(Number(await host.getAttribute('data-smoke'))).toBeGreaterThan(0);
-    await expect(page.getByTestId('view3d-key')).toContainText('grey sheet under the ceiling');
+    await expect(page.getByTestId('view3d-key')).toContainText('Smoke is drawn as it stands after');
     await page.getByTestId('tab-maps').click();
     await expect(page.getByTestId('maps-view-3d')).toHaveAttribute('aria-pressed', 'true');
     const maps = page.getByTestId('maps').getByTestId('view3d');
@@ -218,7 +215,7 @@ test.describe('2-D | 3-D view (RES-17)', () => {
     const replay = page.getByTestId('replay').getByTestId('view3d');
     await expect(replay).toHaveAttribute('data-people', /[1-9]/, { timeout: 60_000 });
     const clock = await page.getByTestId('replay-clock').textContent();
-    const inside = Number(clock!.match(/(\d+)\/(\d+) out/)![2]) - Number(clock!.match(/(\d+)\/(\d+) out/)![1]);
+    const inside = Number(clock!.match(/(\d+) of (\d+) out/)![2]) - Number(clock!.match(/(\d+) of (\d+) out/)![1]);
     expect(Number(await replay.getAttribute('data-people'))).toBeLessThanOrEqual(inside);
     await page.getByTestId('replay-scrub').fill('40');
     await expect.poll(async () => Number(await replay.getAttribute('data-people'))).toBeGreaterThan(0);

@@ -36,3 +36,16 @@ describe('3-D camera aids (RES-17, A4)', () => {
     expect(glide(100, 400, false)).toBeLessThan(0.25);
   });
 });
+
+describe('the first view', () => {
+  it('stands back far enough for the whole building, further on an upright phone', async () => {
+    const { fitDistance } = await import('../camera');
+    const d: [number, number, number] = [0, 1, 0];
+    // straight above a 6 m x 4 m floor with no height: the width needs 3 / tan(20 deg) at aspect 1
+    expect(fitDistance([3, 0, 2], d, 40, 1, 1)).toBeCloseTo(3 / Math.tan(Math.PI / 9), 6);
+    expect(fitDistance([3, 0, 2], d, 40, 0.5, 1)).toBeCloseTo(6 / Math.tan(Math.PI / 9), 6);
+    const slant: [number, number, number] = [-0.39, 0.64, 0.66];
+    expect(fitDistance([3, 1.35, 2], slant, 40, 0.5)).toBeGreaterThan(fitDistance([3, 1.35, 2], slant, 40, 1.5));
+    expect(fitDistance([3, 3, 2], slant, 40, 1)).toBeGreaterThan(fitDistance([3, 1.35, 2], slant, 40, 1));
+  });
+});

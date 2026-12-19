@@ -6,24 +6,26 @@
  * Tool hints (on the bar under the plan) say how to use a tool; these say what it is for.
  */
 
-export type HelpTab = 'project' | 'guide' | 'build';
+export type HelpTab = 'project' | 'guide' | 'tests' | 'exhibition';
 
 /** The sections of the Help page a topic can point to: the tab it is on and the id of its heading. */
 export const HELP_SECTIONS = {
-  steps: { tab: 'guide', title: 'The five steps' },
-  scan: { tab: 'guide', title: 'Scan a space' },
+  steps: { tab: 'guide', title: 'In short' },
+  scan: { tab: 'guide', title: 'Scan a room' },
   draw: { tab: 'guide', title: 'Draw a layout' },
   layout: { tab: 'guide', title: '3D layout' },
   map: { tab: 'guide', title: 'Use the map' },
   mark: { tab: 'guide', title: 'Mark it' },
-  navigate: { tab: 'guide', title: 'Move around a large plan' },
+  navigate: { tab: 'guide', title: 'Move around a plan' },
   results: { tab: 'guide', title: 'Read the results' },
   settings: { tab: 'guide', title: 'Settings' },
   trouble: { tab: 'guide', title: 'If something goes wrong' },
-  maths: { tab: 'project', title: 'The mathematics inside' },
-  measured: { tab: 'project', title: 'What was measured' },
-  data: { tab: 'build', title: 'Data and assumptions' },
-  privacy: { tab: 'build', title: 'Privacy' },
+  maths: { tab: 'project', title: 'Mathematics' },
+  sources: { tab: 'project', title: 'Sources for natural disaster simulations' },
+  data: { tab: 'project', title: 'Limits of the data' },
+  privacy: { tab: 'project', title: 'Privacy' },
+  tests: { tab: 'tests', title: 'Real-world tests' },
+  exhibition: { tab: 'exhibition', title: 'Exhibition details' },
 } as const satisfies Record<string, { tab: HelpTab; title: string }>;
 
 export type HelpSection = keyof typeof HELP_SECTIONS;
@@ -58,18 +60,18 @@ export const HELP_TOPICS = {
   'tool.exit': t('Exit', 'Marks a door in the outer wall as a final way out. People walk to the exits; a building with none cannot be simulated.', 'mark'),
   'tool.area': t('Area', 'Where people are when the alarm sounds, and how many. Areas only decide where people start.', 'mark'),
   'tool.hotspot': t('Hotspot', 'A point where people gather, densest at the centre: a stall, a stage, the door of a ride.', 'mark'),
-  'tool.fire': t('Fire', 'Where a fire starts. It grows over time; people avoid it and its smoke, and the results report who was exposed.', 'mark'),
-  'tool.block': t('Block exit', 'Puts an exit out of use from a chosen time, as if smoke or a locked door closed it. Shows how much the building relies on that exit.', 'mark'),
+  'tool.fire': t('Fire', 'Where a fire starts. It grows; people go round it, smoke slows them, and the results say who was harmed.', 'mark'),
+  'tool.block': t('Block exit', 'Closes an exit from a chosen time, as a locked door or smoke would.', 'mark'),
   'tool.nogo': t('Hazard zone', 'Floor that closes, slows people or becomes dangerous at a time you choose: a flooded corridor, a collapsed stair.', 'mark'),
   'tool.assembly': t('Assembly', 'The place outside where people gather once they are out. The results report how long it takes everyone to reach it.', 'mark'),
 
   // the simulation and its results
   'sim.trials': t('Trials', 'The same evacuation run many times with a different crowd each time: who stands where, how fast each person walks, how quickly each reacts. The run stops early once the answer has settled.', 'results'),
-  'sim.p50': t('P50', 'The time by which half the people are out, in a typical trial.', 'results'),
-  'sim.p95': t('P95', 'The time by which 95 out of 100 people are out. It is the figure that matters for safety: most of the danger is in the slowest few.', 'results'),
+  'sim.p50': t('P50', 'The typical time until the last person is out: half of the simulated evacuations finish sooner, half later.', 'results'),
+  'sim.p95': t('P95', 'The time by which the last person is out in 95 of 100 simulated evacuations. Plan for this one.', 'results'),
   'results.findings': t('Findings', 'Problems found in the result, in plain words, worst first. Each one says why, with the numbers behind it, and most suggest a change to test.', 'results'),
   'results.whatif': t('What if…', 'Tests one change against the same crowds as the original, so the difference is the change and not chance. Keep change adopts it.', 'results'),
-  'results.indicators': t('Indicators', 'Each tile answers one question about the building and says what its answer rests on. No single word sums a building up.', 'results'),
+  'results.indicators': t('Indicators', 'One question about the building on each tile, with the figure that answers it.', 'results'),
   'results.tab.time': t('Over time', 'How many people are out, and where they are, as the evacuation goes on.', 'results'),
   'results.tab.spread': t('Spread', 'How the evacuation time varies from one trial to the next. A wide spread means the building is sensitive to who is where.', 'results'),
   'results.tab.unknowns': t('Uncertainty', 'How much of the answer comes from not knowing this crowd exactly, and which unknown matters most, so you know what is worth measuring.', 'results'),
@@ -80,11 +82,11 @@ export const HELP_TOPICS = {
   'results.tab.export': t('Export', 'The result as files for a spreadsheet or for other evacuation tools: summary, curves, every trial, trajectories.', 'results'),
 
   // settings
-  'setting.textScale': t('Text size', 'Enlarges all text and spacing. Numbers on the plan stay readable; use the zoom buttons to enlarge the plan itself.', 'settings'),
-  'setting.highContrast': t('High contrast', 'Pure black on white, black borders and thicker outlines. For bright sunlight or low vision.', 'settings'),
-  'setting.colourBlind': t('Colour-blind-safe colours', 'Danger is shown in orange and safe in blue instead of red and green; warnings also change their border style. Every status is also written as a word.', 'settings'),
-  'setting.reducedMotion': t('Reduce motion', 'Turns off animated reveals and fades. Starts on if your device already asks for reduced motion.', 'settings'),
-  'setting.largeTargets': t('Larger touch targets', 'Makes buttons, fields and tool icons taller so they are easier to hit with a thumb or a shaky hand.', 'settings'),
+  'setting.textScale': t('Text size', 'Makes all text larger. Use the zoom buttons to enlarge a plan.', 'settings'),
+  'setting.highContrast': t('High contrast', 'Black on white with thicker outlines, for bright sunlight or low vision.', 'settings'),
+  'setting.colourBlind': t('Colour-blind-safe colours', 'Shows danger in orange and safe in blue, instead of red and green.', 'settings'),
+  'setting.reducedMotion': t('Reduce motion', 'Turns off animation. On from the start if your device already asks for it.', 'settings'),
+  'setting.largeTargets': t('Larger touch targets', 'Makes buttons and fields taller, so they are easier to hit.', 'settings'),
 } as const satisfies Record<string, HelpTopic>;
 
 export type TopicId = keyof typeof HELP_TOPICS;

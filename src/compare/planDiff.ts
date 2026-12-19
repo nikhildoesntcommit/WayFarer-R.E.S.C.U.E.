@@ -58,7 +58,7 @@ export function planChanges(a: Plan, b: Plan): string[] {
 
   const ra = a.response ?? 'typical';
   const rb = b.response ?? 'typical';
-  if (ra !== rb) out.push(`Reaction to the alarm: ${RESPONSE_PRESETS[ra].label.split(' (')[0]} before, ${RESPONSE_PRESETS[rb].label.split(' (')[0]} after.`);
+  if (ra !== rb) out.push(`Reaction to the alarm: ${RESPONSE_PRESETS[ra].label} before, ${RESPONSE_PRESETS[rb].label} after.`);
   if (a.alarmTimeSeconds !== b.alarmTimeSeconds) out.push(`The alarm sounds at ${b.alarmTimeSeconds} s instead of ${a.alarmTimeSeconds} s.`);
   const ha = a.hazards.map((h) => h.kind).sort().join(',');
   const hb = b.hazards.map((h) => h.kind).sort().join(',');
