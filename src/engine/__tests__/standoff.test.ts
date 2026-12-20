@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEMPLATES } from '../../templates/catalogue';
 import { SeededRandom, deriveSeed } from '../../utils/seeds';
+import { applyAction } from '../../ai/findings';
 import { buildSimContext, sampleAgents } from '../agents';
 import { runTrial } from '../pipeline';
 
@@ -28,6 +29,16 @@ describe('nobody with a way out is left inside a seated hall', () => {
     const p = plan('assembly-hall');
     const ctx = buildSimContext(p);
     for (const k of [17, 55]) expect(runTrial(ctx, p.masterSeed, k, { trace: false, noDensity: true }).remaining, `trial ${k}`).toBe(0);
+  }, 120_000);
+
+  it('two parties meeting head-on between two rows sort it out: one side turns round', () => {
+    const p = applyAction(plan('assembly-hall'), { kind: 'widen_exit', doorId: 'main', newWidthM: 3 });
+    const ctx = buildSimContext(p);
+    // trial 20 used to take 282 s: two people heading for the main door and two for the west one pushed back and forth
+    // between two rows of benches for three minutes
+    const r = runTrial(ctx, p.masterSeed, 20, { trace: false, noDensity: true });
+    expect(r.remaining).toBe(0);
+    expect(r.lastCompletion).toBeLessThan(170);
   }, 120_000);
 
   it('companions start beside each other, not on the same spot, wherever there is room', () => {

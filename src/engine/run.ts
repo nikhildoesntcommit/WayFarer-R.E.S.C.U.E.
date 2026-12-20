@@ -89,6 +89,13 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const velY = new Float32Array(N);
   const wallClear = new Float32Array(N);
   const nearPt = { x: 0, y: 0 };
+  /** between two solid things with no room for two to pass: something within `giveWayGapM` here, and again on the far side */
+  const squeezed = (x: number, y: number): boolean => {
+    const d = nearestSolid(solid, x, y, nearPt);
+    if (!(d > 1e-6 && d < CSM.giveWayGapM)) return false;
+    const k = CSM.giveWayGapM / d;
+    return nearestSolid(solid, x + (x - nearPt.x) * k, y + (y - nearPt.y) * k, nearPt) < CSM.giveWayGapM;
+  };
   for (let i = 0; i < N; i++) {
     const a = agents[i]!;
     x[i] = a.x;
@@ -191,6 +198,11 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const heldX = new Float64Array(N).fill(NaN);
   const heldY = new Float64Array(N);
   const heldSince = new Float64Array(N);
+
+  // the nearest each person has come to the exit they are heading for (s of walking), and when: for giving way
+  const nearest = new Float64Array(N).fill(Infinity);
+  const nearestAt = new Float64Array(N);
+  const gaveWay = new Uint8Array(N);
 
   let epochI = 0;
   let epoch = hazards.epochs[0]!;
@@ -751,6 +763,33 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
             if (cnt < 256) { nbDx[cnt] = ddx; nbDy[cnt] = ddy; nbD[cnt] = d; nbL[cnt] = lij; nbJ[cnt] = j; cnt++; }
           }
         }
+
+      // -- giving way: two parties meeting head-on where they cannot pass (between two rows of benches) --
+      // The stand-off rule further down lets one person squeeze past another. With two or more on a side nobody can, and
+      // they used to push back and forth for minutes (found 20 December 2026: up to three in the assembly hall). Real
+      // people sort it out: one side turns round. On open floor, or along one wall, they walk round
+      // each other, and this does not apply. So a person who has come no nearer their exit for `giveWayAfterS`, with
+      // somebody in front walking towards them to another exit, takes that exit instead, if theirs is the shorter detour.
+      if (E > 1) {
+        const left = fieldAt((isChair[i] && epoch.Tchair ? epoch.Tchair : epoch.T)[e]!, grid, ci);
+        if (left < nearest[i]! - 0.5) { nearest[i] = left; nearestAt[i] = t; }
+        else if (nAll <= 4 && left > ROUTE.commitTimeS && t - nearestAt[i]! > CSM.giveWayAfterS && gaveWay[i]! < CSM.giveWayMax && squeezed(px, py)) {
+          for (let k = 0; k < cnt; k++) {
+            const j = nbJ[k]!;
+            const ej = exitIdx[j]!;
+            if (ej < 0 || ej === e || nbD[k]! > nbL[k]! + 0.5 || epoch.blockedExits.has(ctx.exitIds[ej]!)) continue;
+            if (nbDx[k]! * d0x + nbDy[k]! * d0y < 0.5 * nbD[k]! || t - nearestAt[j]! <= CSM.giveWayAfterS) continue;
+            const mine = fieldAt(fieldsOf(i)[ej]!, grid, ci) - fieldAt(fieldsOf(i)[e]!, grid, ci);
+            const theirs = fieldAt(fieldsOf(j)[e]!, grid, cell[j]!) - fieldAt(fieldsOf(j)[ej]!, grid, cell[j]!);
+            if (!(mine < Infinity) || mine > theirs || (mine === theirs && i > j)) continue;
+            exitIdx[i] = ej;
+            gaveWay[i] = gaveWay[i]! + 1;
+            nearest[i] = Infinity;
+            nearestAt[i] = t;
+            break;
+          }
+        }
+      }
 
       // -- walls: steer away from the faces that are close --
       const sb = Math.floor((py - solid.by0) / solid.bsize) * solid.bcols + Math.floor((px - solid.bx0) / solid.bsize);

@@ -190,7 +190,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `two-exit-choice`, emergent.* 1,000 people fill the left of a 30 m by 20 m room at about 3.4 persons/m². Two 1 m exits on one wall, exit 1 nearer to the crowd, exit 2 five metres beyond it.
 
 - Expected: the nearer exit is preferred and a queue forms there; some people use the farther exit instead.
-- Measured: 67 % by the nearer exit (mean wait there 327 s), 33 % by the farther; all 1000 out in 740 s.
+- Measured: 66 % by the nearer exit (mean wait there 324 s), 34 % by the farther; all 1000 out in 732 s.
 - **Met.**
 
 ### A wider passage passes more people
