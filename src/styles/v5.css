@@ -313,14 +313,6 @@ table.data th { font-variant-caps: normal; letter-spacing: 0; font-size: 0.8rem;
 .sci-bars i { display: block; height: 18px; background: #fff; }
 .sci-bars em { display: block; height: 100%; transition: width 400ms ease; }
 .sci-bars b { text-align: right; font-variant-numeric: tabular-nums; }
-.sci-checks { list-style: none; padding: 0; margin: 14px 0; border-top: 1px solid var(--rule); }
-.sci-checks li { border-bottom: 1px solid var(--rule); }
-.sci-checks summary { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; min-height: 44px; cursor: pointer; line-height: 1.35; }
-.sci-checks summary::marker { content: ''; }
-.sci-checks summary::-webkit-details-marker { display: none; }
-.sci-checks summary b { color: #0b6b39; flex: none; }
-.sci-checks summary b.no { color: var(--vermillion); }
-.sci-checks p { font-size: 0.94rem; margin: 0 0 8px; color: var(--ink-soft); }
 .sci-refs { padding-left: 1.1em; font-size: 0.94rem; }
 .sci-refs li { margin: 6px 0; }
 @media (max-width: 860px) {

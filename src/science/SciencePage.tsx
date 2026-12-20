@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import VV from '../engine/vv/summary.json';
 import { ChangesFigure, DoorFigure, EchoFigure, ReactionFigure, RouteFigure, ScanFigure, SmokeFigure, SpeedFigure, SquareFigure, TrialsFigure } from './figures';
 import { Equation } from './math';
 
 const PARTS = [
   ['time', 'Where the time goes'], ['reaction', 'Reacting'], ['routes', 'Finding the way out'], ['crowd', 'Walking in a crowd'], ['doors', 'Doors'],
-  ['fire', 'Fire and smoke'], ['chance', 'Chance'], ['changes', 'Testing a change'], ['scan', 'Measuring a room'], ['scout', 'Counting people'], ['checks', 'Checking the model'], ['references', 'References'],
+  ['fire', 'Fire and smoke'], ['chance', 'Chance'], ['changes', 'Testing a change'], ['scan', 'Measuring a room'], ['scout', 'Counting people'], ['references', 'References'],
 ] as const;
 
 function Part({ id, children }: { id: (typeof PARTS)[number][0]; children: ReactNode }) {
@@ -73,6 +72,7 @@ export function SciencePage() {
             <Equation id="weidmann" />
             <SpeedFigure n={3} />
             <p>The number of people passing a point is density times speed. It peaks at about two people per square metre, then drops. Pushing forward makes a crowd denser, and so slower. WayFarer marks anything above 3.5 people per square metre as dangerous.</p>
+            <p>The model has one known weakness. Simulated people all hug the inside of a bend, so a large crowd takes longer to turn a corner than it should. For big crowds in winding corridors, expect the real time to be shorter.</p>
           </Part>
 
           <Part id="doors">
@@ -131,23 +131,6 @@ export function SciencePage() {
             <Equation id="echo" />
             <EchoFigure n={10} />
             <p>Each time the distance drops and recovers, somebody has passed. The box adds or subtracts one and sends the count to the app, which simulates that number of people in the room. <Link to="/scout">Open S.C.O.U.T.</Link></p>
-          </Part>
-
-          <Part id="checks">
-            <p>A model is only useful if it gets known answers right. Each change to WayFarer is tested against {VV.cases.length} cases whose answer is known, from a calculation by hand or from published guidance, and against {VV.routing.cases} routes of known length. Lengths agree to within {VV.routing.worstErrorPct.toFixed(1)} %.</p>
-            <ul className="sci-checks" data-testid="science-checks">
-              {VV.cases.map((c) => (
-                <li key={c.id}>
-                  <details>
-                    <summary>{c.title} <b className={c.met ? '' : 'no'}>{c.met ? 'Passed' : 'Failed'}</b></summary>
-                    <p><strong>Expected:</strong> {c.expected}.</p>
-                    <p><strong>Simulated:</strong> {c.measured}.</p>
-                  </details>
-                </li>
-              ))}
-            </ul>
-            {VV.cases.some((c) => c.id === 'crowd-corner' && !c.met) ? <p>The one that fails is a large crowd turning a corner. Simulated people all hug the inside of the bend, so the crowd takes longer than it should. Treat times for big crowds in winding corridors as too long.</p> : null}
-            <p>These cases test the mathematics. Whether real people behave as the model says is a different question, and only drills can answer it. <Link to="/help#help-tests">The real-world tests</Link> are set up for that.</p>
           </Part>
 
           <Part id="references">
