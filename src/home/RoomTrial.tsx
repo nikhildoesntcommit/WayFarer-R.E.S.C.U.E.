@@ -5,7 +5,7 @@ import { buildSimContext } from '../engine/agents';
 import type { FireHazard } from '../engine/fire';
 import { DEFAULT_ROOM, roomPlan, watchRun, type WatchedRun } from '../scout/occupancy';
 import type { ScoutWorkerRequest } from '../scout/scout.worker';
-import { countOut, drawFire, frameAt, playbackSpeed } from '../simulation/visualiser';
+import { countOut, drawFire, frameAt, heldColour, playbackSpeed } from '../simulation/visualiser';
 import { useSettings } from '../settings';
 import { useApp } from '../store';
 import { beginTour } from '../library/TemplateGallery';
@@ -102,7 +102,7 @@ export function RoomTrial() {
       const st = f.status[i]!;
       if (st === 3) continue;
       const s = at({ x: f.pos[2 * i]!, y: f.pos[2 * i + 1]! });
-      g2.fillStyle = st === 4 ? '#d7263d' : st === 0 ? '#8793a5' : st === 2 ? '#e08600' : '#0e1726';
+      g2.fillStyle = st === 4 ? '#d7263d' : st === 0 ? '#8793a5' : heldColour(f.held[i]!, '#0e1726', '#e08600');
       g2.beginPath(); g2.arc(s.x, s.y, r, 0, Math.PI * 2); g2.fill();
     }
   }, [run, ctx, w, d, door]);

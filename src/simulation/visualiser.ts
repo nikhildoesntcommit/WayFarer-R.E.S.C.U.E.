@@ -10,19 +10,76 @@ const hexRgb = (hex: string): [number, number, number] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
+/** A recorded frame as it is drawn: `held` says how far each person's colour has gone from walking (0) to held up (1). */
+export interface ShownFrame extends TraceFrame { held: Float32Array }
+
+const HELD = { windowFrames: 6, on: 0.7, off: 0.2, fadeFrames: 4 }; // frames are 0.5 s apart
+const heldCache = new WeakMap<readonly TraceFrame[], Uint8Array[]>();
+
+/**
+ * Who is shown as held up, frame by frame, in quarters of the fade. People in a queue move in small stops and starts, so
+ * the recorded state flips many times a minute and a dot coloured by it blinks. Here a person counts as held up once
+ * they were slow for most of the last 3 s, and as walking again once they were hardly slow in them; the change then
+ * fades over 2 s. Only the picture uses this: times and waiting are measured from the recorded state.
+ */
+function heldFrames(trace: readonly TraceFrame[]): Uint8Array[] {
+  const known = heldCache.get(trace);
+  if (known?.length === trace.length) return known;
+  const n = trace[0]?.status.length ?? 0;
+  const out = trace.map(() => new Uint8Array(n));
+  for (let i = 0; i < n; i++) {
+    let held = false;
+    const states: number[] = [];
+    for (let k = 0; k < trace.length; k++) {
+      let slow = 0, moving = 0;
+      for (let j = Math.max(0, k - HELD.windowFrames); j <= k; j++) {
+        const s = trace[j]!.status[i];
+        if (s === 1 || s === 2) moving++;
+        if (s === 2) slow++;
+      }
+      const share = moving ? slow / moving : 0;
+      held = held ? share > HELD.off : share >= HELD.on;
+      states.push(held ? 1 : 0);
+      let sum = 0;
+      for (let j = Math.max(0, k - HELD.fadeFrames + 1); j <= k; j++) sum += states[j]!;
+      out[k]![i] = sum;
+    }
+  }
+  heldCache.set(trace, out);
+  return out;
+}
+
+const SHADES = 16;
+const ramps = new Map<string, string[]>();
+
+/** The colour of somebody `held` of the way from `walking` to `waiting` (both #rrggbb). */
+export function heldColour(held: number, walking: string, waiting: string): string {
+  const key = walking + waiting;
+  let ramp = ramps.get(key);
+  if (!ramp) {
+    const a = hexRgb(walking), b = hexRgb(waiting);
+    ramp = Array.from({ length: SHADES + 1 }, (_, k) => `rgb(${a.map((v, c) => Math.round(v + ((b[c]! - v) * k) / SHADES)).join(', ')})`);
+    ramps.set(key, ramp);
+  }
+  return ramp[Math.round(Math.min(1, Math.max(0, held)) * SHADES)]!;
+}
+
 /** The state of a trial at any moment: positions between two recorded frames, so that people move smoothly. */
-export function frameAt(trace: readonly TraceFrame[] | null | undefined, t: number): TraceFrame | undefined {
+export function frameAt(trace: readonly TraceFrame[] | null | undefined, t: number): ShownFrame | undefined {
   if (!trace || trace.length === 0) return undefined;
   let lo = 0;
   let hi = trace.length - 1;
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (trace[mid]!.t <= t) lo = mid; else hi = mid - 1; }
   const a = trace[lo]!;
   const b = trace[lo + 1];
-  if (!b || t <= a.t) return a;
-  const w = Math.min(1, (t - a.t) / Math.max(1e-6, b.t - a.t));
+  const shades = heldFrames(trace);
+  const w = b && t > a.t ? Math.min(1, (t - a.t) / Math.max(1e-6, b.t - a.t)) : 0;
+  const from = shades[lo]!, to = shades[b ? lo + 1 : lo]!;
+  const held = Float32Array.from(from, (v, i) => (v + (to[i]! - v) * w) / HELD.fadeFrames);
+  if (!b || w === 0) return { ...a, held };
   const pos = new Float32Array(a.pos.length);
   for (let i = 0; i < pos.length; i++) pos[i] = a.pos[i]! + (b.pos[i]! - a.pos[i]!) * w;
-  return { t, pos, status: a.status };
+  return { t, pos, status: a.status, held };
 }
 
 /** The slowest of 1x, 2x, 4x... at which a trial of `lastS` seconds plays in about a quarter of a minute. */
@@ -86,8 +143,8 @@ export function drawFire(g: Gfx, grid: Grid | null, fires: FireHazard[], t: numb
   ctx.restore();
 }
 
-/** Draw one animation frame of the preview run: people as dots, queues in brass, casualties as vermillion crosses. */
-export function drawTraceFrame(g: Gfx, frame: TraceFrame | undefined): void {
+/** Draw one animation frame of the preview run: people as dots, those held up in brass, casualties as vermillion crosses. */
+export function drawTraceFrame(g: Gfx, frame: ShownFrame | undefined): void {
   if (!frame) return;
   const { ctx } = g;
   const n = frame.status.length;
@@ -107,7 +164,7 @@ export function drawTraceFrame(g: Gfx, frame: TraceFrame | undefined): void {
       ctx.stroke();
       continue;
     }
-    ctx.fillStyle = st === 2 ? COLOURS.brass : st === 0 ? COLOURS.inkFaint : st === 5 ? COLOURS.inkSoft : COLOURS.ink;
+    ctx.fillStyle = st === 0 ? COLOURS.inkFaint : st === 5 ? COLOURS.inkSoft : heldColour(frame.held[i]!, COLOURS.ink, COLOURS.brass);
     ctx.beginPath();
     ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
     ctx.fill();

@@ -10,7 +10,7 @@ import { exitNames } from '../analysis/analyse';
 import { SERIES_COLORS } from './charts';
 import { rasterize } from '../engine/grid';
 import { buildFires } from '../engine/hazards';
-import { drawFire, frameAt, playbackSpeed } from '../simulation/visualiser';
+import { drawFire, frameAt, heldColour, playbackSpeed } from '../simulation/visualiser';
 import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
 import type { Scene3DHandle } from '../view3d/Scene3D';
 
@@ -92,7 +92,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   // A6: the same frame, the same colours, in 3-D (no re-simulation: the frames are the 2-D replay's)
   useEffect(() => {
     if (view !== '3d') return;
-    scene3d.current?.setPeople(f ? { pos: f.pos, status: f.status, colour: (i) => fillOf(i, f.status[i]!), follow } : null);
+    scene3d.current?.setPeople(f ? { pos: f.pos, status: f.status, colour: (i) => fillOf(i, f.status[i]!, f.held[i]!), follow } : null);
   });
   const smokeStep = fire ? Math.floor(now / 2) * 2 : null;
   const overlay3d = useMemo(() => (smokeStep === null ? undefined : { smokeAtS: smokeStep }), [smokeStep]);
@@ -117,9 +117,9 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
   };
 
   /** a person's colour in this frame: the same in 2-D and 3-D */
-  const fillOf = (i: number, st: number): string => {
+  const fillOf = (i: number, st: number, held: number): string => {
     const d = delays?.[frame];
-    let fill: string = st === 4 ? COLOURS.vermillion : st === 2 ? COLOURS.brass : st === 0 ? COLOURS.inkFaint : COLOURS.ink;
+    let fill: string = st === 4 ? COLOURS.vermillion : st === 0 ? COLOURS.inkFaint : heldColour(held, COLOURS.ink, COLOURS.brass);
     if (st !== 4 && colour === 'kind') fill = KIND_COLOURS[replay!.kinds[i] ?? 0]!;
     if (st !== 4 && colour === 'exit') { const e = replay!.exits[i] ?? -1; fill = e >= 0 ? palette[e % palette.length]! : COLOURS.inkFaint; }
     if (st !== 4 && colour === 'delay' && d) { const v = Math.min(1, d[i]! / 60); fill = `rgb(${Math.round(40 + 200 * v)}, ${Math.round(110 - 70 * v)}, ${Math.round(200 - 170 * v)})`; }
@@ -135,7 +135,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
         const st = f.status[i]!;
         if (st === 3) continue;
         const s = g.w2s({ x: f.pos[2 * i]!, y: f.pos[2 * i + 1]! });
-        g.ctx.fillStyle = fillOf(i, st);
+        g.ctx.fillStyle = fillOf(i, st, f.held[i]!);
         g.ctx.beginPath();
         g.ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
         g.ctx.fill();
