@@ -44,23 +44,21 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName
   expect(download.suggestedFilename()).toMatch(/\.json$/);
   await expect(page.getByTestId('report-fingerprint')).toContainText('Plan fingerprint');
 
+  if (browserName === 'chromium') { // printing to a PDF file is a Chromium feature of the test tool
+    await page.emulateMedia({ media: 'print' });
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await expect(page.getByTestId('report-figures').getByText('Median time (P50)')).toBeVisible();
+    const pdf = await page.pdf({ format: 'A4', printBackground: true });
+    expect(pdf.length).toBeGreaterThan(5_000);
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    mkdirSync('test-results/screens', { recursive: true });
+    writeFileSync('test-results/screens/report.pdf', pdf);
+    await page.emulateMedia({ media: 'screen' });
+  }
+
   // REP-04: the JSON copy verifies against the plan in the library
   const reportPath = await download.path();
   await page.goto('/plans');
   await page.getByTestId('verify-report-file').setInputFiles(reportPath!);
   await expect(page.getByTestId('verify-result')).toContainText('The report is intact');
-  await page.goBack();
-  await page.goto('/report');
-  await page.waitForURL(/report|results|simulate/);
-  if (!page.url().endsWith('/report')) return;
-
-  if (browserName !== 'chromium') return; // printing to a PDF file is a Chromium feature of the test tool
-  await page.emulateMedia({ media: 'print' });
-  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-  await expect(page.getByTestId('report-figures').getByText('Median time (P50)')).toBeVisible();
-  const pdf = await page.pdf({ format: 'A4', printBackground: true });
-  expect(pdf.length).toBeGreaterThan(5_000);
-  expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
-  mkdirSync('test-results/screens', { recursive: true });
-  writeFileSync('test-results/screens/report.pdf', pdf);
 });
