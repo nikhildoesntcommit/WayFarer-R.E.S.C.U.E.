@@ -35,7 +35,8 @@ proves it where one applies.
 - A new icon: the W of WayFarer as a route out of a room.
 - Home opens with a room that empties while you watch, with sliders for people, size, door and fire.
 - Science is a full explainer with ten working figures and typeset equations. The presenter is gone.
-- Help is rewritten: a plain account of how the app works, with the mathematics left to Science, and seven real-world tests to carry out and the app's prediction for each.
+- Help is rewritten: a plain account of how the app works, with the mathematics left to Science, and seven real-world
+  tests to carry out, each with the app's prediction.
 - The safety warning is in Help only, and no longer in reports.
 - Scan, Settings, Plans, results and the tour say less. One tour, started from Home or Help.
 - On a touch screen every button is at least 44 px high, and the editor shows one line when a plan is ready to run.
