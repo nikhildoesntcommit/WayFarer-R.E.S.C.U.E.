@@ -84,6 +84,14 @@ silently.
 | Y4 | Corner scan: full rotation matrix, arm offset 0.3 m, weighted least-squares fit to right angles | Azimuth from alpha alone sheared rectangles when the phone was rolled. The arm length is ASSUMED |
 | Y5 | The iPhone app, the one-spot trace and the calibration screen are removed | Owner's decision |
 | Y6 | Estimator retrained on 1,929 rooms (1,543 for training, 386 held out), with classes of children and few crowds above 1,000 | Figures from the corrected model. Held out: 84 % of rooms within 20 % on P95, mean error 11 % (a linear fit: 51 % and 28 %) |
+| Y7 | Y6 is replaced: estimator retrained on 1,566 buildings (1,253 for training, 313 held out) with two more inputs, the busiest exit and the busiest room | Held out: 92 % within 20 % on P95, mean error 8 % (a linear fit: 55 % and 26 %). About a fifth of the buildings are variations of the app's own examples, so it is at its best on those |
+| Y8 | Density is averaged over a circle of radius 0.8 m round each person | Taken for one person alone, two people side by side read as a crush. ASSUMED |
+| Y9 | A person judges the walk to another exit at their own walking speed, and its queue by what will be left when they arrive | The walk was taken at an adult's speed and the queue as it stood, so slow walkers crossed to an exit that could not pay them back, and a wider door could slow a building down |
+| Y10 | A crowd that cannot stand on the floor it is given stops the run | The alternative, placing fewer people without saying so, gives a time for a different building |
+| Y11 | Flood: a river within 25 km, along 30 km of which it overflows; the water surface falls evenly to the top of the bank over 40 km. Cyclone: a coast within 40 km. Earthquake: at most 150 km outside Indian land | A flood used to end at a fixed distance, and places with no river or coast were accepted. Distances ASSUMED |
+| Y12 | Shelter places are given out over the whole road network, with no limit on the drive; people more than 4 hours from a free place are reported | With a limit, shelters stood empty while people were counted as having none |
+| Y13 | The app talks to an Arduino Uno by USB only | Owner's decision: the project uses an Arduino, not an ESP board |
+| Y14 | Four validation locks moved with engine 4.1: the wait at the nearer exit (now all time lost to other people, the one meaning of waiting), the two figures at a 0.2 s step (which breaks down, and is not used), and the fitted narrowing rate (-0.71; theory -0.5) | Rule 2 of CONTRIBUTING.md. Every verdict and every figure at the default settings stayed within its lock |
 
 ## D. Not verified
 * Real phone camera + gyroscope (Android and iOS). Only a synthetic camera stream and emulated orientation events in Chromium.

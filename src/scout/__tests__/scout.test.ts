@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LineSplitter, parseScoutLine } from '../protocol';
 import { analyseDrill } from '../drill';
-import { DEFAULT_ROOM, floorLimit, peopleIn, quickRun, roomPlan, safeOccupancy, withPeople } from '../occupancy';
+import { DEFAULT_ROOM, floorLimit, mostThatFit, peopleIn, quickRun, roomPlan, safeOccupancy, withPeople } from '../occupancy';
 import { TEMPLATES } from '../../templates/catalogue';
 import { connectManual } from '../sources';
 import type { ScoutMessage } from '../protocol';
+import { useScout } from '../store';
 
 describe('S.C.O.U.T. line protocol', () => {
   it('reads a crossing', () => {
@@ -90,18 +91,40 @@ describe('from a head count to an estimate', () => {
   });
 });
 
+describe('a count that cannot be right', () => {
+  it('knows how many people can stand in the room at all', () => {
+    expect(mostThatFit(roomPlan({ ...DEFAULT_ROOM, widthM: 8, depthM: 6 }))).toBe(189); // 35 m² at 5.4 people per m²
+  });
+  it('a typed count that goes down in a drill is that many people out', async () => {
+    vi.useFakeTimers();
+    try {
+      await useScout.getState().connect('manual', '20');
+      vi.advanceTimersByTime(1);
+      useScout.getState().startDrill();
+      await useScout.getState().send('set 12');
+      expect(useScout.getState().drill!.exits).toHaveLength(8);
+      expect(useScout.getState().crossings).toHaveLength(2);
+      await useScout.getState().disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('the typed-in count', () => {
-  it('turns a typed number into people in and out, so a drill still times each exit', async () => {
+  it('is one entry, not a crowd walking in within the same second', async () => {
     vi.useFakeTimers();
     try {
       const got: ScoutMessage[] = [];
       const link = connectManual({ onMessage: (m) => got.push(m), onClosed: () => {} }, 5);
       vi.advanceTimersByTime(1);
-      expect(got.filter((m) => m.ev === 'in')).toHaveLength(5);
-      expect(got[got.length - 1]!.occ).toBe(5);
+      expect(got.filter((m) => m.ev === 'set')).toHaveLength(1);
+      expect(got[got.length - 1]).toMatchObject({ ev: 'set', occ: 5, in: 0 });
       await link.send('set 2');
-      expect(got.filter((m) => m.ev === 'out')).toHaveLength(3);
-      expect(got[got.length - 1]).toMatchObject({ occ: 2, in: 5, out: 3 });
+      expect(got.filter((m) => m.ev === 'in' || m.ev === 'out')).toHaveLength(0);
+      expect(got[got.length - 1]).toMatchObject({ ev: 'set', occ: 2 });
+      await link.send('sim out');
+      expect(got[got.length - 1]).toMatchObject({ ev: 'out', occ: 1, out: 1 });
       await link.send('set 99999');
       expect(got[got.length - 1]!.occ).toBe(999);
       await link.send('reset');

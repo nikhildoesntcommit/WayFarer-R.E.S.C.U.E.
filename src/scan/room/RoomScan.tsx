@@ -331,7 +331,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
             </details>
           ) : null}
           {source === 'practice' ? (
-            <p>A made-up classroom, 9 × 7 m, with one door, a cupboard and two tables. No camera is used.</p>
+            <p>A made-up L-shaped classroom, 9 × 7 m at its longest and widest (54 m² of floor), with one door and two tables. No camera is used.</p>
           ) : null}
           {supported ? <button className="btn primary" onClick={() => void begin()} data-testid="room-start">Start</button> : null}
         </main>

@@ -15,7 +15,7 @@ import { column, quantile, trialTable } from '../uq/table';
 import { peopleSources } from '../utils/sources';
 
 export interface ExitMeasure { id: string; name: string; where: string; widthM: number; people: number; share: number; waitS: number; perS: number; tooNarrow: boolean; /** marked as blocked on the plan */ blocked: boolean }
-export interface GroupMeasure { id: string; name: string; people: number; lastS: number; waitS: number; mainExit: string | null }
+export interface GroupMeasure { id: string; name: string; people: number; lastS: number; waitS: number; /** an average person's time before setting off, and walking */ reactS: number; walkS: number; mainExit: string | null }
 export interface QueueMeasure { doorId?: string; name: string; widthM?: number; /** share of all the waiting in the building */ share: number; queued?: number; /** it is one of the doors that limit the whole building */ limits: boolean }
 export interface RoomSmoke { room: string; smokeS: number; lastS: number }
 
@@ -83,9 +83,9 @@ export function measuresOf(plan: Plan, result: SimulationResult, analysis: Build
 
   const areas = ctx.clusters.filter((c) => c.people > 0).map((c): GroupMeasure => {
     const by = Object.entries(result.clusterExitShare?.[c.id] ?? {}).sort((a, b) => b[1] - a[1])[0];
-    return { id: c.id, name: label.get(c.id) ?? c.label, people: c.people, lastS: usual(`areaLast:${c.id}`, result.clusterLastP95?.[c.id] ?? NaN), waitS: result.clusterTimeSplit?.[c.id]?.delayed ?? NaN, mainExit: by && by[1] > 0.5 ? places.exit[by[0]] ?? null : null };
+    return { id: c.id, name: label.get(c.id) ?? c.label, people: c.people, lastS: usual(`areaLast:${c.id}`, result.clusterLastP95?.[c.id] ?? NaN), waitS: result.clusterTimeSplit?.[c.id]?.delayed ?? NaN, reactS: result.clusterTimeSplit?.[c.id]?.react ?? NaN, walkS: result.clusterTimeSplit?.[c.id]?.free ?? NaN, mainExit: by && by[1] > 0.5 ? places.exit[by[0]] ?? null : null };
   }).sort((a, b) => (b.lastS || 0) - (a.lastS || 0));
-  const kinds = (result.byKind ?? []).filter((k) => k.people > 0).map((k): GroupMeasure => ({ id: k.kind, name: KINDS[k.kind] ?? k.kind, people: k.people, lastS: usual(`last:${k.kind}`, k.lastP50), waitS: k.delayed, mainExit: null }))
+  const kinds = (result.byKind ?? []).filter((k) => k.people > 0).map((k): GroupMeasure => ({ id: k.kind, name: KINDS[k.kind] ?? k.kind, people: k.people, lastS: usual(`last:${k.kind}`, k.lastP50), waitS: k.delayed, reactS: k.react ?? NaN, walkS: k.free ?? NaN, mainExit: null }))
     .sort((a, b) => (b.lastS || 0) - (a.lastS || 0));
 
   const queues = analysis.bottlenecks.filter((b) => b.share >= ANALYSIS.bottleneckMinShare && b.meanSecondsPerPerson >= 1).slice(0, 4).map((b): QueueMeasure => ({

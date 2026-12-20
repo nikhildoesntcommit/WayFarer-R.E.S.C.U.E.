@@ -34,13 +34,48 @@ proves it where one applies.
   slows people by its density (Purser 2003), and adds to a dose of carbon monoxide and heat. Nobody walks through flames.
   Results give the time left before the escape route becomes unsafe (`src/analysis/fireMargin.ts`).
 - P50 and P95 are described as what they are: when the last person is out, in half and in 95 of 100 runs.
-- The instant estimate was retrained on 1,929 rooms run through the corrected model, with classes of children. On rooms it
-  had not seen, 84 % of its worst-case times are within 20 % of the simulation.
+- The quick estimate was retrained on 1,566 buildings run through the corrected model, and now also looks at the busiest
+  exit and the busiest room. On buildings it had not seen, 92 % of its worst-case times are within 20 % of the simulation.
+  It gives the usual time with a range in one unit, is never below what the doors allow, and gives no figure for a
+  building unlike those it was trained on.
+- **A wider exit no longer makes a building slower.** Each person now judges the walk to another exit at their own pace, and
+  a queue by what will be left of it when they get there. Children used to cross the building to a wider door that could
+  not pay them back.
+- Crowd density is taken over about 2 m² of floor round each person, so two people close together no longer read as a crush.
+- **More people than fit in a room are refused** before the run, with the number that can stand there. Such a run used to
+  hang at "0 of 0 out".
+- The waits at exits, areas and queues add up: nobody is counted twice, and no exit has a longer queue than it has users.
 - The drawing check no longer takes the inside of a thick wall for a room without a door.
 - The results no longer say "Everyone gets out" when somebody did not in a few runs.
 - While the remaining runs finish after the preview, a turning ring and a count of runs show that work is going on.
 - People in a queue no longer blink between two colours: the colour follows the last 3 s and fades.
 - Small rooms no longer get wheelchair users at random, and people who crawl under smoke get up again after it.
+
+### Fixed: the map
+- **The figures of a result agree.** Everybody who has to leave reaches safety, is caught, is still on the way, or has no
+  road out, and the page, the AI and the PDF give the same totals.
+- **Shelters fill up.** Nobody is left without a place while a shelter they can reach has room.
+- **A place is checked when it is chosen.** A flood needs a river within 25 km and a cyclone a coast within 40 km; a tap
+  near one is moved onto it. An earthquake may lie up to 150 km outside Indian land.
+- The edge of a flood follows the ground instead of stopping at a box round the river.
+- Each busy road is named once, by the two places it joins. Towns have their present names.
+
+### Fixed: the AI
+- Settings installs and removes the AI at any time, and shows how far the download has got. A stopped download carries on
+  from where it was.
+- What the AI wrote is kept with the result, and is not written again when the result is opened again.
+- It says why an area is slow, and what wheelchair users meet on the way.
+
+### Fixed: the rest of the app
+- "Draw a layout" always starts a new plan. A result opened again still says how many people queued.
+- The room on Home says when it cuts the number of people, and never shows one room beside the figures of another.
+- Both moving pictures have a key to the colours. While a run starts, the people stand in their places.
+- The Science page takes its example times from the simulator. Several had been left over from an older model.
+- At 500 px the map is in the bar at the bottom, every drawing tool is in view, and the next step does not cover the plan.
+- Labels on a plan keep clear of each other. Without WebGL the 3D view says so in plain words.
+- The practice scan describes the room it scans: L-shaped, 54 m², a door and two tables.
+- **S.C.O.U.T. is for an Arduino Uno only.** The Wi-Fi link to an ESP8266 board is gone. Typing a count makes one entry, and
+  the safe number comes with its reason.
 
 ### Fixed: the scanner
 - **A rectangular room comes out rectangular.** The aim now uses all three rotation angles of the phone and allows for the

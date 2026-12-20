@@ -88,8 +88,7 @@ The Sensor for Counting Occupants Using Transit is an Arduino Uno with an ultras
 display. It counts people in and out. The app reads it over USB (Chrome or Edge on a laptop) or takes the number typed
 in, and simulates that many people leaving now. It can also time a real drill and compare it with the simulation.
 
-Parts, wiring and code: [`firmware/scout-uno/`](firmware/scout-uno/README.md) for the Uno and
-[`firmware/scout/`](firmware/scout/README.md) for the ESP8266.
+Parts, wiring and code: [`firmware/scout-uno/`](firmware/scout-uno/README.md).
 
 ## Run it yourself
 
@@ -128,7 +127,7 @@ docs/             design decisions, file format, verification, licences
 | | |
 |---|---|
 | **Exhibition** | CBSE Science Exhibition 2026 |
-| **Theme** | STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat |
+| **Theme** | STEM for Science, Technology, and Innovation for a Sustainable and Viksit Bharat |
 | **Sub-theme** | Mathematical Modelling and Computational Thinking |
 | **Category** | II (Classes 9–11) |
 | **School** | Apeejay School, Saket, New Delhi |

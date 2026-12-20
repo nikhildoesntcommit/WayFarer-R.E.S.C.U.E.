@@ -136,6 +136,11 @@ function proposeExit(plan: Plan, areaId: string): Door | null {
   return best;
 }
 
+/** The name a queue is stored under: its door, or where it stands. */
+const queueKey = (b: { doorId?: string; at: { x: number; y: number } }): string => b.doorId ?? `${Math.round(b.at.x * 10)}_${Math.round(b.at.y * 10)}`;
+/** The queue counts of an analysis, to keep with its result. */
+export const queueCounts = (a: BuildingAnalysis): Record<string, number> => Object.fromEntries(a.bottlenecks.flatMap((b) => (b.peopleQueued !== undefined ? [[queueKey(b), b.peopleQueued]] : [])));
+
 export function analyseBuilding(
   plan: Plan,
   result: SimulationResult,
@@ -156,11 +161,17 @@ export function analyseBuilding(
   };
 
   // ---------------------------------------------------------------- bottlenecks
+  /** Counted on one run, so it can come out above the average number who use an exit; it is never reported as more than that. */
+  const queuedAt = (b: Bottleneck): number | undefined => {
+    const seen = opts.trace && opts.trace.length > 1 ? peopleInQueue(b, ctx.grid, opts.trace) : result.queued?.[queueKey(b)];
+    const load = b.doorId ? result.exitLoads[b.doorId] : undefined;
+    return seen !== undefined && load !== undefined ? Math.min(seen, Math.round(load)) : seen;
+  };
   const limitingIds = new Set(capacity.limiting.map((l) => l.doorId));
   const bottlenecks: NamedBottleneck[] = (result.maps ? findBottlenecks(result.maps, ctx.grid, graph) : []).map((b) => ({
     ...b,
     label: b.doorId ? (labels[b.doorId] ?? 'a door') : `a passage in ${b.space >= 0 ? graph.spaces[b.space]!.label : 'the building'}`,
-    peopleQueued: opts.trace && opts.trace.length > 1 ? peopleInQueue(b, ctx.grid, opts.trace) : undefined,
+    peopleQueued: queuedAt(b),
     meanSecondsPerPerson: total > 0 ? b.personSecondsLost / total : 0,
     limiting: !!b.doorId && limitingIds.has(b.doorId),
   }));

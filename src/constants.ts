@@ -69,7 +69,7 @@ export const DENSITY = {
 /**
  * Crowd density and crowd-danger measurement (ENG-08, ENG-09). Nothing here moves anybody; it is how the crowd is
  * described afterwards. Values marked UNCONFIRMED are quoted from memory of the source and must be checked against it
- * before they are cited in the app or a report (plan, appendix B).
+ * before they are cited in the app or a report (the edition is still to be confirmed).
  */
 /**
  * ENG-07. Who fits through an opening. A wheelchair cannot pass a door narrower than this clear width and stops in front
@@ -95,6 +95,7 @@ export const CURVES = {
 
 export const CROWD = {
   cutoffM: 1.0, // m: a person's Voronoi cell is cut off at this distance, so somebody alone reads about 0.32 persons/m²
+  averageRadiusM: 0.8, // m: density is taken over a person and everybody this near them together, about 2 m² of floor. ASSUMED
   sampleS: 1.0, // s between measurements of the crowd
   exitDepthM: 0.4, // m: floor counted beyond the line of a final exit when measuring density there (about one body)
   /**
@@ -339,7 +340,8 @@ export const MAP = {
   earthquake: {
     depthKmDefault: 10,
     magnitudeMin: 5.0,
-    magnitudeMax: 8.5,
+    magnitudeMax: 8.7, // the largest credible in Zone V (MMAX in engine/disaster/earthquake.ts)
+    maxOffLandKm: 150, // an epicentre may lie this far outside Indian land; farther away its shaking does no damage here
     damageThresholdPGA: 0.1, // g, above this is "damaging"
     pgaThresholdsG: [0.05, 0.1, 0.2, 0.4, 0.8, 1.6],
     // Simplified GMPE: log10(PGA_g) = a + b*M - c*log10(Rh + d*exp(e*M))
@@ -357,7 +359,11 @@ export const MAP = {
   },
   flood: {
     defaultRiseRateMperHr: 0.05,
-    connectivityMaxDistCells: 10, // max BFS distance from river/coast to be "connected"
+    // ASSUMED: the water surface falls evenly away from the river and reaches the top of the bank this far from it, so a
+    // flood thins out over flat land instead of stopping at a fixed distance
+    reachKm: 40,
+    alongRiverKm: 30, // ASSUMED: the river overflows along this much of its course up- and downstream of the chosen point
+    snapKm: 25, // a tap this close to a mapped river is moved onto it
     originSearchKm: 2, // river cells must lie within this distance of the tapped origin
     riverSnapKm: 0.5, // ...and within this distance of a river polyline
     coastSeedKm: 1, // coastal seed cells lie within this distance of the sea boundary
@@ -365,6 +371,7 @@ export const MAP = {
   cyclone: {
     categoryVmaxMS: [33, 43, 50, 58, 70], // IMD categories 1-5 max sustained wind
     rmaxKmDefault: 40,
+    snapKm: 40, // a tap this close to the coast is moved onto it
     hollandBDefault: 1.5,
     damagingWindMS: 25,
     windContoursMS: [25, 35, 50, 60],
@@ -390,7 +397,7 @@ export const MAP = {
     shelterIntakeCapacityFractionPerHour: 0.25, // ...or this fraction of its nominal capacity per hour, whichever is larger
   },
   evac: {
-    maxShelterTravelS: 4 * 3600, // V3: beds are planned within ~4 h of driving (assumption; V2 used 10 h and sent people across states)
+    farShelterS: 4 * 3600, // s of driving: people whose nearest free shelter place is farther than this are reported (ASSUMED)
     preMovementMedianS: 1800, // s, warning-to-departure at regional scale (the building value of 41 s is not applicable)
     preMovementSigma: 0.7,
     nodeJitterSigma: 0.25, // per-node, per-trial multiplicative departure noise
@@ -422,11 +429,11 @@ export const CONTOUR = {
 export const APP = {
   name: 'WayFarer R.E.S.C.U.E.',
   version: '4.5.0',
-  modelVersion: 'wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
+  modelVersion: 'wayfarer-engine-4.1 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
   /** The exhibition the project was made for: shown in Help (Exhibition details). */
   exhibition: {
     name: 'CBSE Science Exhibition 2026',
-    theme: 'STEM for Science, Technology, and Innovation for a Sustainable and Vikshit Bharat',
+    theme: 'STEM for Science, Technology, and Innovation for a Sustainable and Viksit Bharat',
     subTheme: 'Mathematical Modelling and Computational Thinking',
     category: 'Category II (Classes 9–11)',
     school: 'Apeejay School, Saket, New Delhi',

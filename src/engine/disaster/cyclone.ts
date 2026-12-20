@@ -80,7 +80,7 @@ export function defaultHeadingDeg(grid: IndiaGrid, lat: number, lon: number): nu
   for (let r = Math.max(0, r0 - span); r <= Math.min(grid.rows - 1, r0 + span); r++)
     for (let c = Math.max(0, c0 - span); c <= Math.min(grid.cols - 1, c0 + span); c++) {
       const i = r * grid.cols + c;
-      if (grid.landMask[i]) continue;
+      if (grid.landMask[i] || grid.elevationM[i]! > 0) continue; // land, India's or a neighbour's
       const dx = (grid.lon[i]! - lon) * Math.cos(lat * D2R);
       const dy = grid.lat[i]! - lat;
       const d = Math.hypot(dx, dy);

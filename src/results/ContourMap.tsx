@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { CONTOUR } from '../constants';
 import { motionReduced } from '../settings';
-import { COLOURS, framePoints, label, renderPlan, rgba, scaleBar } from '../draw/render';
+import { COLOURS, framePoints, label, labelSpace, renderPlan, rgba, scaleBar } from '../draw/render';
 import type { Plan, SimulationResult } from '../types';
 import { boundingBox } from '../utils/geo';
 import { chainSegments, contourSegments, labelAnchor } from '../utils/contour';
@@ -146,7 +146,11 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
       ctx.drawImage(model.off, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
     }
 
-    // isolines + labels
+    // isolines + labels; the bottleneck's name comes first, and no contour figure is written over it
+    const space = labelSpace(g);
+    const slow = result.bottleneckCell && (result.bottleneckSeconds ?? 0) > 0 ? { at: toWorld(result.bottleneckCell.col, result.bottleneckCell.row), text: `Bottleneck ${Math.round(result.bottleneckSeconds ?? 0)} s` } : null;
+    if (slow) { const s = g.w2s(slow.at); space.hold(slow.text, 11, { x: s.x, y: s.y - 18 }); space.hold('000', 14, s); }
+    if (result.casualtyHotspot) { const s = g.w2s(result.casualtyHotspot); space.hold('Casualties', 11, { x: s.x, y: s.y + 18 }); }
     ctx.lineWidth = 1;
     model.lines.forEach(({ level, chains }, li) => {
       if (li >= visibleLevels) return;
@@ -162,21 +166,22 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
       }
       const longest = chains.reduce<[number, number][] | null>((b, c) => (!b || c.length > b.length ? c : b), null);
       if (longest && longest.length >= 8) {
-        const a = labelAnchor(longest);
-        label(g, level.toFixed(1), toWorld(a.x, a.y), { colour: COLOURS.vermillion, size: 10 });
+        const n = longest.length;
+        const places = [labelAnchor(longest), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const [x, y] = longest[Math.floor((k / 8) * n)]!; return { x, y }; })];
+        space.put(level.toFixed(1), places.map((p) => g.w2s(toWorld(p.x, p.y))), { colour: COLOURS.vermillion, size: 10 });
       }
     });
 
     // bottleneck + casualty hot spot
-    if (result.bottleneckCell && (result.bottleneckSeconds ?? 0) > 0) {
-      const c = toWorld(result.bottleneckCell.col, result.bottleneckCell.row);
+    if (slow) {
+      const c = slow.at;
       const s = g.w2s(c);
       ctx.strokeStyle = COLOURS.brass;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(s.x, s.y, 10, 0, Math.PI * 2);
       ctx.stroke();
-      label(g, `Bottleneck ${Math.round(result.bottleneckSeconds ?? 0)} s`, c, { colour: COLOURS.brass, dy: -18, size: 11 });
+      label(g, slow.text, c, { colour: COLOURS.brass, dy: -18, size: 11 });
     }
     if (result.casualtyHotspot) {
       const s = g.w2s(result.casualtyHotspot);

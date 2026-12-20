@@ -141,6 +141,8 @@ export interface MapSimInput {
   towns: { name: string; lat: number; lon: number }[];
   /** affected population with no road within reach of its cell: never modelled as moving */
   noAccessPopulation: number;
+  /** everybody who has to leave, with or without a road (the figure the page gives) */
+  evacPopulation: number;
   regionName: string;
   masterSeed: number;
 }
@@ -160,9 +162,11 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
   // ---- anchors
   const popAt = new Map<number, { people: number; accessKmSum: number; home: number }>();
   let noAccess = 0;
+  let evac = 0;
   for (const i of analysis.affectedCellIndices) {
     const p = g.population[i]! * (analysis.evacShareByCell?.[i] ?? 1);
     if (p <= 0) continue;
+    evac += p;
     const hit = index.nearest(g.lat[i]!, g.lon[i]!, MAP.roads.maxAccessKm);
     if (!hit) { noAccess += p; continue; }
     const rec = popAt.get(hit.node) ?? { people: 0, accessKmSum: 0, home: Infinity };
@@ -203,6 +207,12 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
     }
   }
 
+  // people whose nearest road node already lies outside the footprint are out of danger once they reach it
+  for (const k of popAt.keys()) {
+    const ci = cellIndexOf(g, raw.lat[k]!, raw.lon[k]!);
+    if (ci >= 0 && !affectedMask[ci] && g.landMask[ci] && !refugeRaw.includes(k)) refugeRaw.push(k);
+  }
+
   // ---- contraction: keep anchors and junctions (degree != 2)
   const keep = new Uint8Array(raw.lat.length);
   for (let i = 0; i < raw.lat.length; i++) if (raw.adj[i]!.length !== 2) keep[i] = 1;
@@ -230,6 +240,7 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
     people: [], accessS: [], homeBlockTimeS: [], shelters: [], refuges: [],
     towns: data.shelters.map((s) => ({ name: s.name, lat: s.lat, lon: s.lon })),
     noAccessPopulation: noAccess,
+    evacPopulation: evac,
     regionName: analysis.regionName,
     masterSeed: analysis.scenario.masterSeed,
   };

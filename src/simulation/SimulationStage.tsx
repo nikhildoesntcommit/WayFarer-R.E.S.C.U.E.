@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { analyseBuilding } from '../analysis/analyse';
+import { analyseBuilding, queueCounts } from '../analysis/analyse';
 import { Num } from '../components/Modal';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { MONTE_CARLO } from '../constants';
@@ -15,6 +15,7 @@ import { countOut, drawFire, drawTraceFrame, frameAt, playbackSpeed } from './vi
 import { buildFires } from '../engine/hazards';
 import { rasterize } from '../engine/grid';
 import { Info } from '../help/Info';
+import { DotKey } from './DotKey';
 import { Finishing } from './Finishing';
 
 export function SimulationStage() {
@@ -29,6 +30,9 @@ export function SimulationStage() {
   const [tick, setTick] = useState(0);
   const canvas = useRef<PlanCanvasHandle>(null);
   const trace = useRef<TraceFrame[] | null>(null);
+  /** everybody where they stand, until the first run has been worked out */
+  const start = useRef<TraceFrame | null>(null);
+  const [waiting, setWaiting] = useState(0);
   const t0 = useRef(0);
   const clock = useRef(0); // seconds of the trial shown
   const speed = useRef(8);
@@ -53,16 +57,17 @@ export function SimulationStage() {
         t0.current = performance.now();
       },
       // UQ-01: stop when the 95th-percentile figure has settled, or at the plan's maximum
-      { converge: true },
+      { converge: true, onStart: (f) => { if (alive) { start.current = f; setWaiting(f.status.length); } } },
     );
     handle.promise
       .then(({ result }) => {
         if (!alive) return;
         // findings come from the analysis of what was measured; the recorded trial tells how many people stood in each queue
         const analysis = analyseBuilding(plan, result, { trace: trace.current ?? undefined });
-        setResult(result, analysis.findings, analysis);
+        const kept = { ...result, queued: queueCounts(analysis) };
+        setResult(kept, analysis.findings, analysis);
         // MODEL-07: keep the run, so that reopening shows it at once and it can be compared later (best effort)
-        storeResult(plan, result).catch((e: unknown) => logEvent('storage', 'The result could not be stored', e instanceof Error ? e.message : String(e)));
+        storeResult(plan, kept).catch((e: unknown) => logEvent('storage', 'The result could not be stored', e instanceof Error ? e.message : String(e)));
         setDone(true);
       })
       .catch((e: SimulationError) => {
@@ -117,7 +122,7 @@ export function SimulationStage() {
 
   const paint = (g: Gfx) => {
     renderPlan(g, plan, { clusters: false, labels: false });
-    const now = frameAt(trace.current, clock.current);
+    const now = frameAt(trace.current ?? (start.current ? [start.current] : null), clock.current);
     if (fireLayer) drawFire(g, fireLayer.grid, fireLayer.fires, now?.t ?? 0);
     drawTraceFrame(g, now);
     scaleBar(g);
@@ -155,12 +160,15 @@ export function SimulationStage() {
       <div className="editor">
         <div className="editor-col">
           <div className="sim-view">
-            <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel={`Evacuation preview (trial 1 of ${runs})`} />
+            <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel={`Evacuation preview (the first run)`} />
             {previewEnded && !done ? <Finishing done={progress?.completed ?? 0} most={runs} /> : null}
           </div>
           <div className="subbar">
-            <span className="label">Run 1, {speed.current}× speed</span>
-            <span className="num">{counts.out} of {counts.total} out</span>
+            {trace.current ? (
+              <><span className="label">First run, {speed.current}× speed</span>
+                <span className="num" data-testid="sim-count">{counts.out} of {counts.total} out</span></>
+            ) : <span role="status" data-testid="sim-count">{waiting > 0 ? `Working out how ${waiting.toLocaleString('en-IN')} ${waiting === 1 ? 'person leaves' : 'people leave'}…` : 'Preparing the building…'}</span>}
+            <DotKey fire={!!fireLayer} />
             {counts.dead > 0 ? <span className="danger num">{counts.dead} overcome</span> : null}
             {previewEnded ? null : <button className="btn small" onClick={() => (done ? nav('/results') : undefined)} disabled={!done} data-testid="skip-preview">Skip preview</button>}
           </div>
@@ -169,7 +177,7 @@ export function SimulationStage() {
               <span style={{ width: `${pct}%` }} />
             </span>
             <span className="row">
-              <span className="label">Trials</span> <Info topic="sim.trials" /> <span className="num">{progress?.completed ?? 0}/{runs}</span>
+              <span className="label">Runs</span> <Info topic="sim.trials" /> <span className="num">{done ? `${useApp.getState().result?.runs ?? progress?.completed ?? 0}, enough` : `${progress?.completed ?? 0} of up to ${runs}`}</span>
             </span>
             <span className="row">
               <span className="label">Usual time</span> <Info topic="sim.p50" /> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}

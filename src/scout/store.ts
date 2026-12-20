@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import type { ScoutMessage } from './protocol';
-import { connectDemo, connectManual, connectUsb, connectWifi, type ScoutLink, type ScoutLinkKind } from './sources';
+import { connectDemo, connectManual, connectUsb, type ScoutLink, type ScoutLinkKind } from './sources';
 import { DEFAULT_ROOM, type RoomSpec } from './occupancy';
 
 /** One crossing as the page saw it: the device's message and the moment it arrived (ms since epoch). */
-export interface Crossing { dir: 'in' | 'out'; at: number; occ: number; seq: number }
+export interface Crossing { /** 'set': the count was typed in, nobody was seen crossing */ dir: 'in' | 'out' | 'set'; at: number; occ: number; seq: number }
 
 export interface SavedDrill {
   id: string;
@@ -41,7 +41,7 @@ interface ScoutState {
   drill: { startMs: number; occupantsAtStart: number; exits: number[] } | null;
   drills: SavedDrill[];
 
-  /** `arg` is the device address for Wi-Fi, or the first count for the typed-in link */
+  /** `arg` is the first count for the typed-in link */
   connect(kind: ScoutLinkKind, arg?: string): Promise<void>;
   disconnect(): Promise<void>;
   send(cmd: string): Promise<void>;
@@ -73,11 +73,13 @@ export const useScout = create<ScoutState>((set, get) => {
     if (m.dB !== null) patch.distB = m.dB;
     if (m.bA !== null) patch.baseA = m.bA;
     if (m.bB !== null) patch.baseB = m.bB;
-    if (m.ev === 'in' || m.ev === 'out') {
+    if (m.ev === 'in' || m.ev === 'out' || m.ev === 'set') {
       const prev = s.crossings[s.crossings.length - 1];
       if (prev && m.seq > prev.seq + 1 && prev.seq > 0) patch.missed = s.missed + (m.seq - prev.seq - 1);
       patch.crossings = [...s.crossings.slice(-499), { dir: m.ev, at: now, occ: m.occ, seq: m.seq }];
-      if (m.ev === 'out' && s.drill) patch.drill = { ...s.drill, exits: [...s.drill.exits, now] };
+      // in a drill a typed count that went down means that many people have come out since the last one
+      const left = m.ev === 'out' ? 1 : m.ev === 'set' ? Math.max(0, s.occ - m.occ) : 0;
+      if (left > 0 && s.drill) patch.drill = { ...s.drill, exits: [...s.drill.exits, ...new Array<number>(left).fill(now)] };
     }
     if (m.ev === 'reset') patch.crossings = [];
     const h = s.history;
@@ -99,7 +101,6 @@ export const useScout = create<ScoutState>((set, get) => {
       try {
         const cb = { onMessage, onClosed };
         const link = kind === 'usb' ? await connectUsb(cb)
-          : kind === 'wifi' ? await connectWifi(arg ?? 'http://192.168.4.1', cb)
           : kind === 'manual' ? connectManual(cb, Number(arg) || 0)
           : connectDemo(cb);
         set({ link, status: 'live' });

@@ -1,6 +1,8 @@
 import type { TraceFrame } from '../engine/agents';
 import { buildSimContext } from '../engine/agents';
 import { replayTrial, runMonteCarloSync, runTrial } from '../engine/pipeline';
+import { SANITY } from '../constants';
+import { polygonArea } from '../utils/geo';
 import { percentileSorted } from '../utils/stats';
 import { buildFromSpec } from '../templates/catalogue';
 import type { Plan } from '../types';
@@ -29,12 +31,21 @@ export const DEFAULT_ROOM: RoomSpec = { widthM: 8, depthM: 6, doorWidthM: 0.9, s
 
 /** How many people the floor of the room holds at the chosen space per person (the people area: the room less 0.5 m all round). */
 export function floorLimit(spec: RoomSpec): number {
-  const w = clamp(spec.widthM, 3, 40) - 1;
-  const d = clamp(spec.depthM, 3, 40) - 1;
-  return Math.max(1, Math.floor((w * d) / Math.max(0.3, spec.areaPerPersonM2 || 1)));
+  return Math.max(1, Math.floor(standingArea(spec) / Math.max(0.3, spec.areaPerPersonM2 || 1)));
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** The floor people can stand on: the room less a strip of 0.5 m along every wall, m². */
+export const standingArea = (spec: RoomSpec): number => (clamp(spec.widthM, 3, 40) - 1) * (clamp(spec.depthM, 3, 40) - 1);
+
+/** How many people can be in this plan at all, spread as they are now, before one of its areas is fuller than a body allows. */
+export function mostThatFit(plan: Plan): number {
+  const total = peopleIn(plan);
+  let most = Infinity;
+  for (const c of plan.clusters) if (c.people > 0) most = Math.min(most, (polygonArea(c.polygonWorld) * SANITY.impossibleDensity * total) / c.people);
+  return Math.floor(most);
+}
 
 /** A plain rectangular room with the counted door in the middle of the front wall, people spread over the floor. */
 export function roomPlan(spec: RoomSpec, people = 20): Plan {
@@ -91,7 +102,7 @@ export function watchRun(plan: Plan, wanted?: number): WatchedRun | null {
   }
 }
 
-export interface QuickRun { people: number; p50: number; p95: number; trials: number }
+export interface QuickRun { people: number; p50: number; p95: number; trials: number; /** an average person's seconds: before setting off, walking, and waiting behind others */ split?: { react: number; walk: number; wait: number } }
 
 /**
  * A short run of the real simulator (not the trained estimator) with exactly `n` people: the same model as the full
@@ -102,7 +113,8 @@ export function quickRun(plan: Plan, n: number, trials = 24): QuickRun | null {
   if (n <= 0) return null;
   try {
     const r = runMonteCarloSync(withPeople(plan, n), trials, plan.masterSeed).result;
-    return { people: n, p50: r.p50, p95: r.p95, trials };
+    const t = r.timeSplit;
+    return { people: n, p50: r.p50, p95: r.p95, trials, ...(t ? { split: { react: t.react, walk: t.free, wait: t.delayed } } : {}) };
   } catch {
     return null;
   }

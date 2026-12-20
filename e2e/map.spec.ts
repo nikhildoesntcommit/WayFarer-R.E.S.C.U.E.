@@ -25,12 +25,19 @@ test('map path: earthquake M7 at Delhi affects people and simulates to results',
   expect(errors).toEqual([]);
 });
 
-test('map path: the Thar desert cannot flood from implausible rain, and the reason is stated', async ({ page }) => {
+test('map path: a place with no river is refused at once, and implausible rain is refused with the reason', async ({ page }) => {
   await page.goto('/map');
   await page.getByTestId('kind-flood').click();
-  await page.getByTestId('lat').fill('26.9'); // Jaisalmer, Thar desert
-  await page.getByTestId('lon').fill('70.9');
+  await page.getByTestId('lat').fill('27'); // the Thar desert
+  await page.getByTestId('lon').fill('71');
   await page.getByTestId('lon').press('Enter');
+  await expect(page.getByTestId('place-problem')).toContainText(/no river/i);
+  await expect(page.getByTestId('compute')).toBeDisabled();
+  // the Sutlej at the edge of the desert: a river, but not 600 mm of rain
+  await page.getByTestId('lat').fill('30.38');
+  await page.getByTestId('lon').fill('73.93');
+  await page.getByTestId('lon').press('Enter');
+  await expect(page.getByTestId('place-problem')).toHaveCount(0);
   await page.getByTestId('rain').fill('600');
   await expect(page.getByTestId('plausibility')).toContainText(/Not credible/i);
   await expect(page.getByTestId('compute')).toBeDisabled();
@@ -78,8 +85,29 @@ test('map path: a cyclone cannot start inland', async ({ page }) => {
   await page.getByTestId('lat').fill('26.9'); // Jaipur
   await page.getByTestId('lon').fill('75.8');
   await page.getByTestId('lon').press('Enter');
-  await page.getByTestId('compute').click();
+  // said as soon as the place is chosen, not after working it out
   await expect(page.getByRole('alert')).toContainText(/coast/i);
+  await expect(page.getByTestId('compute')).toBeDisabled();
+});
+
+test('map path: an earthquake outside India is refused, a coordinate error goes away once it is corrected', async ({ page }) => {
+  await page.goto('/map');
+  await page.getByTestId('kind-earthquake').click();
+  await page.getByTestId('lat').fill('33'); // Afghanistan
+  await page.getByTestId('lon').fill('69');
+  await page.getByTestId('lon').press('Enter');
+  await expect(page.getByTestId('place-problem')).toContainText(/from India/);
+  await expect(page.getByTestId('compute')).toBeDisabled();
+  await page.getByTestId('lat').fill('99');
+  await page.getByTestId('lon').press('Enter');
+  await expect(page.getByText(/Latitude must be/)).toBeVisible();
+  await page.getByTestId('lat').fill('28.6');
+  await expect(page.getByText(/Latitude must be/)).toHaveCount(0);
+  await page.getByTestId('lon').fill('77.2');
+  await page.getByTestId('lon').press('Enter');
+  await expect(page.getByTestId('compute')).toBeEnabled();
+  await page.getByTestId('magnitude').fill('8.7');
+  await expect(page.getByTestId('magnitude')).toHaveValue('8.7');
 });
 
 test('map path: no great earthquake on the stable peninsula', async ({ page }) => {

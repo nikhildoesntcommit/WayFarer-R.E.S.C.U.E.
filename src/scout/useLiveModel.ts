@@ -61,6 +61,7 @@ export function useLiveModel(plan: Plan, people: number, targetS: number, limit 
 
   useEffect(() => {
     let alive = true;
+    setSafe(null); // the old number belongs to another room or time, and so does its reason
     setSafeBusy(true);
     const t = window.setTimeout(() => {
       worker.current?.post({ kind: 'safe', plan, targetS, limit }).then((v) => { if (alive) { setSafe(v as number | null); setSafeBusy(false); } });

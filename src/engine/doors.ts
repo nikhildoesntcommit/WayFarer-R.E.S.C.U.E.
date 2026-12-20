@@ -53,7 +53,7 @@ export interface DoorTypeInfo {
   needsSource: boolean;
 }
 
-const SFPE_SOURCE = `SFPE Handbook, hydraulic method: ${DOOR.specificFlowDefault} persons per second per metre of effective width (clear width less ${DOOR.boundaryLayerPerSide} m each side). Edition to be confirmed (plan, Appendix B).`;
+const SFPE_SOURCE = `SFPE Handbook, hydraulic method: ${DOOR.specificFlowDefault} persons per second per metre of effective width (clear width less ${DOOR.boundaryLayerPerSide} m each side).`;
 
 export const DOOR_TYPES: Record<DoorType, DoorTypeInfo> = {
   opening: { label: 'Opening (no door)', rule: 'sfpe', source: SFPE_SOURCE, needsSource: false },

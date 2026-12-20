@@ -1,32 +1,50 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import type { Note } from './notes';
+import { getSetting, setSetting } from '../persistence/db';
+import { noteText, type Note } from './notes';
 import { loadWriter, unloadWriter, writeUp } from './write';
 import { useWriter } from './writer';
 
 /** What the model wrote about one thing, under its heading. */
 export interface Passage { id: string; heading: string; text: string }
 
-/** Kept while the app is open, so leaving the results and coming back does not write them again. `null`: no try passed. */
+/** What was written, also kept on the device, so that opening a result again shows it at once. `null`: no try passed. */
 interface Written { key: string; texts: Record<string, string | null>; state: 'idle' | 'writing' | 'failed' }
 const useWritten = create<Written>(() => ({ key: '', texts: {}, state: 'idle' }));
+
+/** The newest results whose passages are kept. They are told apart by the notes they were written from as well. */
+const KEPT = 'ai.passages', MOST_KEPT = 30;
+type Kept = { key: string; texts: Record<string, string | null> }[];
+const digest = (t: string): string => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+const keyOf = (key: string, notes: Note[]): string => (key ? `${key}:${digest(notes.map(noteText).join('\n'))}` : '');
+const kept = async (): Promise<Kept> => { try { return (await getSetting<Kept>(KEPT)) ?? []; } catch { return []; } };
+async function keep(key: string, texts: Record<string, string | null>): Promise<void> {
+  try { await setSetting(KEPT, [{ key, texts }, ...(await kept()).filter((k) => k.key !== key)].slice(0, MOST_KEPT)); } catch { /* written again next time */ }
+}
 
 let turn = 0;
 /** One subject after another, the most important first; stops as soon as another result is on the screen. */
 async function writeAll(key: string, notes: Note[]): Promise<void> {
   const mine = ++turn;
   const seed = [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100_000, 7);
-  if (useWritten.getState().key !== key) useWritten.setState({ key, texts: {}, state: 'idle' });
+  if (useWritten.getState().key !== key) {
+    useWritten.setState({ key, texts: {}, state: 'idle' });
+    const before = (await kept()).find((k) => k.key === key);
+    if (turn !== mine) return;
+    if (before) useWritten.setState({ texts: before.texts });
+  }
   const left = () => notes.filter((n) => !(n.id in useWritten.getState().texts));
   if (!left().length) return;
   useWritten.setState({ state: 'writing' });
   try {
-    const engine = await loadWriter(() => undefined);
+    const engine = await loadWriter();
     for (const n of left()) {
       if (turn !== mine) return;
       const text = await writeUp(engine, n, seed);
       if (turn !== mine) return;
       useWritten.setState((s) => ({ texts: { ...s.texts, [n.id]: text } }));
+      await keep(key, useWritten.getState().texts);
+      if (turn !== mine) return;
     }
     useWritten.setState({ state: 'idle' });
     await unloadWriter();
@@ -35,8 +53,9 @@ async function writeAll(key: string, notes: Note[]): Promise<void> {
   }
 }
 
-/** `key` names the result the notes are about. */
-export function useInsights(key: string, notes: Note[]): { passages: Passage[]; writing: boolean; failed: boolean; retry: () => void } {
+/** `result` names the result the notes are about. */
+export function useInsights(result: string, notes: Note[]): { passages: Passage[]; writing: boolean; failed: boolean; retry: () => void } {
+  const key = useMemo(() => keyOf(result, notes), [result, notes]);
   const ready = useWriter((s) => s.status === 'ready');
   const w = useWritten();
   const mine = w.key === key;

@@ -45,9 +45,13 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
   const total = result.totalPeople ?? 0;
   const left = result.remaining + result.casualties, runs = Math.max(1, result.runs);
   const facts: HeroFact[] = [];
+  const cap = isMap && result.remaining >= runs; // still people inside when the clock stops at 72 hours
   if (isMap) {
-    if (result.casualties >= runs) facts.push({ text: `${n(result.casualties / runs)} people are caught on the way.`, tone: 'bad' });
-    if (result.remaining >= runs) facts.push({ text: `${n(result.remaining / runs)} people are still inside after 72 hours.`, tone: 'bad' });
+    const ms = result.mapStats!;
+    facts.push({ text: `${n(result.evacuated / runs)} of the ${n(ms.mustLeave ?? total + ms.unreachablePopulation)} people who have to leave reach safety.` });
+    if (ms.unreachablePopulation >= 1) facts.push({ text: `${n(ms.unreachablePopulation)} people have no open road out.`, tone: 'bad' });
+    if (result.casualties >= runs) facts.push({ text: `${n(result.casualties / runs)} people are caught before they reach safety.`, tone: 'bad' });
+    if (result.remaining >= runs) facts.push({ text: `${n(result.remaining / runs)} people are still on their way after 72 hours, when the simulation stops.`, tone: 'bad' });
   } else {
     facts.push(left === 0 ? { text: total === 1 ? 'The person gets out.' : `All ${n(total)} people get out.`, tone: 'good' }
       : left >= runs ? { text: `${n(left / runs)} of ${n(total)} people do not get out.`, tone: 'bad' }
@@ -69,8 +73,8 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
       <div className="results">
         <p className="results-name">{files.title}</p>
         <ResultHero
-          lead={isMap ? 'The last people are usually clear after' : total === 1 ? 'The person is usually out after' : 'The last person is usually out after'}
-          usual={time(result.p50)} worst={time(result.p95)} facts={facts} result={result}
+          lead={isMap ? (cap ? 'Not everybody is out within' : 'The last of those who get out are usually clear after') : total === 1 ? 'The person is usually out after' : 'The last person is usually out after'}
+          usual={cap ? '72 h' : time(result.p50)} worst={cap ? 'the same' : time(result.p95)} facts={facts} result={result}
         />
         <div className="results-main">
           <Insights notes={notes} {...ai} />

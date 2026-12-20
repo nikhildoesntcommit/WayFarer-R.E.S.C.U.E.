@@ -34,6 +34,8 @@ export interface MonteCarloOptions {
    * instead of always running `runs` trials. `runs` is then the most that will be run.
    */
   converge?: boolean;
+  /** where everybody stands in the first trial, as soon as it begins: with a large crowd the trial itself can take a while */
+  onStart?: (frame: TraceFrame) => void;
 }
 
 let runCounter = 0;
@@ -145,7 +147,8 @@ export function startMonteCarlo(
           const last = msg.last as number;
           if (Number.isFinite(last)) { lasts.push(last); pendingLasts.push(last); }
           if (completed % every === 0 || completed === hi) report(options.converge ? hi : runs);
-        } else if (msg.type === 'trace') onTrace?.(msg.trace as TraceFrame[]);
+        } else if (msg.type === 'start') options.onStart?.(msg.frame as TraceFrame);
+        else if (msg.type === 'trace') onTrace?.(msg.trace as TraceFrame[]);
         else if (msg.type === 'batch' || msg.type === 'done') {
           const t = msg.tally as Tally;
           meta = msg.meta as AggMeta;

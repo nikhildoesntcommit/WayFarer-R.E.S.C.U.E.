@@ -437,6 +437,9 @@ console.log(`  india-rivers.geojson ${riverFeatures.length} lines`, kb(join(out,
 console.log('shelters ...');
 const SHELTER_CAPACITY_FRACTION = 0.1; // ASSUMPTION: a town can shelter 10% of its population (no real shelter inventory available)
 const SHELTER_MIN_POP = 50000;
+// the source still has the old spelling of these towns
+const NAME_NOW = { 'Gurgaon': 'Gurugram', 'Dehra Dun': 'Dehradun', 'Simla': 'Shimla', 'Jullundur': 'Jalandhar', 'Allahabad': 'Prayagraj', 'Haora': 'Howrah', 'Vishakhapatnam': 'Visakhapatnam', 'Nasik': 'Nashik', 'Sholapur': 'Solapur', 'Rajahmundry': 'Rajamahendravaram', 'Tuticorin': 'Thoothukudi', 'Raurkela': 'Rourkela', 'Barddhaman': 'Bardhaman', 'Baramula': 'Baramulla', 'Ahmednagar': 'Ahilyanagar' };
+const nameNow = (p) => (p.name === 'Aurangabad' && p.adm1name === 'Maharashtra' ? 'Chhatrapati Sambhajinagar' : NAME_NOW[p.name] ?? p.name);
 const placesSrc = readJSON('ne/ne_10m_populated_places_simple.geojson');
 const shelterFeatures = placesSrc.features
   .filter((f) => f.properties.iso_a2 === 'IN' && f.properties.pop_max >= SHELTER_MIN_POP)
@@ -444,7 +447,7 @@ const shelterFeatures = placesSrc.features
     type: 'Feature',
     properties: {
       id: `place-${i}`,
-      name: f.properties.name,
+      name: nameNow(f.properties),
       population: f.properties.pop_max,
       capacity: Math.round(f.properties.pop_max * SHELTER_CAPACITY_FRACTION),
       state: f.properties.adm1name,

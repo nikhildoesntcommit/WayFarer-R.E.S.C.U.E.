@@ -276,13 +276,14 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   }
   const ms = result.mapStats;
   if (ms) {
-    if (result.casualties > 0) doc.para(`Caught on the way: ${heads(result.casualties / runs)} people. Still inside after 72 hours: ${heads(result.remaining / runs)}.`);
+    doc.para(`${heads(ms.mustLeave ?? (result.totalPeople ?? 0) + ms.unreachablePopulation)} people have to leave. ${heads(result.evacuated / runs)} reach safety, ${heads(ms.unreachablePopulation)} have no open road out, ${heads(result.casualties / runs)} are caught before they reach safety and ${heads(result.remaining / runs)} are still on their way after 72 hours, when the simulation stops.`);
+    if ((ms.plannedOverflow ?? 0) >= 1 || (ms.farFromShelter ?? 0) >= 1) doc.para(`${heads(ms.plannedOverflow ?? 0)} of those who reach safety find every shelter full, and ${heads(ms.farFromShelter ?? 0)} have to drive more than four hours to a free place.`);
     const used = ms.shelterLoads.filter((x) => x.load > 0).sort((a, b) => b.load - a.load).slice(0, 15);
     if (used.length) {
       doc.heading(2, 'Shelters used');
       doc.table([{ title: 'Shelter', share: 5 }, { title: 'People', share: 2, align: 'right' }, { title: 'Room for', share: 2, align: 'right' }], used.map((x) => [x.name, Math.round(x.load).toLocaleString('en-IN'), Math.round(x.capacity).toLocaleString('en-IN')]), { rowHeaders: true });
     }
-    bars(doc, 'Busiest roads', ms.edgeFlowShare.slice(0, 8).map((e) => ({ name: e.label, share: e.share, value: pct(e.share) })));
+    bars(doc, 'Busiest roads (one journey uses several, so these add up to more than 100%)', ms.edgeFlowShare.slice(0, 8).map((e) => ({ name: e.label, share: e.share, value: pct(e.share) })));
   }
 
   // ---- how ----

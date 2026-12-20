@@ -11,9 +11,10 @@
  * Also tried on the same notes: Gemma 3 (1B) and Qwen 2.5 (1.5B) left many of them unanswered; Qwen 3.5 (2B) is three
  * times the download, slower, and added judgements of its own ("26 seconds, which is better than 30").
  */
+import { downloadModel, MODEL_CACHE, PIECES_CACHE, type Progress } from './download';
 import { noteText, type Note } from './notes';
 
-export const WRITER = { modelId: 'Qwen3.5-0.8B-q4f16_1-MLC', name: 'Qwen 3.5', maxTokens: 170, downloadMB: 450 } as const;
+export const WRITER = { modelId: 'Qwen3.5-0.8B-q4f16_1-MLC', name: 'Qwen 3.5', maxTokens: 170, downloadMB: 450, base: 'https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f16_1-MLC/resolve/main/' } as const;
 
 export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
 
@@ -161,8 +162,8 @@ export async function writerSupported(): Promise<boolean> {
 export async function writerDownloaded(): Promise<boolean> {
   try {
     if (import.meta.env.VITE_DISABLE_LLM === '1') return !!stand()?.downloaded;
-    if (!(await caches.has('webllm/model'))) return false;
-    const cache = await caches.open('webllm/model');
+    if (!(await caches.has(MODEL_CACHE))) return false;
+    const cache = await caches.open(MODEL_CACHE);
     const urls = (await cache.keys()).map((k) => k.url).filter((u) => u.includes(WRITER.modelId));
     const index = urls.find((u) => /(?:ndarray|tensor)-cache\.json$/.test(u));
     if (!index) return false;
@@ -173,12 +174,32 @@ export async function writerDownloaded(): Promise<boolean> {
   }
 }
 
-export function loadWriter(onProgress: (share: number) => void): Promise<Engine> {
+/** Bring the model onto this device. It is complete once `loadWriter` has started it the first time, which also fetches its small files. */
+export async function downloadWriter(onProgress: (p: Progress) => void): Promise<void> {
+  const s = stand();
+  if (s) { await s.load((share) => onProgress({ share })); s.downloaded = true; return; }
+  await downloadModel(WRITER.base, onProgress);
+}
+
+/** Take the model off this device and give its room back. */
+export async function removeWriter(): Promise<void> {
+  await unloadWriter();
+  const s = stand();
+  if (s) { s.downloaded = false; return; }
+  const webllm = await import('@mlc-ai/web-llm');
+  await webllm.deleteModelAllInfoInCache(WRITER.modelId);
+  // whatever an unfinished download left behind
+  const cache = await caches.open(MODEL_CACHE);
+  for (const k of await cache.keys()) if (k.url.includes(WRITER.modelId)) await cache.delete(k);
+  await caches.delete(PIECES_CACHE);
+}
+
+export function loadWriter(): Promise<Engine> {
   engine ??= (async () => {
     const s = stand();
-    if (s) return s.load(onProgress);
+    if (s) return s.load(() => undefined);
     const webllm = await import('@mlc-ai/web-llm');
-    return (await webllm.CreateMLCEngine(WRITER.modelId, { initProgressCallback: (p: { progress: number }) => onProgress(p.progress) })) as unknown as Engine;
+    return (await webllm.CreateMLCEngine(WRITER.modelId)) as unknown as Engine;
   })();
   engine.catch(() => { engine = null; });
   return engine;

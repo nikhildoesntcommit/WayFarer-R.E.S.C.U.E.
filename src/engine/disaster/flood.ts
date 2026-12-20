@@ -39,13 +39,44 @@ export type FloodResult =
     }
   | { ok: false; reason: string };
 
+/** River cells near the origin, and the same river followed up- and downstream from them. */
+export function riverSeeds(originLat: number, originLon: number, grid: IndiaGrid, riverCells: Uint8Array): number[] {
+  // the specification's 2 km radius is smaller than one 0.05° (~5.5 km) cell, so it is widened to "the river passes
+  // through a cell within 2 km + half a cell diagonal of the origin"
+  const near = MAP.flood.originSearchKm + (grid.resDeg * 111.195 * Math.SQRT2) / 2;
+  const n = grid.rows * grid.cols;
+  const seeds: number[] = [];
+  const seen = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!riverCells[i] || !grid.landMask[i]) continue;
+    if (hav(originLat, originLon, grid.lat[i]!, grid.lon[i]!) <= near) { seeds.push(i); seen[i] = 1; }
+  }
+  for (let q = 0; q < seeds.length; q++) {
+    const i = seeds[q]!;
+    const r = (i / grid.cols) | 0;
+    const c = i - r * grid.cols;
+    for (const [dr, dc] of NEIGHBOURS8) {
+      const rr = r + dr;
+      const cc = c + dc;
+      if (rr < 0 || cc < 0 || rr >= grid.rows || cc >= grid.cols) continue;
+      const j = rr * grid.cols + cc;
+      if (seen[j] || !riverCells[j] || !grid.landMask[j] || hav(originLat, originLon, grid.lat[j]!, grid.lon[j]!) > MAP.flood.alongRiverKm) continue;
+      seen[j] = 1;
+      seeds.push(j);
+    }
+  }
+  return seeds;
+}
+
 /**
- * Bathtub flood with connectivity (spec §9.3), as a priority flood: requiredLevel[c] is the lowest flood surface that
- * wets c through a connected path from a seed, so the flooded set is {requiredLevel <= waterLevel} and, for a rising
- * river, c is wet from t = (requiredLevel - baseLevel) / riseRate.
+ * Flood with connectivity (spec §9.3), as a priority flood. The river stands `rise` metres above its banks; the water
+ * surface falls evenly away from it, to nothing at `MAP.flood.reachKm`. What a cell needs is the rise that wets it
+ * through a connected path from the river: the height of the ground above the river there, plus what the surface has
+ * fallen by on the way. So the flooded set is {needed rise <= rise}, its edge follows the ground, and for a rising river
+ * a cell is wet once the river has risen that far.
  *
- * Seeds: river cells near the origin. The specification's 2 km / 500 m radii are smaller than one 0.05° (~5.5 km) cell,
- * so they are widened to "the river passes through a cell within 2 km + half a cell diagonal of the origin".
+ * Until 20 December 2026 the water spread a fixed ten cells from one spot on the river, and on flat land the flood was a
+ * square with its sides along the grid.
  */
 export function computeFloodAffected(
   originLat: number,
@@ -53,37 +84,27 @@ export function computeFloodAffected(
   waterLevelM: number,
   grid: IndiaGrid,
   riverCells: Uint8Array,
-  maxBfsDist: number = MAP.flood.connectivityMaxDistCells,
-  seedCells?: number[],
 ): FloodResult {
   const n = grid.rows * grid.cols;
-  const halfDiagKm = (grid.resDeg * 111.195 * Math.SQRT2) / 2;
-  let seeds = seedCells;
-  if (!seeds) {
-    seeds = [];
-    for (let i = 0; i < n; i++) {
-      if (!riverCells[i] || !grid.landMask[i]) continue;
-      if (hav(originLat, originLon, grid.lat[i]!, grid.lon[i]!) <= MAP.flood.originSearchKm + halfDiagKm) seeds.push(i);
-    }
-  }
+  const seeds = riverSeeds(originLat, originLon, grid, riverCells);
   if (seeds.length === 0) return { ok: false, reason: 'No river passes near that point. Tap on or right beside a river.' };
-
-  const req = new Float32Array(n).fill(Infinity);
-  const steps = new Int16Array(n).fill(-1);
-  const heap = new MinHeap();
   let base = Infinity;
-  for (const s of seeds) {
-    req[s] = grid.elevationM[s]!;
-    steps[s] = 0;
-    base = Math.min(base, req[s]!);
-    heap.push(req[s]!, s);
-  }
+  for (const s of seeds) base = Math.min(base, grid.elevationM[s]!);
+  const rise = Math.max(0, waterLevelM - base);
+  const loss = rise / MAP.flood.reachKm; // m of surface per km
+
+  const need = new Float64Array(n).fill(Infinity);
+  const from = new Int32Array(n).fill(-1); // the river cell the water came from
+  const heap = new MinHeap();
+  for (const s of seeds) { need[s] = 0; from[s] = s; heap.push(0, s); }
+  /** the rise that puts the surface over the ground at cell j, for water from river cell s */
+  const level = (j: number, s: number): number => Math.max(0, grid.elevationM[j]! - grid.elevationM[s]!) + loss * hav(grid.lat[s]!, grid.lon[s]!, grid.lat[j]!, grid.lon[j]!);
   const done = new Uint8Array(n);
   while (heap.size > 0) {
     const { key, val: i } = heap.pop();
-    if (done[i] || key > req[i]!) continue;
+    if (done[i] || key > need[i]!) continue;
+    if (key > rise) break;
     done[i] = 1;
-    if (steps[i]! >= maxBfsDist) continue;
     const r = (i / grid.cols) | 0;
     const c = i - r * grid.cols;
     for (const [dr, dc] of NEIGHBOURS8) {
@@ -92,22 +113,24 @@ export function computeFloodAffected(
       if (rr < 0 || cc < 0 || rr >= grid.rows || cc >= grid.cols) continue;
       const j = rr * grid.cols + cc;
       if (done[j] || !grid.landMask[j]) continue;
-      const level = Math.max(key, grid.elevationM[j]!);
-      if (level < req[j]!) {
-        req[j] = Math.fround(level);
-        steps[j] = steps[i]! + 1;
-        heap.push(req[j]!, j);
+      const h = Math.max(key, level(j, from[i]!));
+      if (h < need[j]!) {
+        need[j] = h;
+        from[j] = from[i]!;
+        heap.push(h, j);
       }
     }
   }
 
   const flooded: number[] = [];
   const depth = new Float32Array(n);
+  const req = new Float32Array(n).fill(Infinity);
   for (let i = 0; i < n; i++) {
-    if (req[i]! <= waterLevelM) {
-      flooded.push(i);
-      depth[i] = Math.max(0, waterLevelM - grid.elevationM[i]!);
-    }
+    if (!(need[i]! <= rise)) continue;
+    flooded.push(i);
+    req[i] = Math.min(waterLevelM, base + need[i]!);
+    const s = from[i]!;
+    depth[i] = Math.max(0, rise - (grid.elevationM[i]! - grid.elevationM[s]!) - loss * hav(grid.lat[s]!, grid.lon[s]!, grid.lat[i]!, grid.lon[i]!));
   }
   return { ok: true, floodedCellIndices: flooded, totalPopulation: sumPopulation(grid, flooded), requiredLevel: req, baseLevel: base, depthByCell: depth, seedCells: seeds };
 }
@@ -130,7 +153,6 @@ export interface RainFlood {
   timeToPeakH: number;
   /** seconds after the rain starts at which the cell is under water; Infinity = never */
   arrivalByCell: Float32Array;
-  usedMappedRiver: boolean;
 }
 
 const STAGE_COEFF = 0.15; // m per (m³/s)^0.4: bankfull depth of Ganga-scale rivers ~10 m, of a 50 m³/s stream ~0.7 m
@@ -156,26 +178,11 @@ export function computeRainFlood(
   const assessment = assessRainfall(originLat, originLon, rainMm);
   if (assessment.level === 'not_credible') return { ok: false, reason: assessment.note };
 
-  // seeds: mapped river near the origin, else the strongest drainage line within 25 km (ephemeral streams, flash floods)
+  // the river has to be on the map: a dry valley has no known channel, so how far its water would spread is a guess
   const n = grid.rows * grid.cols;
-  const halfDiagKm = (grid.resDeg * 111.195 * Math.SQRT2) / 2;
-  let seeds: number[] = [];
-  for (let i = 0; i < n; i++) {
-    if (!riverCells[i] || !grid.landMask[i]) continue;
-    if (hav(originLat, originLon, grid.lat[i]!, grid.lon[i]!) <= MAP.flood.originSearchKm + halfDiagKm) seeds.push(i);
-  }
+  const seeds = riverSeeds(originLat, originLon, grid, riverCells);
+  if (seeds.length === 0) return { ok: false, reason: 'No river on the map passes near that point. Choose a point on a river.' };
   const drain = drainageOf(grid);
-  const usedMappedRiver = seeds.length > 0;
-  if (!usedMappedRiver) {
-    let best = -1;
-    for (let i = 0; i < n; i++) {
-      if (!grid.landMask[i] || drain.accumulation[i]! < 4) continue;
-      if (hav(originLat, originLon, grid.lat[i]!, grid.lon[i]!) > 25) continue;
-      if (best < 0 || drain.accumulation[i]! > drain.accumulation[best]!) best = i;
-    }
-    if (best < 0) return { ok: false, reason: 'No river or drainage line passes near that point, so rain here has nowhere to collect. Tap on or beside a river or valley.' };
-    seeds = [best];
-  }
 
   let acc = 1;
   let baseElev = Infinity;
@@ -200,7 +207,7 @@ export function computeRainFlood(
     return { ok: false, reason: `Rain of ${Math.round(rainMm)} mm in 24 h stays inside the river banks here: the river rises by only ${stageRiseM.toFixed(2)} m, not enough to flood. Increase the rainfall.` };
   }
 
-  const base = computeFloodAffected(originLat, originLon, baseElev + stageRiseM, grid, riverCells, MAP.flood.connectivityMaxDistCells, seeds);
+  const base = computeFloodAffected(originLat, originLon, baseElev + stageRiseM, grid, riverCells);
   if (!base.ok) return base;
   const arrival = new Float32Array(n).fill(Infinity);
   const tpS = ev.tp * 3600;
@@ -209,5 +216,5 @@ export function computeRainFlood(
     const f = Math.min(1, Math.max(0, (base.requiredLevel[i]! - baseElev) / stageRiseM));
     arrival[i] = onsetS + ((2 * tpS) / Math.PI) * Math.asin(Math.sqrt(f)); // rising limb h(t) = Δh sin²(πt / 2Tp)
   }
-  return { ok: true, base, assessment, stageRiseM, runoffMm: ev.runoff, peakDischargeM3s: ev.q, catchmentKm2, timeToPeakH: ev.tp, arrivalByCell: arrival, usedMappedRiver };
+  return { ok: true, base, assessment, stageRiseM, runoffMm: ev.runoff, peakDischargeM3s: ev.q, catchmentKm2, timeToPeakH: ev.tp, arrivalByCell: arrival };
 }

@@ -15,7 +15,12 @@ import { thicknessOf } from '../draw/walls';
 import { evalExpr } from '../utils/expr';
 import type { EditorMode } from './types';
 
-const fmtEst = (s: number) => (s >= 120 ? `${(s / 60).toFixed(1)} min` : `${Math.round(s)} s`);
+/** The typical time with its range, all in one unit. */
+function estimateText(e: Estimate): string {
+  const min = e.p50High >= 120;
+  const t = (s: number) => (min ? (s / 60).toFixed(1) : String(Math.round(s)));
+  return `usually empty after about ${t(e.p50)} ${min ? 'min' : 's'} (between ${t(e.p50Low)} and ${t(e.p50High)})`;
+}
 
 export function ValidationBar({ shown, nextOk, quick, mode }: { shown: Validation; nextOk: boolean; quick: Estimate | null; mode: EditorMode }) {
   const firstProblem = shown.checks.find((c) => !c.ok)?.detail;
@@ -30,7 +35,7 @@ export function ValidationBar({ shown, nextOk, quick, mode }: { shown: Validatio
       ))}
       {nextOk && quick ? (
         <span className="muted" data-testid="quick-estimate" title="An estimate. Run the simulation for the full answer.">
-          Quick estimate: last person out in about {fmtEst(quick.p95)} (likely {fmtEst(quick.p95Low)}–{fmtEst(quick.p95High)}){quick.outOfRange.length > 0 ? ', unusual building, so less certain' : ''}
+          {quick.outOfRange.length > 0 ? 'No quick estimate: this building is unlike those it was made from. Run the simulation.' : `Quick estimate: ${estimateText(quick)}`}
         </span>
       ) : null}
       {!nextOk ? <span className="muted">{shown.checks.find((c) => c.blocking && !c.ok)?.detail}</span> : firstProblem ? <span className="warn-text">{firstProblem}</span> : null}

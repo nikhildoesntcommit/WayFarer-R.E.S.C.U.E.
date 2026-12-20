@@ -376,6 +376,8 @@ export interface SimulationResult {
   byKind?: { kind: string; people: number; out: number; meanTime: number; react: number; free: number; delayed: number; lastP50: number; lastP95: number }[];
   /** 95th percentile over trials of the time each people area was clear. */
   clusterLastP95?: Record<string, number>;
+  /** how many people stood in each of the reported queues of the first run, by door or place: kept, because it is counted on the moving picture, which is not stored */
+  queued?: Record<string, number>;
   /** UQ-07: what the result was made from (plan and constants fingerprints, seed, trial count, engine, device). */
   manifest?: import('./uq/manifest').ResultManifest;
   /** UQ-01: whether the 95th-percentile figure had settled when the run stopped. */
@@ -476,8 +478,14 @@ export interface MapSimStats {
   edgeFlowShare: { edgeId: string; share: number; label: string }[];
   shelterLoads: { shelterId: string; name: string; load: number; capacity: number; lat?: number; lon?: number }[];
   unreachablePopulation: number;
-  /** evacuees for whom no shelter had spare capacity (they are sent to their nearest shelter regardless) */
+  /** everybody who has to leave: those with a road out (`totalPeople`) and those without one (`unreachablePopulation`) */
+  mustLeave?: number;
+  /** people still inside when the simulation stops at 72 hours, per run */
+  unfinished?: number;
+  /** people who get out and find every shelter they can reach full */
   plannedOverflow?: number;
+  /** people whose nearest free shelter place is more than `farShelterS` of driving away */
+  farFromShelter?: number;
   totalShelterCapacity?: number;
   /** Minutes by which the hazard reaches a road before 90% of the population has escaped, if it does. */
   floodTimingGapMin?: number;

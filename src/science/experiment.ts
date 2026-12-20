@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { roomReactionS } from '../engine/reaction';
 import { DEFAULT_ROOM, quickRun, roomPlan, watchRun, type QuickRun, type RoomSpec, type WatchedRun } from '../scout/occupancy';
 import type { ScoutWorkerRequest } from '../scout/scout.worker';
 
@@ -14,7 +15,7 @@ export const VARIANTS: Variant[] = [
   { id: 'base', label: 'As it is', change: 'one 0.9 m door, typical reaction', spec: base },
   { id: 'wide', label: 'Wider door', change: '1.2 m instead of 0.9 m', spec: { ...base, doorWidthM: 1.2 } },
   { id: 'second', label: 'Second door', change: 'another 0.9 m door opposite', spec: { ...base, secondDoorWidthM: 0.9 } },
-  { id: 'drilled', label: 'Practised drill', change: 'reaction median 9 s instead of 18 s', spec: { ...base, response: 'drilled' } },
+  { id: 'drilled', label: 'Practised drill', change: `the room sets off after ${roomReactionS('drilled', 48).toFixed(1)} s instead of ${roomReactionS('typical', 48).toFixed(1)} s`, spec: { ...base, response: 'drilled' } },
 ];
 
 export type Results = Record<string, QuickRun | null>;
@@ -58,6 +59,18 @@ export function useExperiment(people: number, trials = 60): { results: Results; 
     return () => { alive = false; window.clearTimeout(t); r.stop(); };
   }, [people, trials]);
   return { results, running };
+}
+
+/** How an average person's time divides in the unchanged classroom with `people` in it. */
+export function useSplit(people: number): QuickRun['split'] | null {
+  const [out, setOut] = useState<QuickRun['split'] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const r = runner();
+    void r.run<QuickRun | null>({ kind: 'run', plan: roomPlan(base, people), people, trials: 60 }).then((v) => { if (alive) setOut(v?.split ?? null); });
+    return () => { alive = false; r.stop(); };
+  }, [people]);
+  return out;
 }
 
 /** The unchanged classroom with 30 people, `trials` times. */

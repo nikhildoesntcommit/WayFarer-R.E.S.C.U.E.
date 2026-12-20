@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Gfx } from '../components/PlanCanvas';
 import { buildSimContext } from '../engine/agents';
+import { firstFrame } from '../engine/pipeline';
 import type { FireHazard } from '../engine/fire';
 import { DEFAULT_ROOM, roomPlan, watchRun, type WatchedRun } from '../scout/occupancy';
 import type { ScoutWorkerRequest } from '../scout/scout.worker';
+import { DotKey } from '../simulation/DotKey';
 import { countOut, drawFire, frameAt, heldColour, playbackSpeed } from '../simulation/visualiser';
 import { useSettings } from '../settings';
 import { useApp } from '../store';
@@ -13,6 +15,8 @@ import type { Plan } from '../types';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const spell = (s: number) => (s < 120 ? `${Math.round(s)} seconds` : `${(s / 60).toFixed(1)} minutes`);
+
+const DOTS = { still: '#8793a5', walking: '#0e1726', waiting: '#e08600', overcome: '#d7263d' };
 
 /** Rooms the slider goes through, in metres: from a small office to a hall. */
 const ROOMS: [number, number][] = [[4, 3], [5, 4], [6, 5], [8, 6], [10, 7], [12, 9], [15, 11], [18, 13], [22, 16]];
@@ -36,8 +40,8 @@ export function RoomTrial() {
   const [people, setPeople] = useState(40);
   const [door, setDoor] = useState(0.9);
   const [fire, setFire] = useState(false);
-  const [run, setRun] = useState<WatchedRun | null>(null);
-  const [busy, setBusy] = useState(true);
+  /** the last run and the room it belongs to: a run of another room is never shown beside this one's numbers */
+  const [got, setGot] = useState<{ plan: Plan; run: WatchedRun | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const worker = useRef<Worker | null>(null);
   const started = useRef(0);
@@ -47,7 +51,12 @@ export function RoomTrial() {
   const most = Math.min(300, Math.floor((w - 1) * (d - 1) * 2));
   const n = Math.min(people, most);
   const plan = useMemo(() => buildRoom(room, n, door, fire), [room, n, door, fire]);
+  const busy = got?.plan !== plan;
+  const run = busy ? null : got!.run;
   const ctx = useMemo(() => { try { return buildSimContext(plan); } catch { return null; } }, [plan]);
+
+  /** everybody where they stand, until the run is ready */
+  const start = useMemo(() => { try { return ctx ? [firstFrame(ctx, plan.masterSeed)] : null; } catch { return null; } }, [ctx, plan]);
 
   useEffect(() => {
     try { worker.current = typeof Worker !== 'undefined' ? new Worker(new URL('../scout/scout.worker.ts', import.meta.url), { type: 'module' }) : null; } catch { worker.current = null; }
@@ -56,8 +65,7 @@ export function RoomTrial() {
   const job = useRef(0);
   useEffect(() => {
     const id = ++job.current;
-    setBusy(true);
-    const done = (v: WatchedRun | null) => { if (id !== job.current) return; setRun(v); setBusy(false); started.current = performance.now(); };
+    const done = (v: WatchedRun | null) => { if (id !== job.current) return; started.current = performance.now(); setGot({ plan, run: v }); };
     const t = window.setTimeout(() => {
       const wk = worker.current;
       if (!wk) { done(watchRun(plan)); return; }
@@ -95,17 +103,17 @@ export function RoomTrial() {
     g2.stroke();
     g2.strokeStyle = '#3ddc84';
     g2.beginPath(); g2.moveTo(dl.x, dl.y + 4); g2.lineTo(dr.x, dr.y + 4); g2.stroke();
-    const f = frameAt(run?.trace, t);
+    const f = frameAt(run?.trace ?? start, t);
     if (!f) return;
     const r = Math.max(2.4, Math.min(7, 0.2 * scale));
     for (let i = 0; i < f.status.length; i++) {
       const st = f.status[i]!;
       if (st === 3) continue;
       const s = at({ x: f.pos[2 * i]!, y: f.pos[2 * i + 1]! });
-      g2.fillStyle = st === 4 ? '#d7263d' : st === 0 ? '#8793a5' : heldColour(f.held[i]!, '#0e1726', '#e08600');
+      g2.fillStyle = st === 4 ? DOTS.overcome : st === 0 ? DOTS.still : heldColour(f.held[i]!, DOTS.walking, DOTS.waiting);
       g2.beginPath(); g2.arc(s.x, s.y, r, 0, Math.PI * 2); g2.fill();
     }
-  }, [run, ctx, w, d, door]);
+  }, [run, start, ctx, w, d, door]);
 
   // the run plays once through and stays on the empty room; moving a slider plays the new one
   useEffect(() => {
@@ -134,13 +142,16 @@ export function RoomTrial() {
     <section className="trial" aria-labelledby="trial-h" data-testid="room-trial">
       <div className="trial-stage">
         <canvas ref={canvas} role="img" aria-label={`A ${w} by ${d} metre room with ${n} people leaving through one door`} />
-        <p className="trial-clock" aria-hidden="true"><b>{clock(now.t)}</b><span>{now.out} of {n} out</span></p>
+        <p className="trial-clock" aria-hidden="true"><b>{clock(run ? now.t : 0)}</b><span data-testid="trial-count">{run ? `${now.out} of ${n} out` : `${n} inside`}</span></p>
+        <DotKey fire={fire} colours={DOTS} />
       </div>
       <div className="trial-side">
         <h1 id="trial-h">How long would this room take to empty?</h1>
         <p className="trial-answer" aria-live="polite" data-testid="trial-answer" data-busy={busy}>
           {run ? <>Usually <strong>{spell(run.p50)}</strong>. One time in twenty, more than {spell(run.p95)}.</> : busy ? 'Simulating…' : 'This room could not be simulated.'}
         </p>
+        {people > most ? <p className="trial-note" role="status" data-testid="trial-cut">At most {most} people fit in {w} × {d} m with room to move, so this is for {most}, not {people}.</p> : null}
+        {fire ? <p className="trial-note" data-testid="trial-fire-note">People who can see a fire set off sooner, so a small room can empty a little faster with one.</p> : null}
         <div className="trial-controls">
           <label><span>People <b>{n}</b></span><input type="range" min={1} max={most} value={n} onChange={(e) => setPeople(Number(e.target.value))} data-testid="trial-people" /></label>
           <label><span>Room <b>{w} × {d} m</b></span><input type="range" min={0} max={ROOMS.length - 1} value={room} onChange={(e) => setRoom(Number(e.target.value))} aria-valuetext={`${w} by ${d} metres`} data-testid="trial-room" /></label>

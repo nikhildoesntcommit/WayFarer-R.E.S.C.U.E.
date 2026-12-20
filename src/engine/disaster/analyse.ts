@@ -5,11 +5,12 @@ import { computeCyclone } from './cyclone';
 import { assessMagnitude, computeEarthquake, mmiRoman, roadBlockProbability } from './earthquake';
 import { computeRainFlood, rasterizeRivers } from './flood';
 import { cellAreaKm2, cellIndexOf, hav, sumPopulation } from './geo';
+import { checkPlace } from './place';
 import { cycloneShare, floodShare, quakeShare } from './orders';
 
 const riverCache = new WeakMap<object, Uint8Array>();
 
-function riversOf(data: IndiaData): Uint8Array {
+export function riversOf(data: IndiaData): Uint8Array {
   let r = riverCache.get(data);
   if (!r) {
     r = rasterizeRivers(data.grid, data.rivers);
@@ -45,12 +46,15 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
   const notes: string[] = [];
 
   const originCell = cellIndexOf(g, s.originLat, s.originLon);
-  if (originCell < 0) return { status: 'missing', reason: 'That point is outside the mapped area.' };
+  if (originCell < 0) return { status: 'missing', reason: 'That point is outside the map. Choose a place in India.' };
+  const place = checkPlace(s.disasterKind, s.originLat, s.originLon, g, riversOf(data));
+  if (!place.ok) return { status: 'missing', reason: place.reason };
+  if (place.movedKm > 0) s = { ...s, originLat: place.lat, originLon: place.lon };
   const hours = (sec: number) => `${(sec / 3600).toFixed(sec < 36000 ? 1 : 0)} h`;
 
   if (s.disasterKind === 'earthquake') {
     const magnitude = s.magnitude ?? 7;
-    const a = assessMagnitude(s.originLat, s.originLon, magnitude);
+    const a = assessMagnitude(place.landLat, place.landLon, magnitude);
     if (a.level === 'not_credible') return { status: 'missing', reason: a.note };
     notes.push(a.note);
     const r = computeEarthquake(s.originLat, s.originLon, magnitude, MAP.earthquake.depthKmDefault, g, s.strikeDeg);
@@ -78,8 +82,8 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
     notes.push(r.assessment.note);
     facts.push(
       `${Math.round(rain)} mm of rain in 24 h on soil that sheds about ${Math.round(r.runoffMm)} mm of it as runoff (SCS Curve Number).`,
-      `${r.usedMappedRiver ? 'The river' : 'The drainage line'} here collects from about ${Math.round(r.catchmentKm2).toLocaleString('en-IN')} km² (found by routing water across the elevation grid) and peaks at about ${Math.round(r.peakDischargeM3s).toLocaleString('en-IN')} m³/s about ${r.timeToPeakH.toFixed(0)} h after the rain starts.`,
-      `That lifts the river about ${r.stageRiseM.toFixed(1)} m above its banks; the water then spreads only over connected low ground.`,
+      `The river here collects from about ${Math.round(r.catchmentKm2).toLocaleString('en-IN')} km² (found by routing water across the elevation grid) and peaks at about ${Math.round(r.peakDischargeM3s).toLocaleString('en-IN')} m³/s about ${r.timeToPeakH.toFixed(0)} h after the rain starts.`,
+      `That lifts the river about ${r.stageRiseM.toFixed(1)} m above its banks. The water then spreads over connected low ground, and its surface falls away from the river, to nothing ${MAP.flood.reachKm} km from it.`,
     );
   } else {
     const r = computeCyclone(s.originLat, s.originLon, s.category ?? 3, g, { headingDeg: s.headingDeg, speedKmh: s.speedKmh, leadHours: s.leadHours });

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../store';
 import { downloadText } from '../utils/download';
 import { analyseDrill, drillCsv, type DrillResult } from './drill';
-import { floorLimit, peopleIn, roomPlan, withPeople } from './occupancy';
+import { floorLimit, mostThatFit, peopleIn, roomPlan, standingArea, withPeople } from './occupancy';
 import { useLiveModel } from './useLiveModel';
 import { SCOUT_COMMANDS } from './protocol';
 import { MANUAL_MAX, hasWebSerial } from './sources';
@@ -76,7 +76,7 @@ function DrillReport({ d, onDelete }: { d: SavedDrill; onDelete?: () => void }) 
     { startMs: d.startMs, exitTimesMs: d.exitTimesMs, occupantsAtStart: d.occupantsAtStart, doorWidthM: d.doorWidthM }, r, d.label), 'text/csv');
   return (
     <div className="panel scout-drill" data-testid="scout-drill-report">
-      <div className="panel-head"><strong>{d.label}</strong><span className="small muted">{d.source === 'demo' ? 'practice device' : d.source === 'usb' ? 'USB' : d.source === 'manual' ? 'typed in' : 'Wi-Fi'}</span></div>
+      <div className="panel-head"><strong>{d.label}</strong><span className="small muted">{d.source === 'demo' ? 'practice device' : d.source === 'manual' ? 'typed in' : 'USB'}</span></div>
       <dl className="scout-facts">
         <div><dt>People out</dt><dd>{r.people}{r.leftInside ? ` (${r.leftInside} still counted inside)` : ''}</dd></div>
         <div><dt>First out</dt><dd>{fmtS(r.firstOutS)}</dd></div>
@@ -124,8 +124,10 @@ export function ScoutPage() {
   }, [s]);
 
   const basePlan = useMemo(() => (useOpen && openPlan ? openPlan : roomPlan(s.room)), [useOpen, openPlan, s.room]);
+  const fits = useMemo(() => mostThatFit(basePlan), [basePlan]);
+  const tooMany = s.occ > fits;
   const floorCap = useOpen && openPlan ? null : floorLimit(s.room);
-  const { run: est, runBusy, safe: evacSafe, safeBusy } = useLiveModel(basePlan, s.occ, s.targetS, floorCap ?? 240);
+  const { run: est, runBusy, safe: evacSafe, safeBusy } = useLiveModel(basePlan, s.occ > fits ? 0 : s.occ, s.targetS, floorCap ?? 240);
   const safe = evacSafe === null ? null : floorCap === null ? evacSafe : Math.min(evacSafe, floorCap);
   const limitedBy = evacSafe !== null && floorCap !== null && floorCap <= evacSafe ? 'floor' : 'time';
   const over = safe !== null && s.occ > safe;
@@ -136,7 +138,7 @@ export function ScoutPage() {
   const [justSaved, setJustSaved] = useState<SavedDrill | null>(null);
 
   const simulateNow = () => {
-    const n = Math.max(1, s.occ);
+    const n = s.occ;
     const plan = { ...withPeople(basePlan, n), name: `${basePlan.name}: ${n} people counted by S.C.O.U.T.`, updatedAt: Date.now() };
     useApp.setState({ plan, source: 'draw', result: null, findings: [], analysis: null, scenario: null });
     nav('/simulate');
@@ -152,7 +154,7 @@ export function ScoutPage() {
       <header className="topbar">
         <h2>S.C.O.U.T.</h2>
         <span className={`scout-badge ${live && !stale ? 'on' : s.status === 'lost' || stale ? 'lost' : ''}`} data-testid="scout-status">
-          {s.status === 'connecting' ? 'Connecting…' : live ? (stale ? 'No signal' : s.linkKind === 'demo' ? 'Practice device' : s.linkKind === 'manual' ? 'Typed in' : `${s.deviceId || 'Device'} by ${s.linkKind === 'usb' ? 'USB' : 'Wi-Fi'}`) : s.status === 'lost' ? 'Disconnected' : 'Not connected'}
+          {s.status === 'connecting' ? 'Connecting…' : live ? (stale ? 'No signal' : s.linkKind === 'demo' ? 'Practice device' : s.linkKind === 'manual' ? 'Typed in' : `${s.deviceId || 'Device'} by USB`) : s.status === 'lost' ? 'Disconnected' : 'Not connected'}
         </span>
         <button className="btn small" onClick={() => setBig((v) => !v)} aria-pressed={big}>{big ? 'Normal view' : 'Big screen'}</button>
       </header>
@@ -164,7 +166,7 @@ export function ScoutPage() {
             <div className="scout-connect">
               <div>
                 <button className="btn primary" disabled={!hasWebSerial()} onClick={() => s.connect('usb')} data-testid="scout-usb">Connect by USB cable</button>
-                <p className="small muted">{hasWebSerial() ? 'Plug it in, press, and pick the Arduino’s port (usbmodem on a Mac, COM on Windows).' : 'Needs Chrome or Edge on a computer.'}</p>
+                <p className="small muted">{hasWebSerial() ? 'Plug in the Arduino, press, and pick its port. On a Mac it is called usbmodem, or usbserial for many Uno copies; on Windows it is COM and a number.' : 'Needs Chrome or Edge on a computer. Safari, Firefox and phones cannot read a USB device; type the count instead.'}</p>
               </div>
               <div>
                 <div className="row-gap">
@@ -206,7 +208,7 @@ export function ScoutPage() {
                     <button className="btn small" disabled={typed === ''} onClick={() => { void s.send(SCOUT_COMMANDS.setCount(Number(typed))); setTyped(''); }} data-testid="scout-set">Set count</button>
                   </>
                 ) : null}
-                {s.linkKind === 'usb' || s.linkKind === 'wifi' ? <button className="btn small" onClick={() => s.send(SCOUT_COMMANDS.calibrate)} title="Measure the empty doorway again (keep it clear)">Measure the door again</button> : null}
+                {s.linkKind === 'usb' ? <button className="btn small" onClick={() => s.send(SCOUT_COMMANDS.calibrate)} title="Measure the empty doorway again (keep it clear)">Measure the door again</button> : null}
                 <button className="btn small" onClick={() => s.disconnect()}>Disconnect</button>
               </div>
             ) : null}
@@ -215,14 +217,16 @@ export function ScoutPage() {
 
           <section className="panel scout-model" aria-label="If the alarm sounded now">
             <h3>If the alarm sounded now</h3>
-            {s.occ > 0 && est ? (
+            {tooMany ? (
+              <p className="scout-error" role="status" data-testid="scout-too-many">{s.occ.toLocaleString('en-IN')} people do not fit in this room: at most {fits.toLocaleString('en-IN')} can stand in it. Check the count, or the size of the room below.</p>
+            ) : s.occ > 0 && est ? (
               <p className={`scout-estimate ${runBusy ? 'busy' : ''}`} data-testid="scout-estimate">
                 {est.people} {est.people === 1 ? 'person' : 'people'}: usually out after <strong>{fmtS(est.p50)}</strong>, one time in twenty after <strong>{fmtS(est.p95)}</strong>.
               </p>
             ) : <p className="small">{s.occ > 0 ? 'Simulating…' : 'The estimate appears when someone is inside.'}</p>}
-            <p className="small muted">{runBusy && s.occ > 0 ? 'Updating… ' : ''}From {est?.trials ?? 24} quick trials.</p>
+            {s.occ > 0 && est && !tooMany ? <p className="small muted">{runBusy ? 'Updating… ' : ''}From {est.trials} quick runs.</p> : null}
             <div className="row-gap">
-              <button className="btn primary" onClick={simulateNow} data-testid="scout-simulate">Simulate {Math.max(1, s.occ)} people now</button>
+              <button className="btn primary" onClick={simulateNow} disabled={s.occ < 1 || tooMany} data-testid="scout-simulate">{s.occ < 1 ? 'Nobody to simulate yet' : `Simulate ${s.occ} ${s.occ === 1 ? 'person' : 'people'} now`}</button>
               <button className="btn" onClick={editRoom}>Open the room in the editor</button>
             </div>
             <fieldset className="scout-room">
@@ -241,8 +245,8 @@ export function ScoutPage() {
                 </div>
               ) : null}
               <label>Target time to get everyone out (s) <input type="number" min={30} max={900} step={10} value={s.targetS} onChange={(e) => s.setTarget(Math.max(30, Number(e.target.value) || 150))} /></label>
-              <p className="small muted">The safe number is the largest crowd that gets out within the target time and also fits on the floor.</p>
-              {s.link && (s.linkKind === 'usb' || s.linkKind === 'wifi') && safe !== null ? (
+              <p className="small muted" data-testid="scout-safe-why">The safe number is the largest crowd that gets out within the target time and also fits on the floor.{floorCap !== null ? ` This floor has room for ${floorCap}: a strip of 0.5 m along the walls is left free, which leaves ${standingArea(s.room).toFixed(0)} of ${(s.room.widthM * s.room.depthM).toFixed(0)} m², at ${s.room.areaPerPersonM2} m² for each person.` : ''}</p>
+              {s.link && s.linkKind === 'usb' && safe !== null ? (
                 <div className="row-gap">
                   <input aria-label="Capacity for the device" type="number" min={1} placeholder={String(safe)} value={capInput} onChange={(e) => setCapInput(e.target.value)} className="scout-num" />
                   <button className="btn small" onClick={() => s.send(SCOUT_COMMANDS.capacity(Number(capInput) || safe))}>Send capacity to the device</button>
@@ -255,7 +259,7 @@ export function ScoutPage() {
         <section className="panel" aria-label="Last ten minutes">
           <div className="panel-head"><strong>Last ten minutes</strong><span className="small muted">Black: people inside. Green: safe number.{s.cap ? ' Red: device capacity.' : ''}</span></div>
           <OccupancyChart history={s.history} cap={s.cap} safe={safe} />
-          {s.linkKind === 'usb' || s.linkKind === 'wifi' ? (
+          {s.linkKind === 'usb' ? (
             <div className="scout-sensors">
               <SensorBar label={s.distB ? "Sensor A (outer)" : "Ultrasonic sensor"} d={s.distA} b={s.baseA} />
               {s.distB ? <SensorBar label="Sensor B (inner)" d={s.distB} b={s.baseB} /> : null}
@@ -263,7 +267,7 @@ export function ScoutPage() {
           ) : null}
           <ol className="scout-log" reversed data-testid="scout-log">
             {s.crossings.slice(-8).reverse().map((c) => (
-              <li key={`${c.seq}-${c.at}`}><span className={c.dir === 'in' ? 'in' : 'out'}>{c.dir === 'in' ? '▲ in' : '▼ out'}</span> {new Date(c.at).toLocaleTimeString()}, {c.occ} inside</li>
+              <li key={`${c.seq}-${c.at}`}><span className={c.dir}>{c.dir === 'in' ? '▲ in' : c.dir === 'out' ? '▼ out' : '● count set'}</span> {new Date(c.at).toLocaleTimeString()}, {c.occ} inside</li>
             ))}
           </ol>
         </section>
@@ -292,7 +296,7 @@ export function ScoutPage() {
           ) : null}
         </section>
 
-        <p className="small muted">How it counts: the ultrasonic sensor looks across the doorway at waist height; each person who passes makes the distance drop and then return, and the Arduino counts them once the doorway is clear. The button on the device sets whether people are counted in or out. (With a second sensor it tells the direction by itself: walking in blocks the outer sensor first.) Build notes, wiring and firmware: firmware/scout-uno (Arduino Uno) and firmware/scout (ESP8266) in the project.</p>
+        <p className="small muted">How it counts: the ultrasonic sensor looks across the doorway at waist height; each person who passes makes the distance drop and then return, and the Arduino counts them once the doorway is clear. The button on the device sets whether people are counted in or out. Wiring and the Arduino Uno sketch are in firmware/scout-uno in the project.</p>
       </main>
     </div>
   );

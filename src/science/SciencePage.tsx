@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChangesFigure, DoorFigure, EchoFigure, ReactionFigure, RouteFigure, ScanFigure, SmokeFigure, SpeedFigure, SquareFigure, TrialsFigure } from './figures';
+import { useSplit } from './experiment';
 import { Equation } from './math';
 
 const PARTS = [
@@ -12,16 +13,19 @@ function Part({ id, children }: { id: (typeof PARTS)[number][0]; children: React
   return <section id={id} aria-labelledby={`${id}-h`}><h2 id={`${id}-h`}>{PARTS.find((p) => p[0] === id)![1]}</h2>{children}</section>;
 }
 
-/** One person's evacuation as a line: the three delays the whole page is about. */
+/** One person's evacuation as a line: the three delays the whole page is about, from the simulator like every other figure. */
 function TimeLine() {
-  const rows: [string, number, string][] = [['Reacting', 24, '#8793a5'], ['Walking', 4, '#0f8a4a'], ['Waiting at the door', 21, '#c26a00']];
+  const t = useSplit(40);
+  const rows: [string, number, string][] = t ? [['Reacting', t.react, '#8793a5'], ['Walking', t.walk, '#0f8a4a'], ['Waiting at the door', t.wait, '#c26a00']] : [];
+  const total = rows.reduce((a, [, s]) => a + s, 0), k = 416 / Math.max(1, total);
   let x = 0;
   return (
     <figure className="sci-fig">
-      <svg viewBox="0 0 420 86" role="img" aria-label="Of 49 seconds, 24 go on reacting, 4 on walking and 21 on waiting at the door">
-        {rows.map(([l, s, c]) => { const a = x; x += s * 8.5; return <g key={l}><rect x={a + 2} y="24" width={s * 8.5 - 3} height="30" fill={c} /><text x={l === 'Walking' ? a + s * 4 : a + 4} y={l === 'Walking' ? 76 : 16} textAnchor={l === 'Walking' ? 'middle' : 'start'} fontSize="13" fill="#0e1726">{l} {s} s</text></g>; })}
+      <svg viewBox="0 0 420 86" role="img" aria-label={t ? `Of ${total.toFixed(0)} seconds, ${t.react.toFixed(0)} go on reacting, ${t.walk.toFixed(0)} on walking and ${t.wait.toFixed(0)} on waiting at the door` : 'Being simulated'} data-testid="sci-timeline">
+        {rows.map(([l, s, c], i) => { const a = x; x += s * k; return <g key={l}><rect x={a + 2} y="24" width={Math.max(2, s * k - 3)} height="30" fill={c} /><text x={a + 4} y={i === 1 ? 76 : 16} fontSize="13" fill="#0e1726">{l} {s.toFixed(0)} s</text></g>; })}
+        {t ? null : <text x="4" y="44" fontSize="13" fill="#667284">Simulating…</text>}
       </svg>
-      <figcaption>The average pupil in a class of 40, leaving an 8 × 6 m classroom by one 0.9 m door.</figcaption>
+      <figcaption>The average pupil in a class of 40, leaving an 8 × 6 m classroom by one 0.9 m door. Reacting is the room’s own delay and about a second more for each pupil.</figcaption>
     </figure>
   );
 }
@@ -41,11 +45,11 @@ export function SciencePage() {
           <Part id="time">
             <p>Every person leaving a building spends time in three ways. First they notice the alarm and decide to go. Then they walk. Then, if others are leaving too, they wait.</p>
             <TimeLine />
-            <p>Which part is longest depends on the building. Five people in an office spend nearly all their time reacting. Three hundred people in a hall spend it waiting at the doors. A plan that shortens the wrong part saves nothing, which is why WayFarer measures all three.</p>
+            <p>Which part is longest depends on the building. Five people in an office are gone almost as soon as they have reacted and walked out. Three hundred people in a hall spend nearly all their time waiting at the doors. A plan that shortens the wrong part saves nothing, which is why WayFarer measures all three.</p>
           </Part>
 
           <Part id="reaction">
-            <p>Nobody leaves the instant a bell rings. In a small room everyone hears it and sees the others stand up, and they are on their way in two or three seconds. In a hall it takes longer, because word has farther to travel.</p>
+            <p>Nobody leaves the instant a bell rings. In a small room everyone hears it and sees the others stand up, and the first are on their way in two or three seconds. In a hall it takes longer, because word has farther to travel.</p>
             <p>A class leaves as a group, so WayFarer gives each room one delay <i>R</i>, which grows with its floor area <i>A</i>. It adds about a second <i>P</i> for each person, and multiplies every room by a factor <i>B</i> for how alert the building is that day. Someone right beside a fire starts up to a second and a half <i>L</i> before the others.</p>
             <Equation id="reaction" />
             <p>The delays follow a lognormal distribution: most rooms are quick, a few are slow, and none can react before the bell.</p>
@@ -113,7 +117,7 @@ export function SciencePage() {
             <Equation id="crn" />
             <p>The more alike the two runs are, the larger their covariance and the smaller the error in the difference.</p>
             <ChangesFigure n={7} />
-            <p>Try 5 people, then 80. With few people, a quicker reaction helps most. With many, the door is the limit and more width wins. This is the main lesson of evacuation planning: find what limits your building first.</p>
+            <p>Try 5 people, then 80. A practised drill saves the same second or two however many there are. A wider door saves little for 5 people and a great deal for 80, because then the door is the limit. This is the main lesson of evacuation planning: find what limits your building first.</p>
           </Part>
 
           <Part id="scan">

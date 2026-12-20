@@ -2,7 +2,7 @@
 import { MONTE_CARLO } from '../constants';
 import { buildSimContext } from './agents';
 import { InvalidDoorError } from './doors';
-import { addRun, metaOf, newTally, runTrial, type AggMeta, type Tally } from './pipeline';
+import { firstFrame, addRun, metaOf, newTally, runTrial, type AggMeta, type Tally } from './pipeline';
 import type { SimContext } from './simTypes';
 import type { Plan } from '../types';
 
@@ -54,6 +54,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
     for (; r < hi; r += stride) {
       if (r < from) continue;
       if (failAfter !== undefined && done >= failAfter) throw new Error('Injected fault: worker');
+      if (r === 0) self.postMessage({ type: 'start', frame: firstFrame(ctx, masterSeed) });
       const res = runTrial(ctx, masterSeed, r);
       // the preview run is posted as soon as trial 0 is done, so the animation can start while the other trials go on
       if (r === 0 && res.trace) self.postMessage({ type: 'trace', trace: res.trace });

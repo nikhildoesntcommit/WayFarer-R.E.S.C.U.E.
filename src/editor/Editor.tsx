@@ -3,7 +3,7 @@
  * is in its own file under `tools/`; this file only routes pointer events to the active tool and draws what it asks.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { DockedForms } from '../components/Modal';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { PlanView } from '../view3d/View3D';
@@ -13,7 +13,7 @@ import { pictureLines } from './pictureSnap';
 import { COLOURS, label as drawLabel, onUnderlayLoaded, renderPlan, scaleBar } from '../draw/render';
 import { roomInfoAt, suggestedPeople } from '../draw/rooms';
 import { isRoomId, roomPoint } from './rooms';
-import { emptyPlan, rebuildPlan } from '../draw/tools';
+import { rebuildPlan } from '../draw/tools';
 import { checkNewArea } from '../marking/areas';
 import { exportPlanJSON, importPlanJSON } from '../persistence/db';
 import { useApp } from '../store';
@@ -26,6 +26,7 @@ import { applyIssueFix } from '../draw/liveChecks';
 import { fileToUnderlay } from './files';
 import { objectName, withoutObject } from './hit';
 import { useHistory } from './history';
+import { useFreshPlan } from './useFreshPlan';
 import { InspectorContent } from './Inspector';
 import { IssuesList } from './IssuesList';
 import { ContextMenu, formFor, menuAt, stepTurner, type MenuState } from './ContextMenu';
@@ -44,11 +45,10 @@ const GRID_STEPS = [0.25, 0.05, 0] as const;
 const SNAP_KEY = 'wayfarer.editor.snapOff';
 
 export function Editor({ mode }: { mode: EditorMode }) {
-  const nav = useNavigate(), [params] = useSearchParams();
+  const nav = useNavigate();
   const plan = useApp((s) => s.plan);
   const hydrated = useApp((s) => s.hydrated);
   const setPlanStore = useApp((s) => s.setPlan);
-  const setSource = useApp((s) => s.setSource);
   const patchPlan = useApp((s) => s.patchPlan);
   const { validation, last: lastValidation, quick, rooms: namedRoomList, issues } = useChecks(plan);
 
@@ -177,11 +177,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
     t.snapAt ? t.snapAt(ctx, w, from) : t.snap === 'wall' ? ctx.wallSnap(w, null) : t.snap === 'grid' ? ctx.gridSnap(w) : w;
   const tol = () => Math.max(0.3, 14 / scaleRef.current);
 
-  // A drawn plan is created on first entry (Home resets the store when a path is chosen).
-  useEffect(() => {
-    if (!hydrated) return;
-    if (mode === 'draw' && !useApp.getState().plan) { setSource('draw'); setPlanStore(emptyPlan('Untitled plan', 'draw')); }
-  }, [hydrated, mode, setPlanStore, setSource]);
+  const { asksNew, opens3d } = useFreshPlan(mode, hydrated);
   useEffect(() => { onUnderlayLoaded(() => { invalidateLayer(); redraw(); }); return () => onUnderlayLoaded(undefined); }, [redraw]);
 
   const undo = useCallback(() => { history.back(); cancelDraft(); }, [history, cancelDraft]);
@@ -302,7 +298,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
     scaleBar(g);
   };
 
-  if (!plan) {
+  if (!plan || asksNew) {
+    if (asksNew || !hydrated) return <div className="screen"><div className="page"><p className="muted">Loading…</p></div></div>;
     return (
       <div className="screen"><div className="page"><p>No plan is open.</p><button className="btn" onClick={() => nav('/')}>Back to start</button></div></div>
     );
@@ -363,9 +360,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
         {vertical ? toolbar : null}
         <div className="editor-col">
           <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
-            {/* EDIT-19: on a phone the primary action sits within reach of the thumb */}
-            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people' : 'Run simulation'}</button>
-            <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating first={params.get('view') === '3d' ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
+            <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating first={opens3d ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}
             {mode === 'draw' && !outline ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(id, label) => edit((p) => applyIssueFix(p, id), label)} /> : null}
@@ -377,7 +372,10 @@ export function Editor({ mode }: { mode: EditorMode }) {
           </div>
           {toast ? <div className="toast" role="status">{toast}</div> : null}
           {/* a fixed height (two lines), so changing tool never resizes the canvas under the pointer */}
-          <div className="subbar hintbar"><span className="muted" title={tool.hint(ctx)}>{tool.hint(ctx)}</span> <Info topic={`tool.${tool.id}`} /></div>
+          <div className="subbar hintbar"><span className="muted" title={tool.hint(ctx)}>{tool.hint(ctx)}</span> <Info topic={`tool.${tool.id}`} />
+            {/* EDIT-19: on a phone the primary action sits within reach of the thumb, beside the hint and never over the plan */}
+            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people' : 'Run simulation'}</button>
+          </div>
           {!vertical ? toolbar : null}
           {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
         </div>

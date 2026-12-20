@@ -127,6 +127,34 @@ export function label(g: Gfx, text: string, at: WorldPoint, opts: { colour?: str
   ctx.fillText(text, s.x, y);
 }
 
+/**
+ * Labels that keep clear of each other: each is tried at its places in turn (in screen pixels) and left out when every one
+ * of them is taken. `blocked` can rule a place out for another reason (a wall runs through it).
+ */
+export function labelSpace(g: Gfx, blocked?: (x0: number, y0: number, x1: number, y1: number) => boolean) {
+  const taken: [number, number, number, number][] = [];
+  const box = (text: string, size: number, x: number, y: number): [number, number, number, number] => {
+    g.ctx.font = `${size}px ${MONO}`;
+    const w = g.ctx.measureText(text).width / 2 + 4;
+    return [x - w, y - size / 2 - 3, x + w, y + size / 2 + 3];
+  };
+  const free = (b: [number, number, number, number]) => !taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
+  return {
+    /** keep this place for a label drawn elsewhere */
+    hold(text: string, size: number, at: { x: number; y: number }) { taken.push(box(text, size, at.x, at.y)); },
+    put(text: string, places: { x: number; y: number }[], opts: { colour?: string; size?: number; bg?: boolean } = {}): boolean {
+      for (const p of places) {
+        const b = box(text, opts.size ?? 11, p.x, p.y);
+        if (!free(b) || blocked?.(...b)) continue;
+        taken.push(b);
+        label(g, text, g.s2w(p.x, p.y), opts);
+        return true;
+      }
+      return false;
+    },
+  };
+}
+
 /** The plan itself: perimeter, thick walls, doors/exits, zones, hazards. Pure drawing, no interaction state. */
 export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void {
   const { ctx } = g;
@@ -207,14 +235,31 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
 
   // wall lengths
   if (o.dimensions && g.scale > 9) {
-    for (const sg of plan.wallSegments ?? []) {
-      const len = Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y);
-      if (len * g.scale < 46) continue;
-      const mid = { x: (sg.a.x + sg.b.x) / 2, y: (sg.a.y + sg.b.y) / 2 };
-      const nx = -(sg.b.y - sg.a.y) / len;
-      const ny = (sg.b.x - sg.a.x) / len;
-      const off = 13 / g.scale;
-      label(g, `${len.toFixed(2)}`, { x: mid.x + nx * off, y: mid.y + ny * off }, { colour: COLOURS.inkFaint, size: 10, bg: false });
+    const walls = (plan.wallSegments ?? []).map((sg) => ({ a: g.w2s(sg.a), b: g.w2s(sg.b), len: Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y) }));
+    // a length is written beside its wall, on whichever side has room: never on a wall, nor on another length
+    const onWall = (x0: number, y0: number, x1: number, y1: number): boolean => walls.length <= 400 && walls.some(({ a, b }) => {
+      let t0 = 0, t1 = 1;
+      for (const [p, d, lo, hi] of [[a.x, b.x - a.x, x0, x1], [a.y, b.y - a.y, y0, y1]] as const) {
+        if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+        const u = (lo - p) / d, v = (hi - p) / d;
+        t0 = Math.max(t0, Math.min(u, v));
+        t1 = Math.min(t1, Math.max(u, v));
+      }
+      return t0 <= t1;
+    });
+    const space = labelSpace(g, onWall);
+    const done = new Set<string>(); // two rooms that share a wall may each have drawn it
+    for (const { a, b, len } of [...walls].sort((p, q) => q.len - p.len)) {
+      const px = len * g.scale;
+      const same = [a, b].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort().join(' ');
+      if (px < 46 || done.has(same)) continue;
+      done.add(same);
+      const text = len.toFixed(2);
+      ctx.font = `10px ${MONO}`;
+      const nx = (a.y - b.y) / px, ny = (b.x - a.x) / px;
+      const off = Math.max(3, 0.1 * g.scale) + Math.abs(nx) * (ctx.measureText(text).width / 2 + 5) + Math.abs(ny) * 9;
+      const at = (f: number, side: number) => ({ x: a.x + (b.x - a.x) * f + side * nx * off, y: a.y + (b.y - a.y) * f + side * ny * off });
+      space.put(text, [0.5, 0.35, 0.65].flatMap((f) => [at(f, -1), at(f, 1)]), { colour: COLOURS.inkSoft, size: 10, bg: false });
     }
   }
   if (o.selectedId) {

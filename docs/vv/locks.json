@@ -336,7 +336,7 @@
   "tol": 0.0331
  },
  "case.two-exit-choice.waitNear": {
-  "value": 323.984,
+  "value": 357.434,
   "tol": 16.2878
  },
  "door.0.8.capped": {
@@ -524,11 +524,11 @@
   "tol": 2.59734
  },
  "step.0.2.last": {
-  "value": 222.638,
+  "value": 263.56,
   "tol": 17.2037
  },
  "step.0.2.mean": {
-  "value": 53.6264,
+  "value": 56.6529,
   "tol": 2.97114
  },
  "trials.160.p95": {
@@ -548,7 +548,7 @@
   "tol": 15.5043
  },
  "trials.slope": {
-  "value": -0.756696,
+  "value": -0.709035,
   "tol": 0.0317565
  },
  "walk.level.s": {

@@ -40,7 +40,8 @@ export interface Template {
 }
 
 const ADULTS: GroupMix = { adult: 0.95, child: 0, elderly: 0.04, wheelchair: 0.01 };
-const PUPILS: GroupMix = { adult: 0.05, child: 0.95, elderly: 0, wheelchair: 0 };
+/** one teacher to thirty pupils */
+const PUPILS: GroupMix = { adult: 1 / 31, child: 30 / 31, elderly: 0, wheelchair: 0 };
 const PUBLIC: GroupMix = { adult: 0.7, child: 0.15, elderly: 0.13, wheelchair: 0.02 };
 const rectPoly = ([x0, y0, x1, y1]: Rect): WorldPolygon => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 const box = (x0: number, y0: number, x1: number, y1: number, p: string): Record<string, Seg> => ({
@@ -201,7 +202,7 @@ export const TEMPLATES: Template[] = [
         ...[0, 1, 2, 3, 4].flatMap((i) => [0, 1, 2].map((j) => ({ label: `Table ${i * 3 + j + 1}`, rect: [5 + i * 4.6, 3 + j * 4.4, 6.6 + i * 4.6, 4.6 + j * 4.4] as Rect }))),
       ],
       areas: [{ label: 'Guests at tables', rect: [3.5, 1.5, 28.5, 15.5], people: 380 }],
-      hotspots: [{ label: 'Buffet queue', at: [4, 12], people: 50, radiusM: 2.5 }, { label: 'In front of the stage', at: [15, 15.8], people: 50, radiusM: 2.5 }],
+      hotspots: [{ label: 'Buffet queue', at: [4, 12], people: 50, radiusM: 4 }, { label: 'In front of the stage', at: [15, 15], people: 50, radiusM: 4 }],
     }, PUBLIC),
   },
   {

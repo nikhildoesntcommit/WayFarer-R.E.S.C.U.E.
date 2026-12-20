@@ -1,12 +1,21 @@
 /**
- * Builds the training set for the estimator model: random rooms, each run through the real simulator.
- * usage: npx vite-node scripts/surrogate/generate.ts <seed> <count> <out.jsonl>
+ * Builds the training set for the estimator model: random rooms and buildings, each run through the real simulator.
+ * usage: npx vite-node scripts/surrogate/generate.ts <seed> <count> <out.jsonl> [big|school|rooms|examples]
+ *   (none)    single rooms, small and large        big       crowds of hundreds to thousands
+ *   school    rooms of children or older people    rooms     rooms off a corridor
+ *   examples  the app's example buildings with other crowds, door widths and reactions
+ * The set in data/training-set.jsonl is 400 + 400 of the first (seeds 1 and 11), 110 + 110 big (2, 12), 330 school (3),
+ * 560 rooms (4) and 110 + 110 + 110 examples (5, 15, 25), one after the other.
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { makeRoomPlan, type Side } from '../../src/engine/__tests__/helpers';
 import { runMonteCarloSync } from '../../src/engine/pipeline';
 import { planFeatures } from '../../src/ai/surrogateFeatures';
 import { SeededRandom } from '../../src/utils/seeds';
+import { buildFromSpec, TEMPLATES, type TemplateSpec } from '../../src/templates/catalogue';
+import { applyAction } from '../../src/ai/findings';
+import { validatePlan } from '../../src/marking/validation';
+import type { Plan } from '../../src/types';
 
 const [seedArg, countArg, out, mode] = process.argv.slice(2);
 const big = mode === 'big'; // crowds of hundreds to thousands (halls, venues)
@@ -18,7 +27,54 @@ const sides: Side[] = ['bottom', 'right', 'top', 'left'];
 const u = (a: number, b: number) => a + (b - a) * rng.next();
 let made = 0;
 let tries = 0;
-while (made < count && tries < count * 4) {
+const RESPONSES = ['immediate', 'drilled', 'typical', 'typical', 'slow'] as const;
+const crowdMix = () => {
+  const kids = rng.next() < 0.45 ? u(0, 1) : 0; const eld = rng.next() < 0.4 ? u(0, 0.4) * (1 - kids) : 0; const whl = rng.next() < 0.25 ? u(0, 0.07) * (1 - kids - eld) : 0;
+  return { adult: 1 - kids - eld - whl, child: kids, elderly: eld, wheelchair: whl };
+};
+/** rooms on one or both sides of a corridor with an exit at one or both ends */
+function corridorBuilding(): Plan {
+  const k = 1 + rng.int(6), two = rng.next() < 0.6, w = u(3, 9), depth = u(3, 8), hall = u(1.5, 3.2), L = k * w;
+  const y1 = depth, y2 = depth + hall, H = two ? y2 + depth : y2;
+  const walls: TemplateSpec['walls'] = { 'o-s': [0, 0, L, 0], 'o-e': [L, 0, L, H], 'o-n': [L, H, 0, H], 'o-w': [0, H, 0, 0], c1: [0, y1, L, y1], ...(two ? { c2: [0, y2, L, y2] as [number, number, number, number] } : {}) };
+  const doors: TemplateSpec['doors'] = []; const areas: TemplateSpec['areas'] = [];
+  const inner = u(0.8, 1.2), dens = Math.exp(u(Math.log(0.08), Math.log(1.4))), mix = crowdMix();
+  for (let i = 0; i < k; i++) for (const side of two ? [1, 2] : [1]) {
+    const x0 = i * w, lo = side === 1 ? 0 : y2;
+    if (i > 0) walls[`p${side}-${i}`] = [x0, lo, x0, lo + depth];
+    doors.push({ id: `r${side}-${i}`, wall: `c${side}`, at: [x0 + w * u(0.3, 0.7), side === 1 ? y1 : y2], width: inner });
+    const people = Math.round((w - 1) * (depth - 1) * dens * u(0.6, 1.2));
+    if (people > 0) areas.push({ label: `R${side}${i}`, rect: [x0 + 0.5, lo + 0.5, x0 + w - 0.5, lo + depth - 0.5], people, mix });
+  }
+  const ew = Math.min(hall - 0.5, u(0.9, 2.2));
+  doors.push({ id: 'west', wall: 'o-w', at: [0, (y1 + y2) / 2], width: ew });
+  if (rng.next() < 0.65) doors.push({ id: 'east', wall: 'o-e', at: [L, (y1 + y2) / 2], width: ew });
+  return buildFromSpec('corridor', { walls, doors, areas });
+}
+/** one of the app's examples, with another crowd, other exit widths and another reaction */
+function exampleBuilding(): Plan {
+  let plan = TEMPLATES[rng.int(TEMPLATES.length)]!.build();
+  const f = u(0.35, 1.15);
+  plan = { ...plan, clusters: plan.clusters.map((c) => ({ ...c, people: Math.max(1, Math.round(c.people * f)) })), hotspots: (plan.hotspots ?? []).map((h) => ({ ...h, people: Math.max(1, Math.round(h.people * f)) })) };
+  for (const d of plan.doors.filter((q) => q.isExit)) if (rng.next() < 0.5) plan = applyAction(plan, { kind: 'widen_exit', doorId: d.id, newWidthM: Math.round(d.widthM * u(0.8, 1.5) * 100) / 100 }) ?? plan;
+  return plan;
+}
+while (mode === 'rooms' || mode === 'examples' ? made < count && tries < count * 4 : false) {
+  tries++;
+  try {
+    const plan = mode === 'rooms' ? corridorBuilding() : exampleBuilding();
+    plan.alarmTimeSeconds = rng.next() < 0.7 ? 0 : [15, 30, 60][rng.int(3)]!;
+    if (mode === 'rooms' || rng.next() < 0.5) plan.response = RESPONSES[rng.int(5)]!;
+    const v = validatePlan(plan);
+    if (!v.canSimulate || v.unreachableZones.length) continue;
+    const f = planFeatures(plan);
+    if (!f) continue;
+    const r = runMonteCarloSync(plan, plan.clusters.reduce((s, c) => s + c.people, 0) > 250 ? 16 : 40, 1000 + made).result;
+    appendFileSync(out!, JSON.stringify({ f, p50: r.p50, p95: r.p95, lost: (r.casualties + r.remaining) / (r.runs * r.totalPeople!) }) + '\n');
+    made++;
+  } catch { /* a door that does not fit: skipped */ }
+}
+while (mode !== 'rooms' && mode !== 'examples' && made < count && tries < count * 4) {
   tries++;
   const little = !big && rng.next() < 0.35; // a classroom, an office, a bedroom
   let w = little ? u(3, 12) : u(8, 60);
@@ -68,7 +124,7 @@ while (made < count && tries < count * 4) {
   try {
     const plan = makeRoomPlan({ w, h, exits, clusters, hazards, metresPerCell: Math.max(0.3, Math.sqrt((w * h) / 6000)) });
     plan.alarmTimeSeconds = [0, 15, 30, 60][rng.int(4)]!;
-    plan.response = (['immediate', 'drilled', 'typical', 'typical', 'slow'] as const)[rng.int(5)]!;
+    plan.response = RESPONSES[rng.int(5)]!;
     const f = planFeatures(plan);
     if (!f) continue;
     const total = clusters.reduce((s, c) => s + c.people, 0);

@@ -105,7 +105,7 @@ export function PlansPage() {
           <div>
             <h1>Plans</h1>
           </div>
-          <Link to="/" className="btn">New plan</Link>
+          <Link to="/draw?new=1" className="btn" data-testid="new-plan">New plan</Link>
         </div>
         <TemplateGallery />
         <div className="library-head">

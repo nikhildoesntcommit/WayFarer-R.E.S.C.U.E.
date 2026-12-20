@@ -233,7 +233,7 @@ export function simulateScan(room: SimRoom, ingest: Ingest, opts: SimOptions = {
 
 export const rect = (w: number, h: number): WorldPolygon => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
 
-/** The room the "Practice scan" uses: an L-shaped classroom with a door, a cupboard and two tables. */
+/** The room the "Practice scan" uses: an L-shaped classroom of 54 m² with a door and two tables. */
 export function practiceRoom(): SimRoom {
   return {
     polygon: [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 4 }, { x: 6, y: 4 }, { x: 6, y: 7 }, { x: 0, y: 7 }],

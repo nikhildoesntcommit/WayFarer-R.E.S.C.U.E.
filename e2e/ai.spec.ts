@@ -60,3 +60,38 @@ test('a passage with a figure that was never measured is not shown', async ({ pa
   await expect(page.getByText('987')).toHaveCount(0);
   await expect(page.getByTestId('m-exits')).toBeVisible();
 });
+
+test('Settings installs and removes the AI at any time, and says when it is ready', async ({ page }) => {
+  await standInWriter(page);
+  await page.goto('/');
+  await page.getByTestId('install-later').click();
+  await page.goto('/settings');
+  await expect(page.getByTestId('ai-status')).toContainText(/Not installed.*Hugging Face and GitHub/);
+  await page.getByTestId('ai-install').click();
+  await expect(page.getByTestId('ai-status')).toContainText(/Installing/);
+  await expect(page.getByTestId('install-done')).toBeVisible();
+  await expect(page.getByTestId('ai-status')).toContainText(/^Installed/);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByTestId('ai-remove').click();
+  await expect(page.getByTestId('ai-status')).toContainText(/Not installed/);
+});
+
+test('what the AI wrote is kept: opening the result again shows it without writing it again', async ({ page }) => {
+  await standInWriter(page);
+  await page.goto('/');
+  await page.getByTestId('install-now').click();
+  await expect(page.getByTestId('install-done')).toBeVisible();
+  await run(page);
+  await expect(page.locator('.ai-by')).toBeVisible();
+  const before = await page.locator('.ai-note p').allInnerTexts();
+  // a fresh page whose model refuses to write anything
+  await page.addInitScript(() => {
+    const w = (window as unknown as { __writer: { downloaded: boolean; load: () => Promise<never> } }).__writer;
+    w.downloaded = true;
+    w.load = () => Promise.reject(new Error('asked to write again'));
+  });
+  await page.goto('/');
+  await page.getByTestId('recent-plan').first().click();
+  await expect(page.locator('.ai-by')).toBeVisible();
+  expect(await page.locator('.ai-note p').allInnerTexts()).toEqual(before);
+});

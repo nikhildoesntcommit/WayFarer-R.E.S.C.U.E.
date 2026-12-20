@@ -2,8 +2,7 @@
 
 The Uno version counts people through a doorway with HC-SR04 ultrasonic sensors, shows the count on a 16x2 LCD,
 and sends every crossing to the WayFarer app over the USB cable (Chrome or Edge on the laptop:
-Home > S.C.O.U.T. live count > Connect by USB cable). It sends the same messages as the ESP8266 version,
-so the app needs no change.
+Home > S.C.O.U.T. live count > Connect by USB cable).
 
 On a battery (a USB power bank in the USB socket, or a 9 V battery to the round power jack), away from the laptop,
 the count is on the LCD: open the S.C.O.U.T. page in the app and type it in with **Type the count**. That works in
@@ -36,7 +35,7 @@ Unplug the USB cable while wiring. Use the breadboard's two long side rails: Uno
 | ECHO | pin 7 |
 | GND | GND rail |
 
-The Uno runs at 5 V, so the sensors connect straight to it (the voltage dividers in the ESP8266 build are not needed).
+The Uno runs at 5 V, so the sensors connect straight to it.
 
 ### LCD with an I2C board (4 pins)
 | LCD board | Uno |

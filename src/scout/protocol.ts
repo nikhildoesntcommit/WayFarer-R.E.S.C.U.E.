@@ -1,8 +1,8 @@
 /**
  * WayFarer S.C.O.U.T. (Sensor for Counting Occupants Using Transit) — the line protocol.
  *
- * The device (firmware/scout/scout.ino) writes one JSON object per line, on the USB serial port at 115200 baud and,
- * over Wi-Fi, as the body of GET /status. Every field is short so a line fits easily in the ESP8266's buffers:
+ * The device, an Arduino Uno (firmware/scout-uno/scout-uno.ino), writes one JSON object per line on the USB serial port
+ * at 115200 baud. Every field is short, because the Uno has little memory:
  *
  *   {"scout":1,"id":"SCOUT-1","ev":"in","seq":12,"ms":53120,"occ":7,"in":10,"out":3,"cap":30,"dA":182,"dB":179}
  *
@@ -16,10 +16,12 @@
  *   dA dB  the last distance each sensor measured, in cm (heartbeats only; 0 = no echo)
  *   bA bB  the empty-doorway distance each sensor learnt at calibration, in cm
  *
- * Anything that is not such a line (boot noise from the ESP8266 ROM at 74880 baud, debug text) is ignored, never an error.
+ * Anything that is not such a line (noise while the board starts, debug text) is ignored, never an error.
  */
 
-export type ScoutEventKind = 'in' | 'out' | 'hb' | 'hello' | 'reset' | 'cal' | 'cap' | 'err';
+export type ScoutEventKind = 'in' | 'out' | 'hb' | 'hello' | 'reset' | 'cal' | 'cap' | 'err'
+  /** the typed-in link only: the count was set to a number somebody read off the device */
+  | 'set';
 
 export interface ScoutMessage {
   id: string;

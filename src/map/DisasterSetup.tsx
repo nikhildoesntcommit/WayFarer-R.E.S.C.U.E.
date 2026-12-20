@@ -4,10 +4,11 @@ import { IndiaMap } from './IndiaMap';
 import { loadIndiaData, type IndiaData } from './data/loader';
 import { buildOverlay } from './overlay';
 import { MAP, SEEDS } from '../constants';
-import { analyseScenario } from '../engine/disaster/analyse';
+import { analyseScenario, riversOf } from '../engine/disaster/analyse';
+import { checkPlace } from '../engine/disaster/place';
 import { assessRainfall } from '../engine/disaster/climate';
 import { defaultHeadingDeg } from '../engine/disaster/cyclone';
-import { assessMagnitude } from '../engine/disaster/earthquake';
+import { assessMagnitude, computeEarthquake } from '../engine/disaster/earthquake';
 import { useApp } from '../store';
 import type { MapAnalysis, MapScenario } from '../types';
 import { uid } from '../draw/tools';
@@ -74,12 +75,24 @@ export function DisasterSetup() {
     };
   }, [setSource]);
 
+  /** can this begin here at all? Asked the moment a place is chosen. */
+  const spot = useMemo(() => (data && pin ? checkPlace(kind, pin.lat, pin.lon, data.grid, riversOf(data)) : null), [data, pin, kind]);
   const rainCheck = useMemo(() => (pin ? assessRainfall(pin.lat, pin.lon, rain) : null), [pin, rain]);
-  const quakeCheck = useMemo(() => (pin ? assessMagnitude(pin.lat, pin.lon, magnitude) : null), [pin, magnitude]);
+  const quakeCheck = useMemo(() => (spot?.ok ? assessMagnitude(spot.landLat, spot.landLon, magnitude) : null), [spot, magnitude]);
+  // an epicentre outside the country: does the shaking reach anybody this map knows about?
+  const reaches = useMemo(() => !(kind === 'earthquake' && data && spot?.ok && spot.offLandKm > 0) || computeEarthquake(spot.lat, spot.lon, magnitude, MAP.earthquake.depthKmDefault, data.grid, strike).affectedCellIndices.length > 0, [kind, data, spot, magnitude, strike]);
   const autoHeadingDeg = useMemo(() => (data && pin ? defaultHeadingDeg(data.grid, pin.lat, pin.lon) : null), [data, pin]);
-  const blocked = (kind === 'flood' && rainCheck?.level === 'not_credible') || (kind === 'earthquake' && quakeCheck?.level === 'not_credible');
+  const blocked = spot?.ok === false || !reaches || (kind === 'flood' && rainCheck?.level === 'not_credible') || (kind === 'earthquake' && quakeCheck?.level === 'not_credible');
 
-  const place = (lat: number, lon: number) => {
+  const [moved, setMoved] = useState('');
+  /** back to where the person came from; a map opened by its own address has nowhere to go back to */
+  const leave = () => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) nav(-1); else nav('/'); };
+  const place = (lat0: number, lon0: number) => {
+    let lat = lat0, lon = lon0;
+    // a tap near a river or a coast is moved onto it
+    const c = data ? checkPlace(kind, lat, lon, data.grid, riversOf(data)) : null;
+    setMoved(c?.ok && c.movedKm > 0 ? `Moved ${Math.round(c.movedKm)} km to the nearest ${kind === 'flood' ? 'river' : 'coast'}.` : '');
+    if (c?.ok) { lat = c.lat; lon = c.lon; }
     setPin({ lat, lon });
     setLatStr(lat.toFixed(3));
     setLonStr(lon.toFixed(3));
@@ -88,10 +101,12 @@ export function DisasterSetup() {
   };
 
   const typed = () => {
+    if (latStr.trim() === '' || lonStr.trim() === '') return; // one of the two is still to come
     const lat = Number(latStr);
     const lon = Number(lonStr);
+    if (pin && latStr === pin.lat.toFixed(3) && lonStr === pin.lon.toFixed(3)) { setMessage(''); return; } // left without a change
     if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 6 && lat <= 38 && lon >= 67 && lon <= 98) place(lat, lon);
-    else setMessage('Latitude must be 6–38 and longitude 67–98 (decimal degrees).');
+    else { setPin(null); setAnalysis(null); setMoved(''); setMessage('Latitude must be 6–38 and longitude 67–98 (decimal degrees).'); }
   };
 
   const compute = () => {
@@ -128,7 +143,7 @@ export function DisasterSetup() {
         <h1>Map data unavailable</h1>
         <p className="danger" role="alert" data-testid="map-data-error">{dataError}</p>
         <p>The map path needs the bundled data files. Load the app once with a connection so they are stored for offline use.</p>
-        <button className="btn" onClick={() => nav('/')}>Back</button>
+        <button className="btn" onClick={leave}>Back</button>
       </div></div>
     );
   }
@@ -136,7 +151,7 @@ export function DisasterSetup() {
   return (
     <div className="screen">
       <header className="topbar">
-        <button className="btn small" onClick={() => (step === 'kind' ? nav('/') : setStep(step === 'result' ? 'origin' : 'kind'))}>Back</button>
+        <button className="btn small" onClick={() => (step === 'kind' ? leave() : setStep(step === 'result' ? 'origin' : 'kind'))}>Back</button>
         <h2>Map: {step === 'kind' ? 'choose a disaster' : step === 'origin' ? `${KINDS.find((k) => k.id === kind)!.title}: origin and severity` : 'affected area'}</h2>
       </header>
 
@@ -144,7 +159,7 @@ export function DisasterSetup() {
         <div className="page">
           <div className="wizard-cards">
             {KINDS.map((k) => (
-              <button key={k.id} className="card" data-testid={`kind-${k.id}`} onClick={() => { setKind(k.id); setAnalysis(null); setStep('origin'); }}>
+              <button key={k.id} className="card" data-testid={`kind-${k.id}`} onClick={() => { if (k.id !== kind) { setPin(null); setLatStr(''); setLonStr(''); setMoved(''); } setKind(k.id); setAnalysis(null); setMessage(''); setStep('origin'); }}>
                 {k.icon}
                 <h2>{k.title}</h2>
                 <p>{k.text}</p>
@@ -164,11 +179,11 @@ export function DisasterSetup() {
                 <div className="sev">
                   <label className="field" style={{ margin: 0 }}>
                     <span className="label">Latitude (°N)</span>
-                    <input value={latStr} inputMode="decimal" onChange={(e) => setLatStr(e.target.value)} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Latitude" data-testid="lat" />
+                    <input value={latStr} inputMode="decimal" onChange={(e) => { setLatStr(e.target.value); setMessage(''); }} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Latitude" data-testid="lat" />
                   </label>
                   <label className="field" style={{ margin: 0 }}>
                     <span className="label">Longitude (°E)</span>
-                    <input value={lonStr} inputMode="decimal" onChange={(e) => setLonStr(e.target.value)} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Longitude" data-testid="lon" />
+                    <input value={lonStr} inputMode="decimal" onChange={(e) => { setLonStr(e.target.value); setMessage(''); }} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Longitude" data-testid="lon" />
                   </label>
                   {kind === 'earthquake' ? (
                     <label className="field" style={{ margin: 0 }}>
@@ -215,7 +230,10 @@ export function DisasterSetup() {
                     </>
                   ) : null}
                 </div>
-                {kind === 'flood' && rainCheck ? <p className={rainCheck.level === 'not_credible' ? 'danger' : 'muted'} role={rainCheck.level === 'not_credible' ? 'alert' : undefined} style={{ margin: '8px 0 0' }} data-testid="plausibility">{rainCheck.note}</p> : null}
+                {spot && !spot.ok ? <p className="danger" role="alert" style={{ margin: '8px 0 0' }} data-testid="place-problem">{spot.reason}</p> : null}
+                {moved ? <p className="muted" role="status" style={{ margin: '8px 0 0' }} data-testid="place-moved">{moved}</p> : null}
+                {spot?.ok && spot.offLandKm > 0 ? <p className={reaches ? 'muted' : 'danger'} role={reaches ? undefined : 'alert'} style={{ margin: '8px 0 0' }} data-testid="place-off">{reaches ? `This epicentre is ${Math.round(spot.offLandKm)} km outside India. Only damage inside India is counted.` : `This epicentre is ${Math.round(spot.offLandKm)} km outside India, and at magnitude ${magnitude.toFixed(1)} the damaging shaking does not reach it. Raise the magnitude or move closer.`}</p> : null}
+                {kind === 'flood' && spot?.ok && rainCheck ? <p className={rainCheck.level === 'not_credible' ? 'danger' : 'muted'} role={rainCheck.level === 'not_credible' ? 'alert' : undefined} style={{ margin: '8px 0 0' }} data-testid="plausibility">{rainCheck.note}</p> : null}
                 {kind === 'earthquake' && quakeCheck ? <p className={quakeCheck.level === 'not_credible' ? 'danger' : 'muted'} role={quakeCheck.level === 'not_credible' ? 'alert' : undefined} style={{ margin: '8px 0 0' }} data-testid="plausibility">{quakeCheck.note}</p> : null}
                 {message ? <p className="danger" role="alert" style={{ margin: '8px 0 0' }}>{message}</p> : null}
                 <p style={{ margin: '8px 0 0' }}>

@@ -13,8 +13,8 @@ const fmtTime = (s: number) => (s < 120 ? `${Math.round(s)} s` : `${(s / 60).toF
 
 const START = [
   { to: '/scan', icon: 'scan', title: 'Scan a room', text: "Measure it with a phone's camera", testid: 'home-scan' },
-  { to: '/draw', icon: 'plans', title: 'Draw a layout', text: 'Walls and doors, or trace a picture', testid: 'tile-draw' },
-  { to: '/draw?view=3d', icon: 'layout', title: '3D layout', text: 'Build from sizes you know', testid: 'tile-layout' },
+  { to: '/draw?new=1', icon: 'plans', title: 'Draw a layout', text: 'Walls and doors, or trace a picture', testid: 'tile-draw' },
+  { to: '/draw?new=1&view=3d', icon: 'layout', title: '3D layout', text: 'Build from sizes you know', testid: 'tile-layout' },
   { to: '/map', icon: 'map', title: 'Disaster map of India', text: 'Cyclone, flood or earthquake', testid: 'tile-map' },
 ] as const;
 

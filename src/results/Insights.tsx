@@ -1,11 +1,11 @@
 import type { Note } from '../insights/notes';
 import type { Passage } from '../insights/useInsights';
 import { WRITER } from '../insights/write';
-import { installWriter, useWriter } from '../insights/writer';
+import { installWriter, progressText, useWriter } from '../insights/writer';
 
 /** What the on-device AI wrote about this result. Without it there is an offer to install it, and no text in its place. */
 export function Insights({ notes, passages, writing, failed, retry }: { notes: Note[]; passages: Passage[]; writing: boolean; failed: boolean; retry: () => void }) {
-  const { status, share } = useWriter();
+  const { status, share, leftS, starting } = useWriter();
   if (!notes.length || status === 'checking') return null;
   if (status === 'unsupported') return <p className="ai-none muted" data-testid="ai-none">AI advice needs a browser with WebGPU, which this one does not have. Every measurement is below.</p>;
   if (status === 'ready') {
@@ -29,9 +29,9 @@ export function Insights({ notes, passages, writing, failed, retry }: { notes: N
     <section className="ai ai-offer" aria-label="AI insights" data-testid="ai-offer">
       <div>
         <h2>AI insights</h2>
-        {status === 'installing' ? <p role="status">Installing: {Math.round(share * 100)}%. You can keep using the app.</p>
-          : <p>{status === 'failed' ? 'The download stopped. Check the connection and try again.' : `Get advice written for this building. It runs on this device: ${WRITER.downloadMB} MB, downloaded once.`}</p>}
-        {status === 'installing' ? <progress max={1} value={share} aria-label="Installed" /> : null}
+        {status === 'installing' ? <p role="status">Installing: {progressText({ share, leftS, starting })}{starting ? '' : '.'} You can keep using the app.</p>
+          : <p>{status === 'failed' ? 'The download stopped. Check the connection and try again.' : `Get advice written for this building. It runs on this device: about ${WRITER.downloadMB} MB, downloaded once. You can also do this later in Settings.`}</p>}
+        {status === 'installing' ? <progress max={1} value={starting ? undefined : share} aria-label="Installed" /> : null}
       </div>
       {status === 'installing' ? null : <button className="btn primary" onClick={() => void installWriter()} data-testid="install-from-results">{status === 'failed' ? 'Try again' : 'Install the AI'}</button>}
     </section>

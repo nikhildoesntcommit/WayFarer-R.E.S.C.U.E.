@@ -1,4 +1,4 @@
-# What was measured: wayfarer-engine-4.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)
+# What was measured: wayfarer-engine-4.1 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)
 
 This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;
 nothing here is copied from a paper or estimated. The same cases are asserted in `src/engine/__tests__/validation.test.ts`.
@@ -50,34 +50,34 @@ a difference between settings is the discretisation error, with its 95 % interva
 
 | time step (s) | Mean time out (s) | Last person out (s) |
 |---|---|---|
-| 0.2 | 53.6 | 222.6 |
-| 0.1 | 52.0 | 107.0 |
-| 0.05 | 51.9 | 107.6 |
+| 0.2 | 56.7 | 263.6 |
+| 0.1 | 52.0 | 107.6 |
+| 0.05 | 51.9 | 106.5 |
 
-Default against the finest: mean time 0.1 % ± 0.2 %, last person out -0.5 % ± 0.9 %. Observed order of convergence: mean within noise, last out within noise.
+Default against the finest: mean time 0.1 % ± 0.2 %, last person out 1.0 % ± 1.4 %. Observed order of convergence: mean within noise, last out within noise.
 
 | navigation cell (m) | Mean time out (s) | Last person out (s) |
 |---|---|---|
-| 0.5 | 52.1 | 107.3 |
-| 0.25 | 52.0 | 107.0 |
-| 0.125 | 52.0 | 106.6 |
+| 0.5 | 52.1 | 106.3 |
+| 0.25 | 52.0 | 107.6 |
+| 0.125 | 52.0 | 106.3 |
 
-Default against the finest: mean time -0.0 % ± 0.3 %, last person out 0.3 % ± 1.5 %. Observed order of convergence: mean within noise, last out within noise.
+Default against the finest: mean time 0.0 % ± 0.3 %, last person out 1.2 % ± 2.0 %. Observed order of convergence: mean within noise, last out within noise.
 
-Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At 0.2 s the model breaks down (the last person is out after 223 s instead of about 107 s): the collision-free model needs a step no longer than 0.1 s, and the app offers no other.
+Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At 0.2 s the model breaks down (the last person is out after 264 s instead of about 108 s): the collision-free model needs a step no longer than 0.1 s, and the app offers no other.
 
 Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.
 
 | Trials | 95th percentile (s) | Half-width of its interval (s) |
 |---|---|---|
-| 40 | 132.9 | 6.92 |
-| 80 | 132.0 | 4.68 |
-| 160 | 131.6 | 2.02 |
-| 320 | 132.1 | 1.59 |
+| 40 | 132.9 | 7.52 |
+| 80 | 132.8 | 5.41 |
+| 160 | 132.4 | 2.72 |
+| 320 | 132.5 | 1.84 |
 
-The half-width falls as trials^-0.76 (theory: trials^-0.5).
+The half-width falls as trials^-0.71 (theory: trials^-0.5).
 
-Seeds: 200 trials each from five master seeds give 133.5, 135.0, 135.1, 133.5, 131.0 s; every interval overlaps every other.
+Seeds: 200 trials each from five master seeds give 133.5, 135.1, 135.4, 133.0, 133.7 s; every interval overlaps every other.
 Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).
 
 ## 5. Walls, interior doors and corners
@@ -190,7 +190,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `two-exit-choice`, emergent.* 1,000 people fill the left of a 30 m by 20 m room at about 3.4 persons/m². Two 1 m exits on one wall, exit 1 nearer to the crowd, exit 2 five metres beyond it.
 
 - Expected: the nearer exit is preferred and a queue forms there; some people use the farther exit instead.
-- Measured: 66 % by the nearer exit (mean wait there 324 s), 34 % by the farther; all 1000 out in 732 s.
+- Measured: 66 % by the nearer exit (mean wait there 357 s), 34 % by the farther; all 1000 out in 735 s.
 - **Met.**
 
 ### A wider passage passes more people

@@ -59,15 +59,16 @@ export function IndiaMap({ data, pin, overlay, kind, onPick, fitOverlay, onUnava
         pitchWithRotate: false,
         maxBounds: [[55, -2], [110, 45]],
       });
-    } catch (e) {
-      onUnavailable?.(`The map could not start (${(e as Error).message}). WebGL may be disabled on this device.`);
+    } catch {
+      // (MapLibre's own message is a block of JSON about the canvas: nothing a person can use)
+      onUnavailable?.('This device or browser cannot draw the map, because its 3D graphics (WebGL) are switched off.');
       return;
     }
     map.current = m;
     m.touchZoomRotate.disableRotation();
     m.on('error', (ev) => {
       const msg = String((ev as { error?: Error }).error?.message ?? '');
-      if (/webgl/i.test(msg)) onUnavailable?.('This device cannot draw the map (WebGL is unavailable).');
+      if (/webgl/i.test(msg)) onUnavailable?.('This device or browser cannot draw the map, because its 3D graphics (WebGL) are switched off.');
     });
     m.on('load', () => {
       m.addSource('admin0', { type: 'geojson', data: assetUrl('data/india-admin0.geojson') });

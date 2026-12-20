@@ -5,7 +5,13 @@
  * Density. Each person owns the floor that is nearer to them than to anybody else (their Voronoi cell), cut off at the
  * walls and at a fixed distance, and the density there is one person divided by the area of that cell (Steffen &
  * Seyfried 2010). Unlike "people within one metre", this does not under-read beside a wall and does not saturate in a
- * queue. The reference still has to be checked against the source before it is cited in the app (plan, appendix B).
+ * queue. The reference still has to be checked against the source before it is cited in the app.
+ *
+ * One person's cell is not a crowd, though. Two people who happen to stand shoulder to shoulder in an open room own
+ * very little floor each, and their cells alone read 6 or 7 per m², more than can stand on a square metre. So the
+ * density at a person is taken over them and the people within `averageRadiusM` together: that many people, divided by
+ * the floor they own between them. (Until 20 December 2026 the single cell was reported, and an ordinary classroom
+ * showed a density above the limit the app itself gives for what fits.)
  *
  * Danger. Density alone does not make a crowd dangerous; what injures people is being squeezed and thrown about. The
  * indicator used in the analysis of crowd disasters is "crowd pressure": local density times the local variance of
@@ -14,7 +20,7 @@
  *
  * Everything here is sampled once a second, not every time step: it describes the crowd, it does not move it.
  */
-import { CROWD } from '../constants';
+import { CROWD, WEIDMANN } from '../constants';
 import { dcos, dsin, D_PI } from '../utils/dmath';
 import { buildSolidIndex, type SolidIndex } from './geometry';
 import type { Grid } from './grid';
@@ -100,6 +106,12 @@ export function createDensitySampler(grid: Grid, people: number): DensitySampler
   const next = new Int32Array(people);
   const area = new Float32Array(people);
   const dens = new Float32Array(people);
+  // the polygons of one sample, kept between the first pass and the second
+  const grow = (a: Float64Array<ArrayBuffer>): Float64Array<ArrayBuffer> => { const b = new Float64Array(2 * a.length + MAXV); b.set(a); return b; };
+  let polyX = new Float64Array(8 * people + MAXV);
+  let polyY = new Float64Array(8 * people + MAXV);
+  const polyAt = new Int32Array(people);
+  const polyN = new Int32Array(people);
   // a cell is credited with pressure or counter-flow time once per sample, however many people stand in it
   const pressureStamp = new Int32Array(rows * cols).fill(-1);
   const shearStamp = new Int32Array(rows * cols).fill(-1);
@@ -145,7 +157,8 @@ export function createDensitySampler(grid: Grid, people: number): DensitySampler
       next[i] = head[b]!;
       head[b] = i;
     }
-    // ---- pass 1: every present person's Voronoi cell, its area, and its footprint on the grid ----
+    // ---- pass 1: every present person's Voronoi cell and its area ----
+    let n0 = 0;
     for (let i = 0; i < N; i++) {
       if (!present[i]) continue;
       const xi = x[i]!;
@@ -201,30 +214,62 @@ export function createDensitySampler(grid: Grid, people: number): DensitySampler
       const A = Math.abs(a2) / 2;
       if (!(A > 1e-6)) continue;
       area[i] = A;
-      const rho = 1 / A;
+      if (n0 + nv > polyX.length) { polyX = grow(polyX); polyY = grow(polyY); }
+      polyAt[i] = n0; polyN[i] = a2 >= 0 ? nv : -nv;
+      for (let k = 0; k < nv; k++) { polyX[n0 + k] = px[k]!; polyY[n0 + k] = py[k]!; }
+      n0 += nv;
+    }
+    // ---- pass 2: the density at each person, over them and the people right beside them, laid on the grid ----
+    const A2 = CROWD.averageRadiusM * CROWD.averageRadiusM;
+    for (let i = 0; i < N; i++) {
+      if (!(area[i]! > 0)) continue;
+      const xi = x[i]!;
+      const yi = y[i]!;
+      let people = 0;
+      let floor = 0;
+      const bx = bucket(xi, originX, nbx);
+      const by = bucket(yi, originY, nby);
+      for (let oy = -1; oy <= 1; oy++)
+        for (let ox = -1; ox <= 1; ox++) {
+          const xx = bx + ox;
+          const yy = by + oy;
+          if (xx < 0 || yy < 0 || xx >= nbx || yy >= nby) continue;
+          for (let j = head[yy * nbx + xx]!; j >= 0; j = next[j]!) {
+            const dx = x[j]! - xi;
+            const dy = y[j]! - yi;
+            if (dx * dx + dy * dy > A2 || !(area[j]! > 0)) continue;
+            people++;
+            floor += area[j]!;
+          }
+        }
+      // never above the density at which the speed relation says nobody can move: the model's people are points with a
+      // spacing rule, and in a hard push they can end up closer together than bodies could
+      const rho = Math.min(WEIDMANN.rhoMax, people / floor);
       dens[i] = rho;
       rec.losPersonS[levelOfService(rho)] = rec.losPersonS[levelOfService(rho)]! + dtS;
       if (rho >= CROWD.crushDensity) rec.personCrushS[i] = rec.personCrushS[i]! + dtS;
+      const at = polyAt[i]!;
+      const orient = polyN[i]! > 0 ? 1 : -1;
+      const sides = Math.abs(polyN[i]!);
       // footprint: every grid cell whose centre lies in the Voronoi cell has this density now
       let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
-      for (let k = 0; k < nv; k++) {
-        if (px[k]! < minX) minX = px[k]!;
-        if (px[k]! > maxX) maxX = px[k]!;
-        if (py[k]! < minY) minY = py[k]!;
-        if (py[k]! > maxY) maxY = py[k]!;
+      for (let k = 0; k < sides; k++) {
+        if (polyX[at + k]! < minX) minX = polyX[at + k]!;
+        if (polyX[at + k]! > maxX) maxX = polyX[at + k]!;
+        if (polyY[at + k]! < minY) minY = polyY[at + k]!;
+        if (polyY[at + k]! > maxY) maxY = polyY[at + k]!;
       }
       const c0 = Math.max(0, Math.ceil((minX - originX) / m - 0.5));
       const c1 = Math.min(cols - 1, Math.floor((maxX - originX) / m - 0.5));
       const r0 = Math.max(0, Math.ceil((minY - originY) / m - 0.5));
       const r1 = Math.min(rows - 1, Math.floor((maxY - originY) / m - 0.5));
-      const orient = a2 >= 0 ? 1 : -1;
       for (let r = r0; r <= r1; r++) {
         const cy = originY + (r + 0.5) * m;
         for (let c = c0; c <= c1; c++) {
           const cx = originX + (c + 0.5) * m;
           let inside = true;
-          for (let k = 0, p = nv - 1; k < nv; p = k++) {
-            if (((px[k]! - px[p]!) * (cy - py[p]!) - (py[k]! - py[p]!) * (cx - px[p]!)) * orient < 0) { inside = false; break; }
+          for (let k = 0, p = sides - 1; k < sides; p = k++) {
+            if (((polyX[at + k]! - polyX[at + p]!) * (cy - polyY[at + p]!) - (polyY[at + k]! - polyY[at + p]!) * (cx - polyX[at + p]!)) * orient < 0) { inside = false; break; }
           }
           if (!inside) continue;
           const ci = r * cols + c;
@@ -237,7 +282,7 @@ export function createDensitySampler(grid: Grid, people: number): DensitySampler
         }
       }
     }
-    // ---- pass 2: crowd pressure and counter-flow, for people in a crowd ----
+    // ---- pass 3: crowd pressure and counter-flow, for people in a crowd ----
     const R2 = CROWD.pressureRadiusM * CROWD.pressureRadiusM;
     for (let i = 0; i < N; i++) {
       if (!present[i] || dens[i]! < CROWD.dangerMinDensity) continue;

@@ -48,7 +48,7 @@ describe('V4 movement model: verification', () => {
     for (let k = 1; k < fd.length; k++) if (fd[k]!.density >= 1) expect(fd[k]!.speed).toBeLessThan(fd[k - 1]!.speed + 0.05);
   });
 
-  it('VV-03: at the default step and cell the answer has converged (paired over seeds, under 3 %), and the step could be twice as long before it matters', async () => {
+  it('VV-03: at the default step and cell the answer has converged (paired over seeds, under 3 %), and a longer step breaks down', async () => {
     const { pairedChange, runSetting } = await import('../vv/numerics');
     const ref = runSetting(0.1, 0.25, 8);
     for (const other of [runSetting(0.05, 0.25, 8), runSetting(0.1, 0.125, 8)]) {
@@ -57,9 +57,10 @@ describe('V4 movement model: verification', () => {
       expect(Math.abs(m.rel), `mean, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
       expect(Math.abs(l.rel), `last out, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
     }
-    // documented in VALIDATION.md section 4: 0.2 s still holds, 0.4 s does not, so the default of 0.1 s has a margin
-    expect(Math.abs(pairedChange(runSetting(0.2, 0.25, 8).mean, ref.mean).rel)).toBeLessThan(0.03);
-    expect(pairedChange(runSetting(0.4, 0.25, 4).mean, ref.mean.slice(0, 4)).rel).toBeGreaterThan(0.1);
+    // documented in VALIDATION.md section 4: at 0.2 s some seeds leave a few people stuck for minutes, and at 0.4 s the mean
+    // goes wrong as well, so a step longer than the default must not be used
+    expect(pairedChange(runSetting(0.2, 0.25, 8).last, ref.last).rel).toBeGreaterThan(0.5);
+    expect(pairedChange(runSetting(0.4, 0.25, 8).mean, ref.mean).rel).toBeGreaterThan(0.1);
   }, 120_000);
 
   it('an interior door limits the flow too, and a wall with no door lets nobody through', () => {

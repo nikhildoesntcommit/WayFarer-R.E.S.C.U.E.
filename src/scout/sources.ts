@@ -1,20 +1,17 @@
 import { LineSplitter, parseScoutLine, type ScoutMessage } from './protocol';
 
 /**
- * Four ways to reach a S.C.O.U.T. device. All of them hand the same messages to the page:
+ * Three ways to reach a S.C.O.U.T. device, which is an Arduino Uno. All of them hand the same messages to the page:
  *
  *  - USB cable (Web Serial): the laptop at the exhibition. Needs Chrome or Edge on a computer; works offline and on the
  *    https:// site, so it is the main way. Safari and Firefox do not have Web Serial.
- *  - Wi-Fi: the device makes its own network ("WayFarer-SCOUT") and answers GET /status. A page served over https:// may
- *    not read an http:// device (the browser blocks mixed content), so this works from the app run locally
- *    (npm run dev / preview on the laptop) or from the device's own page at http://192.168.4.1.
  *  - Typed in: the device runs on a battery away from the laptop and shows its count on its own screen (the Uno's LCD);
  *    someone reads the number and types it into the page. Works in any browser, phones included.
  *  - Practice device: a stand-in in the page that behaves like the real one (people arrive and leave at random, and the
  *    + / − buttons or the I and O keys add a person). Used when there is no device, or when the real one fails.
  */
 
-export type ScoutLinkKind = 'usb' | 'wifi' | 'manual' | 'demo';
+export type ScoutLinkKind = 'usb' | 'manual' | 'demo';
 
 export interface ScoutLink {
   kind: ScoutLinkKind;
@@ -86,51 +83,6 @@ export async function connectUsb(cb: LinkCallbacks, baudRate = 115200): Promise<
   };
 }
 
-/** Polls http://<device>/status twice a second. */
-export async function connectWifi(baseUrl: string, cb: LinkCallbacks): Promise<ScoutLink> {
-  const base = baseUrl.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(base)) throw new Error('Give the device address starting with http://, for example http://192.168.4.1');
-  if (typeof location !== 'undefined' && location.protocol === 'https:' && base.startsWith('http://')) {
-    throw new Error('This page is on https://, and browsers do not let it read an http:// device. Use the USB cable, open the app from the laptop (npm run preview), or open the device’s own page at ' + base);
-  }
-  const get = async (path: string) => {
-    const ctl = new AbortController();
-    const t = window.setTimeout(() => ctl.abort(), 2500);
-    try { return await fetch(base + path, { signal: ctl.signal, cache: 'no-store' }); } finally { window.clearTimeout(t); }
-  };
-  const first = await get('/status');
-  if (!first.ok) throw new Error(`The device answered ${first.status}.`);
-  let open = true;
-  let misses = 0;
-  let last = -1;
-  const handle = (text: string) => {
-    for (const line of text.split(/\r?\n/)) {
-      const m = parseScoutLine(line);
-      if (!m) continue;
-      // /status returns the latest state and the recent events; pass on each event once
-      if (m.ev === 'hb' || m.seq > last || m.ev === 'hello') { cb.onMessage(m); if (m.ev !== 'hb') last = Math.max(last, m.seq); }
-    }
-  };
-  handle(await first.text());
-  const timer = window.setInterval(async () => {
-    if (!open) return;
-    try {
-      const r = await get('/status');
-      handle(await r.text());
-      misses = 0;
-    } catch {
-      if (++misses >= 6 && open) { open = false; window.clearInterval(timer); cb.onClosed('The device stopped answering over Wi-Fi.'); }
-    }
-  }, 500);
-  return {
-    kind: 'wifi',
-    async send(cmd) {
-      await get('/cmd?c=' + encodeURIComponent(cmd.trim())).catch(() => {});
-    },
-    async close() { open = false; window.clearInterval(timer); },
-  };
-}
-
 /**
  * The practice device. People arrive at random (a Poisson stream) until the room is about `fill` full, then drift in and
  * out; `send('sim in')` / `send('sim out')` add or remove one person, exactly as the real firmware does.
@@ -177,8 +129,7 @@ export const MANUAL_MAX = 999;
 
 /**
  * The typed-in link. The count comes from a person reading the device's screen, so there is no device to talk to:
- * `send('set N')` moves the count to N (each person added or removed becomes an in or out, so a drill still times
- * every exit), and `send('sim in')` / `send('sim out')` / `send('reset')` work as they do on the real firmware.
+ * `send('set N')` sets the count to N as one entry, not as N people walking in within the same second, and `send('sim in')` / `send('sim out')` / `send('reset')` work as they do on the real firmware.
  */
 export function connectManual(cb: LinkCallbacks, startOcc = 0): ScoutLink {
   let occ = 0, nin = 0, nout = 0, seq = 0;
@@ -195,8 +146,10 @@ export function connectManual(cb: LinkCallbacks, startOcc = 0): ScoutLink {
   };
   const setTo = (n: number) => {
     const want = Math.max(0, Math.min(MANUAL_MAX, Math.round(n)));
-    while (occ < want) step('in');
-    while (occ > want) step('out');
+    if (want === occ) return;
+    occ = want;
+    seq++;
+    cb.onMessage(msg('set'));
   };
   setTimeout(() => { cb.onMessage(msg('hello')); setTo(startOcc); }, 0);
   // the page shows "No signal" when nothing arrives for a few seconds; a typed count is always current

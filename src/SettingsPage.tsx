@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { AISettings } from './insights/AISettings';
 import { StorageSettings } from './library/StorageSettings';
 import { TEXT_SCALES, useSettings, type Settings } from './settings';
 import { topicOf } from './help/topics';
@@ -58,6 +59,7 @@ export function SettingsPage() {
             <span style={{ background: 'var(--vermillion)' }}>Danger / fire</span>
           </div>
         </div>
+        <AISettings />
         <StorageSettings />
       </main>
     </div>

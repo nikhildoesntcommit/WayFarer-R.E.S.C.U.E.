@@ -42,5 +42,5 @@ test('storage is on the settings page', async ({ page }) => {
 
 test('the trained estimator gives an instant estimate while marking', async ({ page }) => {
   await openExample(page);
-  await expect(page.getByTestId('quick-estimate')).toContainText(/Quick estimate: last person out in about/, { timeout: 15000 });
+  await expect(page.getByTestId('quick-estimate')).toContainText(/Quick estimate: usually empty after about/, { timeout: 15000 });
 });

@@ -36,7 +36,7 @@ describe('Voronoi density (ENG-08)', () => {
       if (!g.walk[i]) continue;
       const cx = g.originX + ((i % g.cols) + 0.5) * g.metresPerCell;
       const cy = g.originY + (Math.floor(i / g.cols) + 0.5) * g.metresPerCell;
-      if (cx < 0.15 || cx > 9.0 || cy < 0.15 || cy > 9.85) continue;
+      if (cx < 0.15 || cx > 8.2 || cy < 0.15 || cy > 9.85) continue;
       expect(Math.abs(rec.peak[i]! - expected) / expected, `cell at ${cx}, ${cy}`).toBeLessThan(0.03);
     }
   });

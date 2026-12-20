@@ -101,7 +101,8 @@ export function MapSimulateStage() {
     let raf = 0;
     const t0 = performance.now();
     const tick = (now: number) => {
-      const p = skip.current ? 1 : Math.min(1, (now - t0) / length);
+      // the first frame can carry a time from just before `t0`: the clock never runs backwards from zero
+      const p = skip.current ? 1 : Math.min(1, Math.max(0, now - t0) / length);
       setClock(p * durationS);
       if (p >= 1) {
         setClock(null); // null = show the final extent with contour lines
@@ -168,7 +169,7 @@ export function MapSimulateStage() {
         <p style={{ margin: 0 }}>
           <span className="step-tag">{result ? 'Done' : 'Step 2'}</span> Evacuation trials{' '}
           <span className="num">{progress?.completed ?? 0}/{MONTE_CARLO.defaultRuns}</span>
-          {progress && Number.isFinite(progress.p50) ? <>, usual time <Num v={progress.p50 / 3600} unit="h" digits={1} />, worst case <Num v={progress.p95 / 3600} unit="h" digits={1} /></> : null}
+          {progress && Number.isFinite(progress.p50) ? <>, {progress.p95 >= 0.99 * MAP.evac.maxTimeS ? 'not everybody is out within 72 h' : <>usual time <Num v={progress.p50 / 3600} unit="h" digits={1} />, worst case <Num v={progress.p95 / 3600} unit="h" digits={1} /></>}</> : null}
         </p>
         <div className="bar" role="progressbar" aria-label="Evacuation trials" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ marginTop: 6 }}><span style={{ width: `${pct}%` }} /></div>
       </div>

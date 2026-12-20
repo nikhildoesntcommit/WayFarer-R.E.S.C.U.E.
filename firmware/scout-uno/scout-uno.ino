@@ -13,7 +13,7 @@
                  0 with one HC-SR04: every person who passes is counted, and the button on pin 8 switches
                  between counting IN and counting OUT (the LCD shows which).
 
-  Messages (one JSON object per line, the same as the ESP8266 version, so the app works unchanged):
+  Messages (one JSON object per line):
     {"scout":1,"id":"SCOUT-UNO","ev":"in","seq":3,"ms":5120,"occ":2,"in":3,"out":1,"cap":30}
   Commands typed on the serial line: reset | cal | cap <n> | sim in | sim out
 */

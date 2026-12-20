@@ -11,7 +11,7 @@ import { planAreaProblems } from './areas';
 import { hyp } from '../utils/dmath';
 
 export interface Check {
-  id: 'perimeter' | 'exits' | 'zones' | 'connected' | 'people' | 'doors' | 'areas' | 'resolution';
+  id: 'perimeter' | 'exits' | 'zones' | 'connected' | 'people' | 'room' | 'doors' | 'areas' | 'resolution';
   label: string;
   ok: boolean;
   /** A blocking check prevents the simulation from starting. */
@@ -59,6 +59,7 @@ export function validatePlan(plan: Plan): Validation {
   const warnings: Warning[] = [];
   let connectedDetail = 'Not checked yet.';
   let connected = false;
+  let tooFull: string | undefined;
   if (closed && exits.length > 0 && zones.length > 0) {
     try {
       const g = rasterize(plan);
@@ -82,10 +83,11 @@ export function validatePlan(plan: Plan): Validation {
         }
         if (!ok) unreachable.push(z.id);
         const floorM2 = floorCells * g.metresPerCell * g.metresPerCell;
-        if (z.people > 0 && floorM2 > 0 && !z.hotspot) {
+        if (z.people > 0 && floorM2 > 0) {
           const dens = z.people / floorM2;
-          if (dens > SANITY.impossibleDensity) warnings.push({ id: `dens-${z.id}`, level: 'severe', text: `"${z.label}" holds ${z.people} people on ${floorM2.toFixed(0)} m² of floor (${dens.toFixed(1)} per m²). More than about ${SANITY.impossibleDensity} per m² do not physically fit; check the number or the size of the area.` });
-          else if (dens > SANITY.crushDensity) warnings.push({ id: `dens-${z.id}`, level: 'warn', text: `"${z.label}" is packed at ${dens.toFixed(1)} people per m². Above about ${SANITY.crushDensity} per m² a crowd is dangerously tight even before anyone moves.` });
+          // it used to be a warning only, and 5000 people on 55 m² then kept the simulation busy for minutes
+          if (dens > SANITY.impossibleDensity) tooFull ??= `${z.people.toLocaleString('en-IN')} people do not fit in "${z.label}": its ${floorM2.toFixed(0)} m² of floor has room for at most ${Math.floor(floorM2 * SANITY.impossibleDensity).toLocaleString('en-IN')}. Use fewer people or a larger area.`;
+          else if (dens > SANITY.crushDensity && !z.hotspot) warnings.push({ id: `dens-${z.id}`, level: 'warn', text: `"${z.label}" is packed at ${dens.toFixed(1)} people per m². Above about ${SANITY.crushDensity} per m² a crowd is dangerously tight even before anyone moves.` });
         }
         if (allCells > 0 && floorCells / allCells < 0.5 && !z.hotspot) warnings.push({ id: `floor-${z.id}`, level: 'warn', text: `Less than half of "${z.label}" is open floor (the rest is walls, furniture or outside the building).` });
       }
@@ -166,6 +168,13 @@ export function validatePlan(plan: Plan): Validation {
       ok: people > 0,
       blocking: true,
       detail: people > 0 ? `${people} people in total.` : 'The areas and hotspots contain nobody.',
+    },
+    {
+      id: 'room',
+      label: 'Everyone fits',
+      ok: tooFull === undefined,
+      blocking: true,
+      detail: tooFull ?? 'There is floor for everyone.',
     },
     {
       id: 'areas',

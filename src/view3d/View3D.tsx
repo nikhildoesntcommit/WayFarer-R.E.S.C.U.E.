@@ -3,7 +3,8 @@
  * library: it arrives as its own chunk the first time a 3-D view is opened, so the 2-D first load and the offline
  * bundle stay as they were (the chunk is cached for offline use once it has been fetched).
  */
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useState, useEffect, type ReactNode } from 'react';
+import { create } from 'zustand';
 import type { Scene3DHandle, Scene3DProps } from './Scene3D';
 import type { Plan } from '../types';
 import { motionReduced } from '../settings';
@@ -16,10 +17,14 @@ export function storedViewMode(): ViewMode {
   try { return localStorage.getItem(KEY) === '3d' ? '3d' : '2d'; } catch { return '2d'; }
 }
 
+/** Why 3-D gave way to 2-D, once it has: every switch then shows 2D as the one in use, because that is what is drawn. */
+const useBroken = create<{ why: string | null }>(() => ({ why: null }));
+
 /** `first`: open in this view whatever was last chosen (it is not remembered until the person switches). */
 export function useViewMode(first?: ViewMode): [ViewMode, (m: ViewMode) => void] {
   const [mode, setMode] = useState<ViewMode>(() => first ?? storedViewMode());
   const set = (m: ViewMode) => {
+    if (m === '3d') useBroken.setState({ why: null }); // asked for again: try again
     setMode(m);
     try { localStorage.setItem(KEY, m); } catch { /* private mode: the choice lasts for this page only */ }
   };
@@ -40,7 +45,9 @@ export function why3dUnavailable(): string | null {
 }
 
 /** The 2-D | 3-D segmented control, in the style of the app's other switches. */
-export function ViewSwitch({ mode, onChange, testId = 'view-switch' }: { mode: ViewMode; onChange: (m: ViewMode) => void; testId?: string }) {
+export function ViewSwitch({ mode: wanted, onChange, testId = 'view-switch' }: { mode: ViewMode; onChange: (m: ViewMode) => void; testId?: string }) {
+  const broken = useBroken((s) => s.why !== null);
+  const mode = broken ? '2d' : wanted;
   return (
     <div className="seg view-switch" role="group" aria-label="2-D or 3-D view" data-testid={testId}>
       <button className={`btn small ${mode === '2d' ? 'active' : ''}`} aria-pressed={mode === '2d'} onClick={() => onChange('2d')} data-testid={`${testId}-2d`}>2D</button>
@@ -63,7 +70,9 @@ class Guard extends Component<{ onFail: (e: Error) => void; children: ReactNode 
  * the chunk failed to load (offline before it was ever fetched), or the frame rate stayed too low.
  */
 export function View3D({ fallback, sceneRef, still = motionReduced(), ...props }: Omit<Scene3DProps, 'onSlow'> & { fallback: ReactNode; sceneRef?: React.Ref<Scene3DHandle> }) {
-  const [problem, setProblem] = useState<string | null>(why3dUnavailable);
+  const problem = useBroken((s) => s.why);
+  const setProblem = (why: string | null) => useBroken.setState({ why });
+  useEffect(() => { const why = why3dUnavailable(); if (why) useBroken.setState({ why }); }, [problem === null]); // eslint-disable-line react-hooks/exhaustive-deps
   if (problem) return <>{<p className="muted view3d-notice" role="status" data-testid="view3d-notice">{problem}</p>}{fallback}</>;
   return (
     <Guard onFail={() => setProblem('The 3-D view could not be loaded (it is fetched the first time it is used, so it needs the network once): showing 2-D.')}>

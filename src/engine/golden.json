@@ -1,7 +1,7 @@
 [
  {
   "id": "two-exits",
-  "hash": "45c58415",
+  "hash": "23268b33",
   "p95": 33.5013757198315,
   "evacuated": 160,
   "casualties": 0,
@@ -9,7 +9,7 @@
  },
  {
   "id": "rooms-zone-fire",
-  "hash": "728787f5",
+  "hash": "6e5e19d6",
   "p95": 97.46835084583762,
   "evacuated": 150,
   "casualties": 0,
@@ -17,8 +17,8 @@
  },
  {
   "id": "demo",
-  "hash": "bdefc0cf",
-  "p95": 166.33608567139837,
+  "hash": "f2901d2f",
+  "p95": 143.81659255922912,
   "evacuated": 1090,
   "casualties": 0,
   "remaining": 0

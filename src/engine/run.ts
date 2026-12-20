@@ -63,7 +63,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const ey = new Float64Array(N);
   const cell = new Int32Array(N);
   const status = new Uint8Array(N);
-  const slow = new Uint8Array(N); // 1 while queueing (shown in the preview, counted as waiting at the exit)
+  const slow = new Uint8Array(N); // 1 while queueing (shown in the preview, and what the others see of the queue)
   const exitIdx = new Int32Array(N);
   /** RES-04: the exit each person actually left by (-1 while inside or if never out) */
   const exitUsed = new Int16Array(N).fill(-1);
@@ -74,7 +74,6 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const nextStep = new Int32Array(N);
   const squeezeUntil = new Float32Array(N);
   const lastStep = new Int32Array(N);
-  const queueT = new Float32Array(N);
   // ANL-01: where each person's time went. `lostT` is the time lost to other people and to doors: every moment spent
   // walking slower than one could have walked at that spot counts in proportion to the shortfall.
   const lostT = new Float32Array(N);
@@ -383,7 +382,12 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     const cost = (e: number): number => {
       const tt = fieldAt(fieldsOf(i)[e]!, grid, c);
       if (!Number.isFinite(tt)) return Infinity;
-      return tt * per[e]! + (tt <= ROUTE.viewTimeS ? queueEst[e]! : 0);
+      // judged at one's own pace: to a child or an older person a far exit is farther than it is to an adult. And the
+      // people already at an exit go on leaving while this person walks over, so a queue costs only what is left of it.
+      // (Until 20 December 2026 the walk was taken at the adult's speed and the queue as it stood, and slow walkers were
+      // drawn across the building to an exit that could not pay them back: a wider door could make the last person later.)
+      const walk = tt * per[e]! * (WEIDMANN.v0 / free[i]!);
+      return tt <= ROUTE.viewTimeS ? Math.max(walk, queueEst[e]!) : walk;
     };
     const here = cost(cur);
     let best = cur;
@@ -543,7 +547,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     clusterSplit[k3] = clusterSplit[k3]! + react;
     clusterSplit[k3 + 1] = clusterSplit[k3 + 1]! + free1;
     clusterSplit[k3 + 2] = clusterSplit[k3 + 2]! + (when - react - free1);
-    const wait = queueT[i]!;
+    // one meaning of "waiting" everywhere: the time this person lost to other people, the same as `delayed` above, so the
+    // averages of the exits add up to the average of everybody
+    const wait = when - react - free1;
     queueWaitSum[e] = queueWaitSum[e]! + wait;
     queueCount[e] = queueCount[e]! + 1;
     if (wait > queueMax[e]!) queueMax[e] = wait;
@@ -657,11 +663,8 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       const i = n0 + rot < N ? n0 + rot : n0 + rot - N;
       if (status[i] !== MOVING) continue;
       // someone crawling along inside a queue re-decides three times a second instead of ten (a human reaction time, and
-      // most of the cost of a very large crowd). They are still an obstacle to others and still count as waiting.
-      if (nextStep[i]! > step) {
-        if (slow[i]) queueT[i] = queueT[i]! + dt;
-        continue;
-      }
+      // most of the cost of a very large crowd). They are still an obstacle to others and still count as queueing.
+      if (nextStep[i]! > step) continue;
       const dti = (step - lastStep[i]!) * dt;
       lastStep[i] = step;
       const px = x[i]!;
@@ -1031,7 +1034,6 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       else if (stepLen > Math.min(0.3, 0.5 * CSM.squeezeFactor * vFree) * dti) stall[i] = 0;
       const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dti && T[ci]! <= ROUTE.viewTimeS;
       slow[i] = isSlow ? 1 : 0;
-      if (isSlow) queueT[i] = queueT[i]! + dt;
       // crawling and not at a door (where every step counts for the capacity): next decision in 0.3 s
       nextStep[i] = step + (!nearDoor && nAll >= 6 && stepLen < CSM.crawlSpeedMS * dti ? CSM.crawlSteps : 1);
       if (moved && moveBlocked(solid, px, py, x[i]!, y[i]!)) wallViolations++; // independent of the slide logic above: must stay 0
