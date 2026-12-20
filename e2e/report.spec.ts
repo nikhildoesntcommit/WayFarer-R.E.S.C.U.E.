@@ -26,6 +26,13 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName
 
   await page.getByTestId('open-report').click();
   await page.waitForURL('**/report');
+  // the advice: changes are tried on this plan, and every one of them is listed with what it did
+  await expect(page.getByTestId('insights')).toBeVisible({ timeout: 150_000 });
+  expect(await page.locator('.insight').count()).toBeGreaterThan(1);
+  await expect(page.getByTestId('tried-close').first()).toContainText(/longer|left inside|no clear difference/);
+  await expect(page.getByTestId('plan-sketch')).toContainText('Exit A');
+  // the figures are folded away, and on paper they are not
+  await expect(page.getByTestId('report-figures').getByText('Median time (P50)')).toBeHidden();
   await page.getByLabel('Prepared by (name)').fill('P. Preparer');
   await page.getByLabel('Checked by (name)').fill('C. Checker');
   await page.getByLabel('Approved by (name)').fill('A. Approver');
@@ -49,6 +56,8 @@ test('what-if, report, print-to-PDF and JSON export', async ({ page, browserName
 
   if (browserName !== 'chromium') return; // printing to a PDF file is a Chromium feature of the test tool
   await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await expect(page.getByTestId('report-figures').getByText('Median time (P50)')).toBeVisible();
   const pdf = await page.pdf({ format: 'A4', printBackground: true });
   expect(pdf.length).toBeGreaterThan(5_000);
   expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
