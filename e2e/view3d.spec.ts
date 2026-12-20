@@ -46,8 +46,15 @@ test.describe('2-D | 3-D view (RES-17)', () => {
       await expect(page.getByLabel('Floor plan editor')).toBeVisible();
     }
     await page.reload();
-    await expect(page.getByTestId('editor-view-3d')).toHaveAttribute('aria-pressed', 'true');
-    if (gl2) await expect(page.getByTestId('view3d-canvas')).toBeVisible({ timeout: 20_000 });
+    if (gl2) {
+      await expect(page.getByTestId('editor-view-3d')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('view3d-canvas')).toBeVisible({ timeout: 20_000 });
+    } else {
+      // 3-D is still the choice, which the notice answers, but the switch shows what is on the screen
+      await expect(page.getByTestId('view3d-notice')).toContainText('WebGL2');
+      await expect(page.getByTestId('editor-view-2d')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('editor-view-3d')).toHaveAttribute('aria-pressed', 'false');
+    }
     await page.getByTestId('editor-view-2d').click();
     await expect(page.getByTestId('view3d-canvas')).toHaveCount(0);
     await expect(page.getByLabel('Floor plan editor')).toBeVisible();
