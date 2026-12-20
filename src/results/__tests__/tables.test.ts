@@ -57,11 +57,12 @@ describe('result tables and exports (RES-06, RES-11)', () => {
     for (const r of data) { expect(r[2]!).toBeGreaterThan(-0.5); expect(r[2]!).toBeLessThan(14.5); }
   });
 
-  it('typical, quickest and slowest trials are picked from the per-trial table, and a replay matches its trial', () => {
+  it('the usual run and the worst case are picked from the per-trial table, and a replay matches its trial', () => {
     const last = column(trialTable(result)!, 'lastOut');
     const p = pickTrials(last);
-    expect(last[p.best]).toBe(Math.min(...last));
-    expect(last[p.worst]).toBe(Math.max(...last));
+    const slower = (v: number) => last.filter((x) => x > v).length / last.length;
+    expect(slower(last[p.typical]!)).toBeGreaterThanOrEqual(0.4);
+    expect(slower(last[p.worst]!)).toBeLessThanOrEqual(0.05);
     const idx = column(trialTable(result)!, 'trial')[p.worst]!;
     const { run } = replayTrial(plan, 4, idx); // the seed the result was made with
     expect(run.lastCompletion).toBeCloseTo(last[p.worst]!, 3);

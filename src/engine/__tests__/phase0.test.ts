@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SIM } from '../../constants';
-import { situationSummary } from '../../ai/summary';
+import { analyseBuilding } from '../../analysis/analyse';
+import { notesFor, noteText } from '../../insights/notes';
+import { measuresOf } from '../../results/measures';
 import { generateFindings } from '../../ai/findings';
 import type { Hazard, Plan } from '../../types';
 import { SeededRandom } from '../../utils/seeds';
@@ -134,8 +136,8 @@ describe('ANL-05 no internal identifier ever reaches a sentence', () => {
     plan = { ...plan, doors: plan.doors.map((d, i) => ({ ...d, id: `door-x7f3a${i}` })), clusters: plan.clusters.map((c) => ({ ...c, id: 'area-9k2m4q', label: 'Hall' })) };
     const result = runMonteCarloSync(plan, 12, 4).result;
     const findings = generateFindings(result, plan, null);
-    const s = situationSummary(result, findings, plan, null);
-    const text = [s.headline, ...s.points, ...findings.flatMap((f) => [f.message, f.recommendation])].join('\n');
+    const notes = notesFor(plan, result, measuresOf(plan, result, analyseBuilding(plan, result)));
+    const text = [...notes.map(noteText), ...findings.flatMap((f) => [f.message, f.recommendation])].join('\n');
     expect(text).not.toMatch(/\b(door|exit|area|hotspot|wall|haz|slow|plan|zone)-[a-z0-9]{4,}/i);
     expect(text).toMatch(/Exit [AB]/);
   });

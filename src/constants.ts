@@ -20,15 +20,27 @@ export const WALKING_SPEED = {
 } as const;
 
 /**
- * Reaction time, in two parts: the room's and the person's. People in one room hear the same alarm and see one
- * another get up, so the room starts as one; only the second or two each person takes differs. The pre-evacuation database
- * of Lovreglio, Kuligowski, Gwynne & Boyce (2019) records school drills by classroom for this reason: "the
- * students belonging to the same classroom evacuate as a single group".
+ * Reaction time, in two parts: the room's and the person's (engine/reaction.ts). People in one room hear the same alarm
+ * and see one another get up, so the room starts as one; only the second or so each person takes differs. The
+ * pre-evacuation database of Lovreglio, Kuligowski, Gwynne & Boyce (2019) records school drills by classroom for this
+ * reason: "the students belonging to the same classroom evacuate as a single group".
+ *
+ * How long a room takes grows with its size, because word has farther to travel: a small room is on its feet in two or
+ * three seconds, a hall takes several more. The scale is the project owner's judgement (ASSUMED, 20 December 2026) and
+ * quicker than the drills in that database, whose school case means are 8 to 40 s.
  */
 export const PRE_MOVEMENT = {
-  /** each person's own delay after their room starts to move: lognormal. ASSUMED, at the narrow end of what single-room drills show */
-  personMedian: 2.5,
-  personSigma: 0.6,
+  /** median delay of a room on the `typical` setting: roomBaseS + roomPerMetreS x the side of a square of its floor area. ASSUMED */
+  roomBaseS: 1,
+  roomPerMetreS: 0.25,
+  /** each person's own delay after their room starts to move: lognormal. ASSUMED */
+  personMedian: 0.8,
+  personSigma: 0.5,
+  /** whoever is right beside a fire or another danger sets off this much sooner than the rest of the room, falling to nothing `hazardReachM` away. ASSUMED */
+  hazardLeadS: 1.5,
+  hazardReachM: 8,
+  /** nobody moves sooner than this after the danger starts */
+  leastS: 0.5,
   /** both distributions are cut at their 99th percentile: an unbounded tail makes the last person later as the crowd grows, for no physical reason */
   tailZ: 2.326,
 } as const;
@@ -180,7 +192,7 @@ export const FIRE = {
   firstFlameM: 0.15, // m, ASSUMED: flames smaller than this across do not yet catch the person beside them
   minClearanceM: 0.5, // m, nobody steps closer than this to something burning
   darknessSpeedMS: 0.3, // m/s, the slowest walk in thick smoke (Purser 2003)
-  cueDelayS: 5, // ASSUMED: s between noticing the fire and starting to leave, before the person's own delay
+  cueDelayS: 5, // ASSUMED: s; a room that can see the fire or its smoke never takes longer than this to start, before the person's own delay
   stepS: 0.5, // s, resolution of the front-tracking tables
   maxSmokeTimeS: 900, // s, smoke is followed for at most this long
 } as const;
@@ -234,7 +246,7 @@ export const CSM = {
  * Every sigma is ASSUMED (a judgement about how well the quantity is known), applied as a multiplier with median 1.
  */
 export const UNCERTAINTY = {
-  preMovementSigma: 0.4, // lognormal sigma of the per-trial multiplier on everyone's reaction time: how far the school case means in Lovreglio et al. (2019) differ from one another
+  preMovementSigma: 0.3, // lognormal sigma of the per-trial multiplier on every room's reaction time (how alert the building is that day)
   preMovementLo: 0.4, // ...and its limits
   preMovementHi: 2.5,
   walkingSpeedSigma: 0.07, // normal sd of the per-trial multiplier on everyone's free walking speed
@@ -245,17 +257,17 @@ export const UNCERTAINTY = {
 } as const;
 
 /**
- * How quickly a room starts to move once the alarm sounds, as a user choice. Medians and spreads follow the case
- * studies in Lovreglio et al. (2019), table 12: `drilled` the quickest schools (case means 8 and 11 s), `typical` the sixteen
- * primary and secondary school cases (mean of the case means 20 s), `slow` the libraries (log-logistic median 66 s). Sigma is the
- * spread between rooms of one building; how quick the whole building is varies as well (UNCERTAINTY.preMovementSigma).
- * `immediate` adds no room delay: everybody already knows they have to leave.
+ * How quickly a room starts to move once the alarm sounds, as a user choice: a factor on the delay its size gives it
+ * (PRE_MOVEMENT). The factors keep the proportions of the case studies in Lovreglio et al. (2019), table 12: the quickest
+ * schools take about half as long as the sixteen school cases together, libraries about three and a half times as long.
+ * Sigma is the spread between rooms of one building; how quick the whole building is varies as well
+ * (UNCERTAINTY.preMovementSigma). `immediate` adds no room delay: everybody already knows they have to leave.
  */
 export const RESPONSE_PRESETS = {
-  immediate: { label: 'At once', detail: 'Everyone already knows to leave', median: 0, sigma: 0 },
-  drilled: { label: 'Practised drill', detail: 'Staff or a teacher lead people out', median: 9, sigma: 0.3 },
-  typical: { label: 'Typical', detail: 'An alarm in a school or office', median: 18, sigma: 0.3 },
-  slow: { label: 'Slow', detail: 'Visitors, no staff, an unclear alarm', median: 66, sigma: 0.5 },
+  immediate: { label: 'At once', detail: 'Everyone already knows to leave', factor: 0, sigma: 0 },
+  drilled: { label: 'Practised drill', detail: 'Staff or a teacher lead people out', factor: 0.5, sigma: 0.2 },
+  typical: { label: 'Typical', detail: 'An alarm in a school or office', factor: 1, sigma: 0.2 },
+  slow: { label: 'Slow', detail: 'Visitors, no staff, an unclear alarm', factor: 3.5, sigma: 0.35 },
 } as const;
 export type ResponsePreset = keyof typeof RESPONSE_PRESETS;
 

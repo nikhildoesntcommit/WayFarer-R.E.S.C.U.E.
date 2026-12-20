@@ -40,9 +40,7 @@ test('every results view and the simulation figures say what they are (DOC-02)',
   await expect(page.getByTestId('info-sim.p95').getByRole('note')).toContainText('95 of 100');
   await toResults(page);
   await page.waitForURL('**/results');
-  await expect(page.getByTestId('info-results.findings')).toBeVisible();
-  await expect(page.getByTestId('info-results.indicators')).toBeVisible();
-  for (const tab of ['time', 'spread', 'unknowns', 'doors', 'maps', 'replay', 'tables', 'export'] as const) {
+  for (const tab of ['time', 'doors', 'maps', 'replay', 'tables', 'export'] as const) {
     await page.getByTestId(`tab-${tab}`).click();
     const info = page.getByTestId(`info-results.tab.${tab}`);
     await info.locator('summary').click();

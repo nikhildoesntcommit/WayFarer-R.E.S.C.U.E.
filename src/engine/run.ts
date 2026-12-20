@@ -1,5 +1,5 @@
 /** One evacuation from start to finish: the movement model, door capacity, hazards, route choice and the bookkeeping. */
-import { CROWD, CSM, CURVES, DENSITY, FIRE, ROUTE, SIM, WEIDMANN } from '../constants';
+import { CROWD, CSM, CURVES, DENSITY, FIRE, PRE_MOVEMENT, ROUTE, SIM, WEIDMANN } from '../constants';
 import { dcos, dsin, fastExp, hyp } from '../utils/dmath';
 import { createDensitySampler, newDensityRecord, type DensitySampler } from './density';
 import { fieldAt } from './fields';
@@ -105,10 +105,20 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     cell0[i] = cell[i]!;
     exitIdx[i] = a.exitIdx;
     startT[i] = opts.noPreMovement ? ctx.plan.alarmTimeSeconds : a.preMovementDelay;
-    if (hazards.fires.length > 0 && !opts.noPreMovement) {
-      // whoever can see the fire, or smoke coming into their room, does not wait for an alarm
-      const seen = cueTime(hazards.fires, spacesOf(grid).spaceOf[cell[i]!]!) + FIRE.cueDelayS + (a.ownDelay ?? 0);
-      if (seen < startT[i]!) startT[i] = seen;
+    if (!opts.noPreMovement) {
+      const own = a.ownDelay ?? 0;
+      if (hazards.fires.length > 0) {
+        // whoever can see the fire, or smoke coming into their room, does not wait for an alarm
+        const room = Math.max(0, a.preMovementDelay - ctx.plan.alarmTimeSeconds - own);
+        const seen = cueTime(hazards.fires, spacesOf(grid).spaceOf[cell[i]!]!) + Math.min(FIRE.cueDelayS, room) + own;
+        if (seen < startT[i]!) startT[i] = seen;
+      }
+      // the people right beside a danger notice it a moment before the rest of the room
+      const start = startT[i]!;
+      for (const h of hazards.seen) {
+        const lead = h.lead[cell[i]!]!;
+        if (lead > 0 && start > h.activeAt) startT[i] = Math.min(startT[i]!, Math.max(h.activeAt + PRE_MOVEMENT.leastS, start - lead));
+      }
     }
     free[i] = a.freeSpeed;
     radius[i] = a.radius ?? CSM.radius.adult;

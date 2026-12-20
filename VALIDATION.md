@@ -70,14 +70,14 @@ Trials: the same room as the app runs it (reaction times and the per-trial uncer
 
 | Trials | 95th percentile (s) | Half-width of its interval (s) |
 |---|---|---|
-| 40 | 162.2 | 17.88 |
-| 80 | 157.4 | 10.69 |
-| 160 | 157.2 | 4.77 |
-| 320 | 160.1 | 4.05 |
+| 40 | 132.9 | 6.92 |
+| 80 | 132.0 | 4.68 |
+| 160 | 131.6 | 2.02 |
+| 320 | 132.1 | 1.59 |
 
 The half-width falls as trials^-0.76 (theory: trials^-0.5).
 
-Seeds: 200 trials each from five master seeds give 156.8, 155.5, 156.4, 156.3, 156.9 s; every interval overlaps every other.
+Seeds: 200 trials each from five master seeds give 133.5, 135.0, 135.1, 133.5, 131.0 s; every interval overlaps every other.
 Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).
 
 ## 5. Walls, interior doors and corners
@@ -131,10 +131,10 @@ model does not meet; it stays in the list, with the reason, until it does.
 
 ### Reaction times follow the stated distribution
 
-*Case `premovement-distribution`, analytical.* The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with its stated lognormal cut at the 99th percentile (Kolmogorov-Smirnov distance).
+*Case `premovement-distribution`, analytical.* The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with the lognormal stated for a room of that size, cut at the 99th percentile (Kolmogorov-Smirnov distance).
 
 - Expected: distance below 0.036 (the 1-in-1,000 limit for 3000 draws); nobody later than the cut; about 1 % exactly at the cut.
-- Measured: drilled: distance 0.015, latest 18 s (cut 18 s), 1.2 % at the cut; typical: distance 0.015, latest 36 s (cut 36 s), 1.2 % at the cut; slow: distance 0.015, latest 211 s (cut 211 s), 1.2 % at the cut; person: distance 0.021, latest 10 s (cut 10 s), 0.8 % at the cut.
+- Measured: drilled: distance 0.015, latest 2 s (cut 2 s), 1.2 % at the cut; typical: distance 0.015, latest 4 s (cut 4 s), 1.2 % at the cut; slow: distance 0.015, latest 20 s (cut 20 s), 1.2 % at the cut; person: distance 0.021, latest 3 s (cut 3 s), 0.8 % at the cut.
 - **Met.**
 
 ### Walking speeds follow the stated distribution for each kind of person
@@ -271,4 +271,4 @@ What is left is mostly the grid itself: a path can only bend at a cell centre, w
 
 - time gap T = 0.9 s, body radius adult 0.2 m, neighbour repulsion 8 / 0.1 m, wall repulsion 5 / 0.05 m
 - time step 0.1 s, navigation cell 0.25 m
-- reaction: one lognormal delay for each room (typical: median 18 s, sigma 0.3), plus a personal delay; each cut at the 99th percentile
+- reaction: one lognormal delay for each room (typical: median 1 s + 0.25 s for each metre of the side of a square of its floor area, sigma 0.2), plus a personal delay; each cut at the 99th percentile

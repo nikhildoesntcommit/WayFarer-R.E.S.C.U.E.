@@ -82,7 +82,7 @@ describe('from a head count to an estimate', () => {
     const safe = safeOccupancy(p, 150, 12, 120)!;
     expect(safe).toBeGreaterThan(5);
     expect(quickRun(p, safe, 12)!.p95).toBeLessThanOrEqual(150);
-    expect(safeOccupancy(p, 20, 12, 120)).toBeNull();
+    expect(safeOccupancy(p, 4, 12, 120)).toBeNull();
   });
   it('limits the safe number by floor space', () => {
     expect(floorLimit({ ...DEFAULT_ROOM, widthM: 8, depthM: 6, areaPerPersonM2: 1 })).toBe(35); // 7 × 5 m of floor

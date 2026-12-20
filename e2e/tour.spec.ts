@@ -21,10 +21,10 @@ test('DOC-01: the guided project from Home to a tested change, then replayed fro
   await expect(coach).toContainText('View results');
   await toResults(page, 150_000);
 
-  // 3: read one finding
+  // 3: watch it back
   await expect(coach).toHaveAttribute('data-step', 'read');
-  await page.getByTestId('finding').first().getByTestId('evidence-toggle').click();
-  await expect(page.getByTestId('evidence').first()).toBeVisible();
+  await page.getByTestId('tab-replay').click();
+  await expect(page.getByTestId('replay')).toBeVisible();
 
   // 4: try one change (this building raises no finding with a change of its own: What-if offers the standard one)
   await expect(coach).toHaveAttribute('data-step', 'change');

@@ -20,9 +20,8 @@ test('network silence: the whole building and map workflow talks only to its own
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
-  for (const tab of ['time', 'spread', 'doors', 'replay', 'tables']) await page.getByTestId(`tab-${tab}`).click();
-  await page.getByTestId('open-report').click();
-  await page.waitForURL('**/report');
+  for (const tab of ['time', 'doors', 'replay', 'tables']) await page.getByTestId(`tab-${tab}`).click();
+  await Promise.all([page.waitForEvent('download'), page.getByTestId('download-pdf').click()]);
   await page.goto('/');
   await page.getByTestId('tile-map').click();
   await page.waitForURL('**/map');

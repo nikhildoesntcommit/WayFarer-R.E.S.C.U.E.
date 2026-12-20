@@ -27,11 +27,11 @@ It runs in the browser on a phone or a laptop, works offline after the first vis
 | **Scan a room** | Aim a phone at each corner of the floor and each side of the doors. The app works out the room, squares it up, and shows it in 3D, where you set the ceiling height and add furniture. |
 | **Draw a plan** | Walls, doors, stairs and furniture, in 2D or 3D. You can trace a picture of a floor plan. |
 | **Simulate** | Every person reacts, walks and queues. A fire fills rooms with smoke, which slows and harms people. |
-| **Read the result** | Typical and slow-case times, where the time goes, crowd density, how each exit is used, and a replay in 2D and 3D. |
+| **Read the result** | The time, the worst case, where the time goes, crowd density, how each exit is used, and a replay in 2D and 3D. A small AI on the device can write advice for the building. |
 | **Try a change** | Widen a door or add an exit, and the same people leave again through the changed building. |
 | **Use the map** | Choose a cyclone, flood or earthquake, and see who must leave, by which roads, to which shelters. |
 | **Count people live** | [S.C.O.U.T.](#scout), an Arduino sensor in a doorway, sends the number of people inside to the app. |
-| **Save a report** | A PDF made on the device. |
+| **Save a report** | The results as a PDF, made on the device. |
 
 | Scan | Set up the room in 3D |
 |:--:|:--:|
@@ -55,7 +55,7 @@ The **Science** section of the app explains each of these with figures you can m
 | Movement | Collision-free speed model in continuous space: speed = min(free speed, gap / time gap), stepped every 0.1 s | Tordeux, Chraibi and Seyfried 2016 |
 | Crowds | Time gap set so that simulated speed falls with density as measured | Weidmann 1993 |
 | Doors | 1.3 people per second for each metre of width, less 15 cm at each side | SFPE Handbook |
-| Reaction | One lognormal delay for each room (median 9, 18 or 66 s), a short personal delay, and a factor for the building | Lovreglio et al. 2019 |
+| Reaction | One lognormal delay for each room that grows with its size (2 to 3 s in a classroom), a short personal delay, and less of it beside a danger | Assumed; proportions from Lovreglio et al. 2019 |
 | Fire | t-squared growth, Q = 0.0469 t² kW | NFPA "fast" fire |
 | Smoke | A two-zone layer in each room, filled by a plume and spilling through doorways | NISTIR 5516 |
 | Harm | Speed against optical density; a dose of carbon monoxide and heat added up along each person's path | Purser 2003 |
@@ -114,7 +114,8 @@ src/scan/         measuring a room: corner/ (any phone), room/ (phones with AR),
 src/editor/ draw/ marking/ view3d/    the plan editor in 2D and 3D
 src/simulation/ results/ compare/     the run, its results and what-if
 src/science/ help/ home/              the Science section, Help and Home
-src/ai/           findings, summary and the quick estimate
+src/ai/           findings and the quick estimate
+src/insights/     the notes about a result and the on-device model that writes them
 src/map/          the disaster map
 public/data/      population, roads, rivers, heights and shelters
 scripts/          validation, estimator training and data preparation

@@ -11,27 +11,31 @@ proves it where one applies.
 
 ## [4.5.0]: not released yet
 
-### Changed: the report
-- **The report now gives advice worked out for the building.** The app locks, widens and adds doors, practises the drill, sends
-  groups to other exits and lets more people in, each time with the same simulated people, and says what helped, what did
-  not and why (`src/insights`). A chart shows everything it tried, and a small plan shows the exits it names.
-- On a device with WebGPU, a small language model (Qwen 3.5, 0.8B) can word the advice, running on the device. A write-up that
-  changes a figure, an exit or a comparison is not shown. It replaces the "Explain in plain words" button on the results.
-- The tables of figures and the rule checks are folded away at the end; print, PDF and JSON still carry them.
+### Changed: the results and the report
+- **Results and report are one page**, made again from scratch: the time, the worst case, the AI's advice, the plan, the
+  measurements, and the PDF. The PDF holds the same things in the same order.
+- **One time and one worst case.** The time is the middle run; the worst case is passed in one run out of twenty. The spread,
+  the uncertainty bands and the other percentiles are gone from the results, the what-if and the replay.
+- **Advice from an AI on the device** (Qwen 3.5, 0.8B). The app works out what matters in the building and the model writes it.
+  A passage with a wrong figure, name or advice is left out, and no fixed text takes its place.
+- The app offers to install the AI when it is first opened. After "Later" the offer stays on the results.
+- Without the AI the results show measurements only: where the time goes, exits, queues, areas, kinds of people, smoke.
+- Keeping a change in What-if no longer leaves figures of the old building in the result.
 
 ### Fixed: the simulation
 - A building opened while the app is still loading is no longer replaced by the one open last time.
 - Two groups meeting head-on between rows of seats no longer push back and forth for minutes: one side turns round.
 - **People in one room now leave together.** Each person used to draw a reaction time of their own with a wide spread, so a
-  room emptied in dribs and drabs and its time was set by the slowest of many draws. Two people in a 4 × 4 m room took
-  70 s, and 145 s in one run out of twenty. A room now draws one delay, with a short personal delay on top, fitted to the
-  school drills in Lovreglio et al. (2019). The same room takes 26 s and 43 s.
+  room emptied in dribs and drabs and its time was set by the slowest of many draws. A room now draws one delay, with a
+  short personal delay on top.
+- **Reaction time grows with the room**: about 2 to 3 s in a classroom and 6 s in a 400 m² hall, for a typical alarm. People
+  beside a fire or another danger start up to 1.5 s before the rest. These values are assumed.
 - **Fire affects people.** Smoke fills each room from the ceiling and spills through doorways (`src/engine/fire.ts`),
   slows people by its density (Purser 2003), and adds to a dose of carbon monoxide and heat. Nobody walks through flames.
   Results give the time left before the escape route becomes unsafe (`src/analysis/fireMargin.ts`).
 - P50 and P95 are described as what they are: when the last person is out, in half and in 95 of 100 runs.
-- The instant estimate was retrained on 2,298 rooms run through the corrected model, now including classes of children and
-  larger crowds. On rooms it had not seen, 90 % of its one-in-twenty times are within 20 % of the simulation.
+- The instant estimate was retrained on 1,929 rooms run through the corrected model, with classes of children. On rooms it
+  had not seen, 84 % of its worst-case times are within 20 % of the simulation.
 - The drawing check no longer takes the inside of a thick wall for a room without a door.
 - The results no longer say "Everyone gets out" when somebody did not in a few runs.
 - While the remaining runs finish after the preview, a turning ring and a count of runs show that work is going on.

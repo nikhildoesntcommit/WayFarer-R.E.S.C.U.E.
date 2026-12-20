@@ -3,20 +3,19 @@ import type { BuildingAnalysis } from '../analysis/analyse';
 import type { CurveGroup } from '../engine/curves';
 import type { Plan, SimulationResult } from '../types';
 import { downloadText } from '../utils/download';
-import { LineBandChart, Histogram, type LineSeries } from './charts';
+import { LineBandChart, type LineSeries } from './charts';
 import { ReplayPanel } from './ReplayPanel';
 import { MapsPanel } from './MapsPanel';
-import { UncertaintyPanel } from './UncertaintyPanel';
 import { curvesCSV, resultJSON, resultTables, roomNames, seriesNames, tableCSV, trialsCSV, pedpyTrajectory, type Table } from './tables';
 import { replayInWorker } from '../engine/replay';
 import { mapGridsZip } from './mapGrids';
-import { column, trialTable } from '../uq/table';
+import { tourEvent } from '../tour/tour';
 import { Info } from '../help/Info';
 
-export type Tab = 'time' | 'spread' | 'unknowns' | 'doors' | 'maps' | 'replay' | 'tables' | 'export';
+export type Tab = 'time' | 'replay' | 'doors' | 'maps' | 'tables' | 'export';
 export const TABS: { id: Tab; label: string }[] = [
-  { id: 'time', label: 'Over time' }, { id: 'spread', label: 'Spread' }, { id: 'unknowns', label: 'Uncertainty' }, { id: 'doors', label: 'Doors' },
-  { id: 'maps', label: 'Maps' }, { id: 'replay', label: 'Replay' }, { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
+  { id: 'time', label: 'Over time' }, { id: 'replay', label: 'Replay' }, { id: 'doors', label: 'Doors' }, { id: 'maps', label: 'Maps' },
+  { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
 ];
 const GROUPS: { id: CurveGroup; label: string }[] = [
   { id: 'all', label: 'Everyone' }, { id: 'exit', label: 'By exit' }, { id: 'kind', label: 'By kind' }, { id: 'area', label: 'By area' }, { id: 'room', label: 'By room' },
@@ -25,23 +24,22 @@ const MAX_SERIES = 8;
 
 const safeName = (s: string): string => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'plan';
 
-/** The results workspace (RES-01 to RES-06, RES-11; UQ-03, UQ-04, UQ-08 under Uncertainty): everything measured, at any level of detail. Buildings only. */
+/** The results workspace (RES-01 to RES-06, RES-11): everything measured, at any level of detail. Buildings only. */
 export function Workspace({ plan, result, analysis }: { plan: Plan; result: SimulationResult; analysis: BuildingAnalysis | null }) {
   const [tab, setTab] = useState<Tab>('time');
   return (
-    <section className="panel workspace" aria-label="Results in detail" data-testid="workspace">
+    <section className="panel workspace" aria-label="Look closer" data-testid="workspace">
+      <h2>Look closer</h2>
       <div className="tabs-row">
         <div className="seg tabs" role="tablist" aria-label="Views">
           {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)} data-testid={`tab-${t.id}`}>{t.label}</button>
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} onClick={() => { setTab(t.id); if (t.id === 'replay') tourEvent('replay'); }} data-testid={`tab-${t.id}`}>{t.label}</button>
           ))}
         </div>
         <Info topic={`results.tab.${tab}`} />
       </div>
       <div role="tabpanel">
         {tab === 'time' ? <OverTime plan={plan} result={result} analysis={analysis} /> : null}
-        {tab === 'spread' ? <Spread result={result} /> : null}
-        {tab === 'unknowns' ? <UncertaintyPanel plan={plan} result={result} /> : null}
         {tab === 'doors' ? <Doors result={result} analysis={analysis} /> : null}
         {tab === 'maps' ? <MapsPanel plan={plan} result={result} /> : null}
         {tab === 'replay' ? <ReplayPanel plan={plan} result={result} /> : null}
@@ -73,7 +71,7 @@ function OverTime({ plan, result, analysis }: { plan: Plan; result: SimulationRe
   const scale = (a: Float32Array, n: number) => (share ? Float32Array.from(a, (v) => (n > 0 ? (100 * v) / n : 0)) : a);
   const series: LineSeries[] = shown.map((s) => ({
     id: s.id, name: name(s.id),
-    mid: scale(s.p50, s.meanTotal), lo: scale(s.p05, s.meanTotal), hi: scale(s.p95, s.meanTotal),
+    mid: scale(s.p50, s.meanTotal),
   }));
   return (
     <div>
@@ -84,31 +82,9 @@ function OverTime({ plan, result, analysis }: { plan: Plan; result: SimulationRe
       <LineBandChart
         title={`People out over time${group === 'all' ? '' : `, ${GROUPS.find((g) => g.id === group)!.label.toLowerCase()}`}`}
         series={series} binS={c.binS} xMaxS={activeSpan(result)} yLabel={share ? 'share out (%)' : 'people out'}
-        bandLabel={`5 to 95 in 100 of ${result.runs} trials`} testId="clearance-chart"
+        testId="clearance-chart"
       />
       {chosen.length > MAX_SERIES ? <p className="muted chart-note">The {MAX_SERIES} largest are drawn; all {chosen.length} are in Tables.</p> : null}
-      <p className="muted chart-note">
-        Each line is the middle trial at that moment; the shading is where 90 of 100 trials lie. People are counted when they pass a final exit.
-      </p>
-    </div>
-  );
-}
-
-function Spread({ result }: { result: SimulationResult }) {
-  const table = trialTable(result);
-  const lastOut = table ? column(table, 'lastOut').filter((v) => Number.isFinite(v)) : Array.from(result.exitTimes);
-  const sortedPeople = result.completionTimes;
-  const q = (a: ArrayLike<number>, p: number) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * (a.length - 1) + 0.5))]! : NaN);
-  return (
-    <div>
-      <Histogram
-        title={`When the last person got out, in each of ${result.runs} trials`} values={lastOut} xLabel="time the last person got out"
-        markers={[{ label: 'median', value: result.p50 }, { label: '95th', value: result.p95 }]} testId="hist-last"
-      />
-      <Histogram
-        title="When each person got out, all trials together" values={sortedPeople} xLabel="time each person got out"
-        markers={[{ label: 'median', value: q(sortedPeople, 0.5) }, { label: '95th', value: q(sortedPeople, 0.95) }]} testId="hist-people"
-      />
     </div>
   );
 }
@@ -131,7 +107,7 @@ function Doors({ result, analysis }: { result: SimulationResult; analysis: Build
         xMaxS={activeSpan(result)} yLabel="people per second" yDigits={2}
         reference={{ value: door.capacity, label: `capacity ${door.capacity.toFixed(2)} /s (SFPE)` }} testId="door-chart"
       />
-      <p className="muted chart-note">Mean over {result.runs} trials, passages in either direction. Where the line sits on the capacity line, a queue stands at this opening.</p>
+      <p className="muted chart-note">Where the line reaches the capacity line, a queue stands at this door.</p>
     </div>
   );
 }

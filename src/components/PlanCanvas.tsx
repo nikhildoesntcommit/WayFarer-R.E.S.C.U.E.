@@ -158,6 +158,8 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
 
     const resize = () => {
       const r = wrap.getBoundingClientRect();
+      // a read-only plan is fitted again when its box changes width (the results page, when the AI's text appears beside it)
+      if (panModeRef.current && !handlersRef.current && fitted.current && r.width > 0 && Math.abs(r.width - size.current.w) > 40) fitted.current = false;
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       size.current = { w: Math.max(1, r.width), h: Math.max(1, r.height), dpr };
       canvas.width = Math.round(size.current.w * dpr);

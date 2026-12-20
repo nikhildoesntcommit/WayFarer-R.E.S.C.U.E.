@@ -17,10 +17,9 @@ test('assembly area: drawn outside, and results give the time everyone is there 
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
-  await expect(page.getByTestId('assembly-p95')).toBeVisible();
-  const out = Number((await page.getByTestId('p95').innerText()).replace(/[^0-9.]/g, ''));
-  const at = Number((await page.getByTestId('assembly-p95').innerText()).replace(/[^0-9.].*$/s, ''));
+  await expect(page.getByTestId('assembly-time')).toBeVisible();
+  const out = Number((await page.getByTestId('hero-typical').innerText()).replace(/[^0-9.]/g, ''));
+  const at = Number((await page.getByTestId('assembly-time').innerText()).replace(/[^0-9.].*$/s, ''));
   expect(at).toBeGreaterThan(out);
-  await expect(page.getByTestId('indicator-time')).toHaveAttribute('data-state', 'serious');
-  await expect(page.getByTestId('indicator-time')).toContainText('over the');
+  await expect(page.getByTestId('target')).toContainText('over');
 });

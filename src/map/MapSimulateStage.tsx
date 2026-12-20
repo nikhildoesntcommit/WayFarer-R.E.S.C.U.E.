@@ -168,7 +168,7 @@ export function MapSimulateStage() {
         <p style={{ margin: 0 }}>
           <span className="step-tag">{result ? 'Done' : 'Step 2'}</span> Evacuation trials{' '}
           <span className="num">{progress?.completed ?? 0}/{MONTE_CARLO.defaultRuns}</span>
-          {progress && Number.isFinite(progress.p50) ? <>, P50 <Num v={progress.p50 / 3600} unit="h" digits={1} />, P95 <Num v={progress.p95 / 3600} unit="h" digits={1} /></> : null}
+          {progress && Number.isFinite(progress.p50) ? <>, usual time <Num v={progress.p50 / 3600} unit="h" digits={1} />, worst case <Num v={progress.p95 / 3600} unit="h" digits={1} /></> : null}
         </p>
         <div className="bar" role="progressbar" aria-label="Evacuation trials" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ marginTop: 6 }}><span style={{ width: `${pct}%` }} /></div>
       </div>

@@ -45,11 +45,12 @@ export function SciencePage() {
           </Part>
 
           <Part id="reaction">
-            <p>Nobody leaves the instant a bell rings. People finish a sentence, look at each other, pick up a bag. In recorded school drills this took 8 to 40 seconds on average. In libraries, where nobody is in charge, it took about a minute.</p>
-            <p>People in one room hear the same bell and see each other stand up, so a class leaves as a group. WayFarer gives each room one delay <i>R</i>, adds a second or two <i>P</i> for each person, and multiplies every room by a factor <i>B</i> for how alert the whole building is that day.</p>
+            <p>Nobody leaves the instant a bell rings. In a small room everyone hears it and sees the others stand up, and they are on their way in two or three seconds. In a hall it takes longer, because word has farther to travel.</p>
+            <p>A class leaves as a group, so WayFarer gives each room one delay <i>R</i>, which grows with its floor area <i>A</i>. It adds about a second <i>P</i> for each person, and multiplies every room by a factor <i>B</i> for how alert the building is that day. Someone right beside a fire starts up to a second and a half <i>L</i> before the others.</p>
             <Equation id="reaction" />
-            <p>The delays follow a lognormal distribution: most rooms are quick, a few are very slow, and none can react before the bell.</p>
+            <p>The delays follow a lognormal distribution: most rooms are quick, a few are slow, and none can react before the bell.</p>
             <ReactionFigure n={1} />
+            <p>These times are our own estimate. Recorded school drills averaged 8 to 40 seconds, so a real crowd can be slower. The bell test in Help shows how your school compares.</p>
           </Part>
 
           <Part id="routes">

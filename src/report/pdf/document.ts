@@ -202,10 +202,10 @@ export class PdfDoc {
     this.close();
   }
 
-  heading(level: 1 | 2 | 3, text: string, o: { newPage?: boolean; bookmark?: boolean } = {}): void {
+  heading(level: 1 | 2 | 3, text: string, o: { newPage?: boolean; bookmark?: boolean; /** height of what must stay on the same page as the heading */ keep?: number } = {}): void {
     const size = level === 1 ? 17 : level === 2 ? 12.5 : 10.5;
     if (o.newPage && this.y > M.top + 1) this.newPage();
-    else this.ensure(size * 1.4 + 70); // keep a heading with the start of what follows
+    else this.ensure(size * 1.4 + Math.max(70, (o.keep ?? 0) + 30)); // keep a heading with the start of what follows
     if (this.y > M.top + 1) this.space(level === 1 ? 14 : 10);
     if (o.bookmark ?? level <= 2) this.outline.push({ title: text, page: this.pageIndex, y: this.y, level });
     this.flow(this.root.add(`H${level}`), text, { size, font: level === 3 ? 'semi' : 'bold', lead: 1.25 });

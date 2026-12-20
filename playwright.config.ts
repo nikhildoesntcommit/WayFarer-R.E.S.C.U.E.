@@ -25,7 +25,8 @@ export default defineConfig({
     command: 'npm run build && npx vite preview --port 4173 --strictPort',
     // the tests run at the root path: inside GitHub Actions both the build and the preview server would otherwise take
     // the Pages base path from the repository name (vite.config.ts)
-    env: { VITE_BASE: '/' },
+    // and without the language model: e2e/ai.spec.ts puts a stand-in in its place
+    env: { VITE_BASE: '/', VITE_DISABLE_LLM: '1' },
     url: 'http://localhost:4173',
     reuseExistingServer: true,
     timeout: 180_000,

@@ -3,7 +3,6 @@ import { IndiaMap } from './IndiaMap';
 import { loadIndiaData, type IndiaData } from './data/loader';
 import { buildOverlay } from './overlay';
 import { analyseScenario } from '../engine/disaster/analyse';
-import { MAP } from '../constants';
 import { useApp } from '../store';
 import type { MapAnalysis, SimulationResult } from '../types';
 
@@ -40,15 +39,15 @@ export function MapResultPanel({ result }: { result: SimulationResult }) {
         {data ? <IndiaMap data={data} overlay={overlay} kind={scenario?.disasterKind} pin={scenario ? { lat: scenario.originLat, lon: scenario.originLon } : null} fitOverlay /> : <p className="muted" style={{ padding: 12 }}>Loading map…</p>}
       </div>
       {overlay ? <div className="legend" style={{ marginTop: 6 }}><span className="label">{overlay.legend.title}</span>{overlay.legend.items.map((i) => <span key={i.label}><i style={{ background: i.colour }} />{i.label}</span>)}</div> : null}
-      <p className="muted" style={{ fontSize: '0.82rem' }}>
-        {analysis && analysis.evacPopulation !== undefined ? <><strong>{fmt(analysis.totalPopulation)}</strong> people live in the affected area; <strong>{fmt(analysis.evacPopulation)}</strong> are ordered or forced to leave and the other {fmt(analysis.totalPopulation - analysis.evacPopulation)} are assumed to shelter in place. </> : null}
-        Times are hours after the alert. P95 is the time the last evacuee of a trial gets out of the danger zone; people caught by the hazard on the way are counted as “caught on the way” (exposed to the hazard on the road; this is not a death count), and those who had not got out by the 72 h cap are “still inside”. Beds are planned afterwards: each evacuee is assigned to the nearest shelter that still has room, within about {Math.round(MAP.evac.maxShelterTravelS / 3600)} h of driving.
-        {ms.unreachablePopulation > 0 ? <> {fmt(ms.unreachablePopulation)} people in the area have no road route and are not part of the 200 trials.</> : null}
-      </p>
-      {ms.totalShelterCapacity !== undefined ? <p className="muted" style={{ fontSize: '0.82rem' }}>Shelter capacity outside the hazard: {fmt(ms.totalShelterCapacity)}.{(ms.plannedOverflow ?? 0) > 0 ? <> About <strong>{fmt(ms.plannedOverflow ?? 0)}</strong> evacuees reach safety but find no shelter bed within range; they are not counted against any shelter below.</> : null}</p> : null}
+      <dl className="facts">
+        {analysis && analysis.evacPopulation !== undefined ? <><div><dt>People in the affected area</dt><dd>{fmt(analysis.totalPopulation)}</dd></div><div><dt>Have to leave</dt><dd>{fmt(analysis.evacPopulation)}</dd></div></> : null}
+        {ms.unreachablePopulation > 0 ? <div><dt>No road out (not counted in the times)</dt><dd className="danger">{fmt(ms.unreachablePopulation)}</dd></div> : null}
+        {ms.totalShelterCapacity !== undefined ? <div><dt>Shelter places outside the danger</dt><dd>{fmt(ms.totalShelterCapacity)}</dd></div> : null}
+        {(ms.plannedOverflow ?? 0) > 0 ? <div><dt>Reach safety but find no shelter place</dt><dd className="danger">{fmt(ms.plannedOverflow ?? 0)}</dd></div> : null}
+      </dl>
       <h3 style={{ marginTop: 10 }}>Shelters used</h3>
       <table className="data">
-        <thead><tr><th>Shelter</th><th className="n">People (mean)</th><th className="n">Capacity</th><th className="n">Share of capacity</th></tr></thead>
+        <thead><tr><th>Shelter</th><th className="n">People</th><th className="n">Room for</th><th className="n">Full</th></tr></thead>
         <tbody>
           {ms.shelterLoads.filter((s) => s.load > 0).sort((a, b) => b.load - a.load).slice(0, 10).map((s) => (
             <tr key={s.shelterId}>

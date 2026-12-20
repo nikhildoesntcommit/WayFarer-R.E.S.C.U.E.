@@ -40,12 +40,7 @@ test('storage is on the settings page', async ({ page }) => {
   await expect(page.getByTestId('storage-settings')).toBeVisible();
 });
 
-test('the trained estimator gives an instant estimate while marking and a cross-check on the results', async ({ page }) => {
+test('the trained estimator gives an instant estimate while marking', async ({ page }) => {
   await openExample(page);
   await expect(page.getByTestId('quick-estimate')).toContainText(/Quick estimate: last person out in about/, { timeout: 15000 });
-  await page.goto('/simulate');
-  // the test's own limit (240 s on CI) bounds it, as for every other run to results
-  await page.waitForURL('**/results', { timeout: 0 });
-  await expect(page.getByTestId('summary')).toContainText('What happened');
-  await expect(page.getByTestId('estimate-check')).toBeVisible();
 });

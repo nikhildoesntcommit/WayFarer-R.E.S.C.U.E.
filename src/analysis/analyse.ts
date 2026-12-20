@@ -95,7 +95,7 @@ export function exitNames(plan: Plan): Record<string, string> {
 }
 
 /** A name a person can find on the plan for every opening: never an internal identifier (ANL-05). */
-export function openingLabels(plan: Plan, graph: SpaceGraph): Record<string, string> {
+export function openingLabels(plan: Plan, graph: Pick<SpaceGraph, 'spaces' | 'openings'>): Record<string, string> {
   const exits = exitNames(plan);
   const out: Record<string, string> = {};
   const roomName = (i: number): string => (i >= 0 ? graph.spaces[i]!.label : 'outside');

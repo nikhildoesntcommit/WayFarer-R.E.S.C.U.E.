@@ -49,7 +49,3 @@ export function Num({ v, unit, digits = 0, className = '' }: { v: number; unit?:
     </span>
   );
 }
-
-export function Stamp({ kind, children }: { kind: 'pass' | 'warn' | 'critical'; children: ReactNode }) {
-  return <span className={`stamp ${kind}`}>{children}</span>;
-}

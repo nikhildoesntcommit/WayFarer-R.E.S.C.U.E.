@@ -342,7 +342,7 @@ export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSour
         <span className="label">How quickly people start to move</span>
         {(Object.keys(RESPONSE_PRESETS) as ResponsePreset[]).map((k) => (
           <label key={k} style={{ display: 'block', margin: '4px 0' }}>
-            <input type="radio" name="response" checked={r === k} onChange={() => setR(k)} data-testid={`response-${k}`} /> {RESPONSE_PRESETS[k].label} <span className="muted">{RESPONSE_PRESETS[k].detail}{RESPONSE_PRESETS[k].median ? `, about ${RESPONSE_PRESETS[k].median} s` : ''}</span>
+            <input type="radio" name="response" checked={r === k} onChange={() => setR(k)} data-testid={`response-${k}`} /> {RESPONSE_PRESETS[k].label} <span className="muted">{RESPONSE_PRESETS[k].detail}</span>
           </label>
         ))}
       </div>

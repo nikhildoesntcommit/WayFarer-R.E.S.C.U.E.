@@ -67,19 +67,15 @@ export const HELP_TOPICS = {
 
   // the simulation and its results
   'sim.trials': t('Trials', 'The same evacuation run many times with a different crowd each time: who stands where, how fast each person walks, how quickly each reacts. The run stops early once the answer has settled.', 'results'),
-  'sim.p50': t('P50', 'The typical time until the last person is out: half of the simulated evacuations finish sooner, half later.', 'results'),
-  'sim.p95': t('P95', 'The time by which the last person is out in 95 of 100 simulated evacuations. Plan for this one.', 'results'),
-  'results.findings': t('Findings', 'Problems found in the result, in plain words, worst first. Each one says why, with the numbers behind it, and most suggest a change to test.', 'results'),
+  'sim.p50': t('Usual time', 'The typical time until the last person is out: half of the simulated evacuations finish sooner, half later.', 'results'),
+  'sim.p95': t('Worst case', 'The time by which the last person is out in 95 of 100 simulated evacuations. Plan for this one.', 'results'),
   'results.whatif': t('What if…', 'Tests one change against the same crowds as the original, so the difference is the change and not chance. Keep change adopts it.', 'results'),
-  'results.indicators': t('Indicators', 'One question about the building on each tile, with the figure that answers it.', 'results'),
-  'results.tab.time': t('Over time', 'How many people are out, and where they are, as the evacuation goes on.', 'results'),
-  'results.tab.spread': t('Spread', 'How the evacuation time varies from one trial to the next. A wide spread means the building is sensitive to who is where.', 'results'),
-  'results.tab.unknowns': t('Uncertainty', 'How much of the answer comes from not knowing this crowd exactly, and which unknown matters most, so you know what is worth measuring.', 'results'),
+  'results.tab.time': t('Over time', 'How many people are out as the evacuation goes on, for everyone or by exit, area, kind of person or room.', 'results'),
   'results.tab.doors': t('Doors', 'How many people each door passed per second, against what it can pass. A door at its limit is where a queue forms.', 'results'),
   'results.tab.maps': t('Maps', 'Where on the plan crowds got thick, people waited, or smoke reached. Over 3.5 people per square metre is dangerous.', 'results'),
-  'results.tab.replay': t('Replay', 'One trial played back, person by person, to see how a queue builds.', 'results'),
+  'results.tab.replay': t('Replay', 'The usual run or the worst case, played back person by person, to see how a queue builds.', 'results'),
   'results.tab.tables': t('Tables', 'Every figure behind the charts, sortable, for checking or copying.', 'results'),
-  'results.tab.export': t('Export', 'The result as files for a spreadsheet or for other evacuation tools: summary, curves, every trial, trajectories.', 'results'),
+  'results.tab.export': t('Export', 'The result as files for a spreadsheet or for other evacuation tools.', 'results'),
 
   // settings
   'setting.textScale': t('Text size', 'Makes all text larger. Use the zoom buttons to enlarge a plan.', 'settings'),

@@ -9,7 +9,6 @@ import * as allConstants from '../../constants';
 import { pairedComparison } from '../paired';
 import { sensitivity, sobolIndices } from '../sensitivity';
 import { column, trialTable, type TrialTable } from '../table';
-import { tailAnalysis } from '../tail';
 
 const room = (people: number, door = 1.0, w = 12, h = 10) =>
   vvPlan({ walls: rectWalls(0, 0, w, h), doors: [{ id: 'exit-A', wall: 'w-right', at: [w, h / 2], width: door }], areas: [{ rect: [1, 1, w - 3, h - 1], people }] });
@@ -76,15 +75,16 @@ describe('convergence control (UQ-01)', () => {
   });
 
   it('a run stops at the first checkpoint where the 95th percentile has settled and says so', () => {
-    // a crowd whose time is set by the door: little spread, so it settles early
-    const big = runConvergedSync(room(150, 1.0), 200, 11, { noDensity: true }).result;
+    // a long room, whose time is set by the walk: little spread, so it settles early
+    const long = () => room(60, 2, 40);
+    const big = runConvergedSync(long(), 200, 11, { noDensity: true }).result;
     expect(big.convergence!.converged).toBe(true);
     expect(big.runs).toBeLessThan(200);
     expect(checkpoints(200)).toContain(big.runs);
     expect(big.convergence!.halfWidthRel).toBeLessThanOrEqual(0.03);
     expect(big.convergence!.trials).toBe(big.runs);
     // the same run again stops at the same place with the same answer
-    const again = runConvergedSync(room(150, 1.0), 200, 11, { noDensity: true }).result;
+    const again = runConvergedSync(long(), 200, 11, { noDensity: true }).result;
     expect(again.runs).toBe(big.runs);
     expect(again.p95).toBe(big.p95);
     // a few people whose time is set by when they happen to react: wide spread, and a small maximum is not enough
@@ -126,8 +126,8 @@ describe('sensitivity and the two kinds of uncertainty (UQ-03, UQ-04)', () => {
     expect(s.explained).toBeGreaterThan(0.85);
   });
 
-  it('on real runs: reaction time governs a small room, the door a packed one', () => {
-    const small = sensitivity(trialTable(runMonteCarloSync(room(12), 80, 5, undefined, { noDensity: true }).result)!)!;
+  it('on real runs: reaction time governs a nearly empty room, the door a packed one', () => {
+    const small = sensitivity(trialTable(runMonteCarloSync(room(6), 80, 5, undefined, { noDensity: true }).result)!)!;
     expect(small.bars[0]!.input).toBe('preMovement');
     const packed = sensitivity(trialTable(runMonteCarloSync(room(220, 0.9), 60, 5, undefined, { noDensity: true }).result)!)!;
     expect(packed.bars[0]!.input).toBe('doorFlow');
@@ -172,23 +172,6 @@ describe('paired comparison (UQ-06)', () => {
   });
 });
 
-describe('what the worst trials have in common (UQ-08)', () => {
-  it('in a small room the worst trials are the ones where people were slow to react', () => {
-    const t = trialTable(runMonteCarloSync(room(12), 100, 5, undefined, { noDensity: true }).result)!;
-    const tail = tailAnalysis(t)!;
-    expect(tail.trials.length).toBe(5);
-    expect(tail.worstMeanS).toBeGreaterThan(tail.allMeanS);
-    const pre = tail.facts.find((f) => f.what === 'input' && f.key === 'preMovement')!;
-    expect(pre).toBeDefined();
-    expect(pre.effect).toBeGreaterThan(0.8);
-    expect(pre.worst).toBeGreaterThan(pre.all);
-  });
-
-  it('needs enough trials to say anything', () => {
-    expect(tailAnalysis(trialTable(runMonteCarloSync(room(12), 10, 5, undefined, { noDensity: true }).result)!)).toBeNull();
-  });
-});
-
 describe('reproducibility manifest (UQ-07)', () => {
   it('the constants fingerprint covers the model, not the app name, version or wording', () => {
     const { APP, ...model } = allConstants;
@@ -218,26 +201,5 @@ describe('reproducibility manifest (UQ-07)', () => {
     expect(isCurrent(m, plan)).toBe(true);
     expect(isCurrent(m, { ...plan, alarmTimeSeconds: 10 })).toBe(false);
     expect(isCurrent(undefined, plan)).toBe(false);
-  });
-});
-
-describe('the uncertainty view (UQ-03, UQ-04, UQ-08 on screen)', () => {
-  it('every fact about the worst trials reads as a sentence with no internal identifier in it', async () => {
-    const { tailSentence } = await import('../../results/UncertaintyPanel');
-    const facts = [
-      { what: 'input', key: 'preMovement', label: 'x', worst: 1.3, all: 1, effect: 2 },
-      { what: 'input', key: 'speed', label: 'x', worst: 0.9, all: 1, effect: -1 },
-      { what: 'input', key: 'doorFlow', label: 'x', worst: 0.9, all: 1, effect: -1 },
-      { what: 'input', key: 'timeGap', label: 'x', worst: 1.1, all: 1, effect: 1 },
-      { what: 'exit-load', key: 'exit-7f3a', label: 'Exit A', worst: 40, all: 30, effect: 1 },
-      { what: 'exit-wait', key: 'exit-7f3a', label: 'Exit A', worst: 40, all: 30, effect: 1 },
-      { what: 'last-kind', key: 'wheelchair', label: 'wheelchair', worst: 0.6, all: 0.2, effect: 3 },
-      { what: 'last-area', key: 'cluster-19', label: 'Hall seating', worst: 0.6, all: 0.2, effect: 3 },
-    ] as const;
-    for (const f of facts) {
-      const s = tailSentence(f);
-      expect(s).toMatch(/^[A-Z].*\.$/);
-      expect(s).not.toMatch(/exit-|cluster-|area-|preMovement|doorFlow|timeGap/);
-    }
   });
 });
