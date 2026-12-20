@@ -74,7 +74,8 @@ proves it where one applies.
 - At 500 px the map is in the bar at the bottom, every drawing tool is in view, and the next step does not cover the plan.
 - Labels on a plan keep clear of each other. Without WebGL the 3D view says so in plain words.
 - The practice scan describes the room it scans: L-shaped, 54 m², a door and two tables.
-- **S.C.O.U.T. is for an Arduino Uno only.** The Wi-Fi link to an ESP8266 board is gone. Typing a count makes one entry, and
+- **S.C.O.U.T. is for an Arduino Uno only.** The Wi-Fi link to an ESP8266 board is gone, with its
+  sketch and wiring picture. Typing a count makes one entry, and
   the safe number comes with its reason.
 
 ### Fixed: the scanner
