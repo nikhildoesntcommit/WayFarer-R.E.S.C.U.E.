@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { generateFindings } from '../../ai/findings';
 import { analyseBuilding } from '../../analysis/analyse';
 import { runMonteCarloSync } from '../../engine/pipeline';
 import { TEMPLATES } from '../../templates/catalogue';
 import { planHash } from '../../uq/manifest';
-import { buildReport } from '../generator';
-import { ALL_SECTIONS, buildPdfReport, REPORT_SECTIONS, type PdfReportInput, type ReportSection } from '../pdfReport';
+import { measuresOf } from '../../results/measures';
+import { buildPdfReport, SECTIONS, type PdfReportInput } from '../pdfReport';
 import type { FontKey } from '../pdf/document';
 import { inflate, parseTrueType, woffToSfnt, type Font } from '../pdf/font';
 
@@ -30,9 +29,7 @@ beforeAll(async () => {
   const plan = TEMPLATES.find((t) => t.id === 'classroom-block')!.build();
   const { result, trace } = runMonteCarloSync(plan, 20, plan.masterSeed);
   const analysis = analyseBuilding(plan, result, { trace });
-  const findings = generateFindings(result, plan, null);
-  const model = buildReport({ plan, scenario: null, result, findings, seed: plan.masterSeed, analysis });
-  input = { plan, scenario: null, result, findings, analysis, model, signoff: { preparedBy: 'Safety officer', checkedBy: '', approvedBy: '' }, now: new Date('2026-12-07T10:00:00Z') };
+  input = { title: plan.name, plan, scenario: null, result, seed: plan.masterSeed, measures: measuresOf(plan, result, analysis), passages: [], signoff: { preparedBy: 'Safety officer', checkedBy: '', approvedBy: '' }, now: new Date('2026-12-07T10:00:00Z') };
 }, 120_000);
 
 interface Parsed { objects: Map<number, string>; streams: Map<number, Uint8Array>; text: string; pages: number[] }
@@ -113,16 +110,16 @@ describe('the PDF report (REP-01)', () => {
     expect(r.text).not.toContain('�');
     // the words and numbers on the screen are in the file
     const plan = input.plan!;
-    for (const s of [plan.name, 'Summary for decision-makers', 'Exit A', 'Exit B', planHash(plan), 'Safety officer', `${Math.round(input.result.p95)} s`]) expect(r.text, s).toContain(s);
+    for (const s of [plan.name, 'Worst case', 'Exit A', 'Exit B', planHash(plan), 'Safety officer', `${Math.round(input.result.p95)} s`]) expect(r.text, s).toContain(s);
   }, 60_000);
 
   it('has a structure tree: one heading per section, tables with headers, every figure described', async () => {
     const r = await read(await buildPdfReport(input, fonts));
     const elems = [...r.objects.values()].filter((o) => o.includes('/Type /StructElem'));
     const of = (t: string) => elems.filter((e) => e.includes(`/S /${t} `));
-    // the cover carries the title as a heading of its own; the appendix needs a scan, which this plan has not
-    expect(of('H1').length).toBe(ALL_SECTIONS.length - 1);
-    expect(of('Table').length).toBeGreaterThan(5);
+    // the result stands under the title; the AI wrote nothing here, and this plan has no scan
+    expect(of('H1').length).toBe(Object.keys(SECTIONS).length - 2);
+    expect(of('Table').length).toBeGreaterThanOrEqual(5);
     expect(of('TH').length).toBeGreaterThan(10);
     expect(of('Figure').length).toBeGreaterThanOrEqual(3);
     for (const f of of('Figure')) expect(f).toMatch(/\/Alt <FEFF[0-9A-F]{40,}>/);
@@ -132,34 +129,39 @@ describe('the PDF report (REP-01)', () => {
     expect(parent.match(/\d+ 0 R/g)!.length).toBe(mcrs);
   }, 60_000);
 
-  it('contains only the sections asked for (R6)', async () => {
-    const pick: ReportSection[] = ['summary', 'findings'];
-    const r = await read(await buildPdfReport({ ...input, sections: pick }, fonts));
-    expect(r.text).toContain(REPORT_SECTIONS.summary);
-    expect(r.text).toContain(REPORT_SECTIONS.findings);
-    expect(r.text).not.toContain(REPORT_SECTIONS.method);
-    expect(r.text).not.toContain(REPORT_SECTIONS.validation);
+  it('carries what the AI wrote, and without it says nothing in its place', async () => {
+    const without = await read(await buildPdfReport(input, fonts));
+    expect(without.text).not.toContain(SECTIONS.insights);
+    const r = await read(await buildPdfReport({ ...input, passages: [{ id: 'queue', heading: 'The longest queue', text: 'Most people wait at Exit B.' }] }, fonts));
+    expect(r.text).toContain(SECTIONS.insights);
+    expect(r.text).toContain('Most people wait at Exit B.');
+  }, 60_000);
+
+  it('gives one time and the worst case, and none of the statistics behind them', async () => {
+    const { text } = await read(await buildPdfReport(input, fonts));
+    expect(text).toContain(`${Math.round(input.result.p50)} s`);
+    expect(text).not.toMatch(/percentile|P95|P50|confidence|median|standard deviation|±/i);
   }, 60_000);
 
   it('reads back in pdf.js (the PDF engine of Firefox): text in reading order, structure, bookmarks, title', async () => {
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const pdf = await buildPdfReport(input, fonts);
     const doc = await pdfjs.getDocument({ data: pdf.slice(), isEvalSupported: false, useSystemFonts: false }).promise;
-    expect(doc.numPages).toBeGreaterThan(8);
+    expect(doc.numPages).toBeGreaterThanOrEqual(4);
     const meta = await doc.getMetadata();
     expect((meta.info as { Title?: string }).Title).toContain(input.plan!.name);
     expect(meta.metadata?.get('dc:title')).toContain(input.plan!.name);
     const outline = (await doc.getOutline()) ?? [];
-    expect(outline.map((o) => o.title)).toEqual(expect.arrayContaining(['Summary for decision-makers', 'Findings', 'Manifest and checksums']));
+    expect(outline.map((o) => o.title)).toEqual(expect.arrayContaining([SECTIONS.plan, SECTIONS.measures, SECTIONS.record]));
     let text = '';
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
       const tc = await page.getTextContent();
       text += tc.items.map((it) => ('str' in it ? it.str : '')).join(' ') + '\n';
     }
-    for (const s of ['Summary for decision-makers', 'Exit A', planHash(input.plan!), 'Safety officer', 'Recommendation.']) expect(text, s).toContain(s);
+    for (const s of [SECTIONS.method, 'Exit A', planHash(input.plan!), 'Safety officer']) expect(text, s).toContain(s);
     // the tagged structure as an assistive technology receives it
-    const tree = await (await doc.getPage(2)).getStructTree();
+    const tree = await (await doc.getPage(1)).getStructTree();
     const roles: string[] = [];
     const walk = (n: { role?: string; children?: unknown[] }) => { if (n.role) roles.push(n.role); for (const c of n.children ?? []) walk(c as typeof n); };
     walk(tree as never);

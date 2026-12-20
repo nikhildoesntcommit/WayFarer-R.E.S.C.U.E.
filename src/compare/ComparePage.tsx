@@ -67,8 +67,8 @@ export function ComparePage() {
   const rb = b.result;
   const notOut = (r: typeof ra) => (r.casualties + r.remaining) / Math.max(1, r.runs);
   const rows: [string, number, number, (v: number) => string][] = [
-    ['Last out, 95 of 100 trials', ra.p95, rb.p95, fmtT],
-    ['Last out, median trial', ra.p50, rb.p50, fmtT],
+    ['Usual time', ra.p50, rb.p50, fmtT],
+    ['Worst case', ra.p95, rb.p95, fmtT],
     ['95 % of people out by', ra.t95People ?? NaN, rb.t95People ?? NaN, fmtT],
     ['People not out, per trial', notOut(ra), notOut(rb), (v) => v.toFixed(1)],
     ['Mean time lost waiting, per person', ra.timeSplit?.delayed ?? NaN, rb.timeSplit?.delayed ?? NaN, fmtT],

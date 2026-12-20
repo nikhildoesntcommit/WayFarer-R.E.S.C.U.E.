@@ -3,7 +3,6 @@ import { makeRoomPlan } from '../../engine/__tests__/helpers';
 import type { MapScenario, Plan, SimulationResult } from '../../types';
 import { runMonteCarloSync } from '../../engine/pipeline';
 import { applyAction, evaluateWhatIf } from '../findings';
-import { situationSummary } from '../summary';
 import { generateFindings } from '../rules';
 
 function baseResult(over: Partial<SimulationResult> = {}): SimulationResult {
@@ -88,44 +87,5 @@ describe('what-if', () => {
     expect(out.after.exitUtilisation['exit-B']!).toBeGreaterThan(out.before.exitUtilisation['exit-B']!);
     const widened = applyAction(crowded, { kind: 'widen_exit', doorId: 'exit-A', newWidthM: 1.2 });
     expect(widened.doors.find((d) => d.id === 'exit-A')!.widthM).toBe(1.2);
-  });
-});
-
-describe('situation summary', () => {
-  it('the summary is written from the run: a single dominant exit and a queue read differently from a balanced room', () => {
-    const balanced = situationSummary(baseResult(), [], null, null);
-    const skewed = situationSummary(baseResult({
-      exitUtilisation: { 'exit-A': 0.9, 'exit-B': 0.1 }, exitQueueTimes: { 'exit-A': 40, 'exit-B': 1 }, p95: 120,
-    }), [], null, null);
-    expect(balanced.headline).toContain('300');
-    expect(balanced.points.join(' ')).toContain('share the crowd fairly evenly');
-    expect(skewed.points.join(' ')).toMatch(/Queues set the time/);
-    expect(skewed.points.join(' ')).toContain('90%');
-    expect(balanced.points.join(' ')).not.toEqual(skewed.points.join(' '));
-  });
-  it('a lost crowd is reported as lost, not as a success', () => {
-    const s = situationSummary(baseResult({ casualties: 200 * 20, evacuated: 200 * 280 }), [], null, null);
-    expect(s.headline).toMatch(/on average 20 are lost/);
-  });
-});
-
-describe('evidence is readable', () => {
-  it('every finding category renders plain-language evidence with no data-structure syntax', async () => {
-    const { describeEvidence } = await import('../evidence');
-    const r = baseResult({
-      exitLoads: { 'exit-A': 216, 'exit-B': 30 }, exitUtilisation: { 'exit-A': 0.72, 'exit-B': 0.1 },
-      exitQueueTimes: { 'exit-A': 252, 'exit-B': 1 }, exitQueueMaxTimes: { 'exit-A': 150, 'exit-B': 10 },
-      bottleneckSeconds: 24, bottleneckCell: { row: 5, col: 6 }, peakDensity: 4.6, unreachable: ['zone-1'],
-      clusterExitShare: { 'zone-1': { 'exit-A': 0.72, 'exit-B': 0.1 } },
-    });
-    const findings = generateFindings(r, plan, null);
-    expect(findings.length).toBeGreaterThan(2);
-    for (const f of findings) {
-      const v = describeEvidence(f, { runs: 200 });
-      const text = [v.summary, v.basis, ...v.rows.flatMap((x) => [x.label, x.value, x.hint ?? ''])].join(' | ');
-      expect(text, f.id).not.toMatch(/[{}[\]"]|undefined|NaN|\[object/);
-      expect(v.summary.length, f.id).toBeGreaterThan(20);
-      expect(v.rows.length, f.id).toBeGreaterThan(0);
-    }
   });
 });

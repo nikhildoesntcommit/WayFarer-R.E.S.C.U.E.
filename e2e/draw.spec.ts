@@ -13,7 +13,7 @@ test('draw a room, simulate 200 trials, read results', async ({ page }) => {
   const p95 = Number(await page.getByTestId('p95').innerText().then((t) => t.replace(/[^0-9.]/g, '')));
   expect(p95).toBeGreaterThan(5);
   expect(p95).toBeLessThan(1200);
-  await expect(page.getByText('Findings', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('measures')).toBeVisible();
   await page.screenshot({ path: 'test-results/screens/results-draw.png' });
 });
 

@@ -1,5 +1,6 @@
-import { RESPONSE_PRESETS } from '../constants';
 import { buildSimContext } from '../engine/agents';
+import { roomReactionS, spaceAreas } from '../engine/reaction';
+import { spacesOf } from '../engine/spaces';
 import type { Plan } from '../types';
 import { polygonCentroid } from '../utils/geo';
 
@@ -23,6 +24,9 @@ export function planFeatures(plan: Plan): number[] | null {
   if (ctx.exitIds.length === 0 || ctx.totalPeople <= 0) return null;
   const T0 = ctx.hazards.epochs[0]!.T;
   const times: { t: number; w: number }[] = [];
+  const areas = spaceAreas(ctx.grid);
+  const { spaceOf } = spacesOf(ctx.grid);
+  let reaction = 0;
   let vulnerable = 0;
   let people = 0;
   for (const cl of ctx.clusters) {
@@ -32,6 +36,7 @@ export function planFeatures(plan: Plan): number[] | null {
       let best = Infinity;
       for (let e = 0; e < T0.length; e++) best = Math.min(best, T0[e]![c]!);
       if (Number.isFinite(best)) times.push({ t: best, w });
+      reaction += w * roomReactionS(plan.response, areas[spaceOf[c]!] ?? 0);
     }
     vulnerable += cl.people * (1 - (cl.mix.adult ?? 1));
     people += cl.people;
@@ -67,6 +72,6 @@ export function planFeatures(plan: Plan): number[] | null {
   return [
     Math.log(Math.max(1, ctx.totalPeople)), mean, p90, capacity, ctx.totalPeople / Math.max(1e-6, capacity), ctx.exitIds.length,
     plan.alarmTimeSeconds, fire ? 1 : 0, fireToExit, fireToPeople, people > 0 ? vulnerable / people : 0,
-    RESPONSE_PRESETS[plan.response ?? 'typical'].median,
+    people > 0 ? reaction / people : 0,
   ];
 }

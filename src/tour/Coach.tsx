@@ -56,9 +56,9 @@ export function Coach() {
         );
       case 'read':
         return pathname === '/results' ? (
-          <p>The large figure is when the last person is usually out. Under Findings, press <strong>Why? Show the evidence</strong>.</p>
+          <p>The large figure is when the last person is usually out. Further down, under Look closer, press <strong>Replay</strong>.</p>
         ) : (
-          <p>Go back to the results and press <strong>Why? Show the evidence</strong> on a finding.</p>
+          <p>Go back to the results and press <strong>Replay</strong> under Look closer.</p>
         );
       case 'change':
         return <p>Press <strong>What-if</strong> and choose a change. The same people leave again, through the changed building.</p>;
@@ -76,7 +76,7 @@ export function Coach() {
     <aside className={`coach${pathname === '/mark' || pathname === '/draw' ? ' coach-top' : ''}`} aria-label="Guided tour" aria-live="polite" data-testid="tour" data-step={state.step}>
       <p className="coach-title">
         {n >= 0 ? <span className="coach-count">Step {n + 1} of {NUMBERED.length}</span> : null}
-        {['Open a building', 'Run it', 'Read a finding', 'Try a change', 'Done'][TOUR_STEPS.indexOf(state.step)]}
+        {['Open a building', 'Run it', 'Watch it back', 'Try a change', 'Done'][TOUR_STEPS.indexOf(state.step)]}
       </p>
       {body}
       {state.step !== 'done' ? <button className="linklike small coach-skip" onClick={skip} data-testid="tour-end">End the tour</button> : null}

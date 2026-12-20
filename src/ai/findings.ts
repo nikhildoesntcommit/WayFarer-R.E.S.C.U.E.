@@ -1,10 +1,9 @@
 import { peopleSources } from '../utils/sources';
-import { FINDINGS } from '../constants';
 import { runMonteCarlo } from '../engine/montecarlo';
 import type { ProgressInfo } from '../engine/pipeline';
 import type { Finding, FindingAction, Plan, SimulationResult } from '../types';
 import { dist } from '../utils/geo';
-import { generateFindings } from './rules';
+import { exitLabels, generateFindings } from './rules';
 
 export { generateFindings };
 
@@ -59,15 +58,15 @@ export function applyAction(plan: Plan, action: FindingAction): Plan {
 export function describeAction(action: FindingAction, plan: Plan | null): string {
   switch (action.kind) {
     case 'widen_exit':
-      return `Widen the exit to ${action.newWidthM.toFixed(2)} m (×${FINDINGS.widenFactor}).`;
+      return `Widen ${exitLabels(plan)[action.doorId] ?? 'the exit'} to ${action.newWidthM.toFixed(2)} m`;
     case 'reassign_cluster': {
       const c = (plan ? peopleSources(plan) : []).find((x) => x.id === action.clusterId);
-      return `Send ${c?.label ?? 'the zone'} to the other exit.`;
+      return `Send ${c?.label ?? 'the zone'} to the other exit`;
     }
     case 'add_exit':
-      return `Add a ${action.door.widthM.toFixed(1)} m exit on the nearest wall.`;
+      return `Add a ${action.door.widthM.toFixed(1)} m exit on the nearest wall`;
     case 'reassign_shelter':
-      return `Redirect ${action.people.toLocaleString('en-IN')} people to the alternate shelter.`;
+      return `Redirect ${action.people.toLocaleString('en-IN')} people to the other shelter`;
   }
 }
 

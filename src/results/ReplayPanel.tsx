@@ -26,15 +26,15 @@ const KIND_COLOURS = ['#2a78d6', '#eb6834', '#6250d6', '#008300'];
 const SPEEDS = [1, 2, 4, 8, 16, 32];
 
 /**
- * RES-04. Any trial of the stored result, replayed from its seed: play, pause, scrub, speed; the typical, quickest or
- * slowest trial, or any by number; people coloured by what they are doing, by kind, by the exit they leave by, or by how
+ * RES-04. A run of the stored result, replayed from its seed: play, pause, scrub, speed; the usual run
+ * or the worst case; people coloured by what they are doing, by kind, by the exit they leave by, or by how
  * long they have been held up; one person can be followed (tap them, or type their number), with their path so far.
  */
 export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationResult }) {
   const seed = result.manifest?.seed ?? plan.masterSeed;
   const table = useMemo(() => trialTable(result), [result]);
   const trialIdx = useMemo(() => (table ? column(table, 'trial') : Array.from({ length: result.runs }, (_, k) => k)), [table, result.runs]);
-  const picks = useMemo(() => (table ? pickTrials(column(table, 'lastOut')) : { typical: 0, best: 0, worst: 0 }), [table]);
+  const picks = useMemo(() => (table ? pickTrials(column(table, 'lastOut')) : { typical: 0, worst: 0 }), [table]);
   const [row, setRow] = useState(picks.typical);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +163,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     scaleBar(g);
   };
 
-  const flatReplay = <PlanCanvas ref={canvas} paint={paint} handlers={{ onDown: pickAt }} initialFit={plan.buildingPerimeterWorld} cursor="pointer" ariaLabel={`Replay of trial ${row + 1}. Tap a person to follow them.`} />;
+  const flatReplay = <PlanCanvas ref={canvas} paint={paint} handlers={{ onDown: pickAt }} initialFit={plan.buildingPerimeterWorld} cursor="pointer" ariaLabel={`Replay. Tap a person to follow them.`} />;
   let out = 0;
   if (f) for (const s of f.status) if (s === 3) out++;
   const kindsPresent = replay ? [...new Set(Array.from(replay.kinds))].sort() : [];
@@ -174,28 +174,26 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     const outAt = replay.trace.find((q) => q.status[follow] === 3)?.t;
     const held = delaySoFar(replay.trace.slice(0, frame + 1))[frame]?.[follow] ?? 0;
     followText = `Person ${follow + 1}, ${KIND_WORDS[replay.kinds[follow] ?? 0]}: ${STATUS_WORDS[f.status[follow]!] ?? 'inside'}; held up ${Math.round(held)} s so far; `
-      + (outAt !== undefined ? `leaves by ${exitName(replay.exits[follow]!)} after ${Math.round(outAt)} s.` : 'does not get out in this trial.');
+      + (outAt !== undefined ? `leaves by ${exitName(replay.exits[follow]!)} after ${Math.round(outAt)} s.` : 'does not get out.');
   }
 
   return (
-    <section className="replay" aria-label="Replay a trial" data-testid="replay">
-      <div className="seg" role="group" aria-label="Which trial">
-        <button className={`btn small ${row === picks.typical ? 'active' : ''}`} onClick={() => setRow(picks.typical)} data-testid="replay-typical">Typical</button>
-        <button className={`btn small ${row === picks.best ? 'active' : ''}`} onClick={() => setRow(picks.best)}>Quickest</button>
-        <button className={`btn small ${row === picks.worst ? 'active' : ''}`} onClick={() => setRow(picks.worst)} data-testid="replay-worst">Slowest</button>
-        <label className="inline">Trial <input type="number" min={1} max={result.runs} value={row + 1} onChange={(e) => setRow(Math.max(0, Math.min(result.runs - 1, Number(e.target.value) - 1 || 0)))} style={{ width: '4.5em' }} /> of {result.runs}</label>
+    <section className="replay" aria-label="Replay" data-testid="replay">
+      <div className="seg" role="group" aria-label="Which run">
+        <button className={`btn small ${row === picks.typical ? 'active' : ''}`} onClick={() => setRow(picks.typical)} data-testid="replay-typical">Usual</button>
+        <button className={`btn small ${row === picks.worst ? 'active' : ''}`} onClick={() => setRow(picks.worst)} data-testid="replay-worst">Worst case</button>
         <ViewSwitch mode={view} onChange={setView} testId="replay-view" />
       </div>
       <div className="replay-canvas">
         {view === '3d'
-          ? <View3D plan={plan} sceneRef={scene3d} overlay={overlay3d} onReady={() => setSceneReady((k) => k + 1)} ariaLabel={`Replay of trial ${row + 1} in 3-D`} fallback={flatReplay} />
+          ? <View3D plan={plan} sceneRef={scene3d} overlay={overlay3d} onReady={() => setSceneReady((k) => k + 1)} ariaLabel={"Replay in 3-D"} fallback={flatReplay} />
           : flatReplay}
       </div>
-      {error ? <p className="danger" role="alert">{error}</p> : !replay ? <p className="muted" role="status">Re-running trial {row + 1} from its seed…</p> : (
+      {error ? <p className="danger" role="alert">{error}</p> : !replay ? <p className="muted" role="status">Getting the replay ready…</p> : (
         <div className="replay-controls">
           <button className="btn small" onClick={() => setPlaying((p) => !p)} data-testid="replay-play">{playing ? 'Pause' : 'Play'}</button>
           <input
-            type="range" min={0} max={endS} step={0.1} value={now} aria-label="Time in the trial" data-testid="replay-scrub"
+            type="range" min={0} max={endS} step={0.1} value={now} aria-label="Time" data-testid="replay-scrub"
             onChange={(e) => { setPlaying(false); setNow(Number(e.target.value)); }} style={{ flex: 1 }}
           />
           <span className="num" data-testid="replay-clock">{Math.round(now)} s, {out} of {f?.status.length ?? 0} out</span>

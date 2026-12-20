@@ -53,7 +53,7 @@ test('the outline alone: a room built, a door added, people placed and the plan 
   await page.getByTestId('next').focus();
   await page.keyboard.press('Enter');
   await toResults(page, 180_000);
-  await expect(page.getByText(/everyone out|evacuat/i).first()).toBeVisible();
+  await expect(page.getByTestId('hero-typical')).toBeVisible();
 });
 
 test('the canvas can be walked by keyboard: ] and [ select each object in turn and say what it is (EDIT-21)', async ({ page }) => {

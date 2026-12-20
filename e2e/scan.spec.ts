@@ -74,6 +74,6 @@ test.describe('a phone', () => {
     await page.getByTestId('setup-simulate').click();
     await toResults(page);
     // two people in a small room are out in well under a minute and a half, even on a slow day
-    await expect(page.getByTestId('result-hero')).toContainText(/usually out after\s*\d\d\s*s/);
+    await expect(page.getByTestId('result-hero')).toContainText(/usually out after\s*\d+\s*s/);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * DOC-01. The first-run guided project: open an example building, run it, read one finding, try one change. It can be
+ * DOC-01. The first-run guided project: open an example building, run it, watch it back, try one change. It can be
  * skipped at any point and replayed from Home or Help. Its state is kept on this device only (localStorage); nothing
  * about it is sent anywhere.
  *
@@ -20,7 +20,7 @@ export const TOUR_TEMPLATE = 'classroom-block';
 const KEY = 'wayfarer.tour.v1';
 const CHANGE = 'wayfarer-tour';
 /** What the screens report. */
-export type TourEvent = 'evidence' | 'whatif-outcome' | 'state';
+export type TourEvent = 'replay' | 'whatif-outcome' | 'state';
 
 export function readTour(): TourState {
   try {
@@ -41,7 +41,7 @@ export function writeTour(s: TourState): void {
   tourEvent('state');
 }
 
-/** Called by the screens: the person opened a finding's evidence, or a What-if comparison finished. */
+/** Called by the screens: the person opened the replay, or a What-if comparison finished. */
 export function tourEvent(name: TourEvent): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent<TourEvent>(CHANGE, { detail: name }));
@@ -67,7 +67,7 @@ export function advance(step: TourStep, at: { path: string; hasPlan: boolean; ha
     case 'run':
       return at.path === '/results' && at.hasResult ? 'read' : step;
     case 'read':
-      return at.event === 'evidence' ? 'change' : step;
+      return at.event === 'replay' ? 'change' : step;
     case 'change':
       return at.event === 'whatif-outcome' ? 'done' : step;
     case 'done':

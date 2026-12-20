@@ -10,7 +10,6 @@ import { DisasterSetup } from './map/DisasterSetup';
 import { MapSimulateStage } from './map/MapSimulateStage';
 import { SimulationStage } from './simulation/SimulationStage';
 import { ResultsStage } from './results/ResultsStage';
-import { ReportStage } from './report/ReportStage';
 import { DiagnosticsPage } from './diagnostics/DiagnosticsPage';
 import { ProjectPage } from './library/ProjectPage';
 import { ComparePage } from './compare/ComparePage';
@@ -41,7 +40,8 @@ export function AppRoutes() {
       <Route path="/simulate" element={<SimulationStage />} />
       <Route path="/results" element={<ResultsStage />} />
       <Route path="/whatif" element={<ResultsStage whatIfOpen />} />
-      <Route path="/report" element={<ReportStage />} />
+      {/* the report is the results page now; links to it still arrive */}
+      <Route path="/report" element={<Navigate to="/results" replace />} />
       <Route path="/diagnostics" element={<DiagnosticsPage />} />
       <Route path="/project/:id" element={<ProjectPage />} />
       <Route path="/compare" element={<ComparePage />} />

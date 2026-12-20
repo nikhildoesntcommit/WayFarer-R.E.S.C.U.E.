@@ -73,7 +73,7 @@ test('editor: room tool, typed wall length, furniture rows, undo and redo, whole
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 90_000);
-  await expect(page.getByTestId('range')).toBeVisible();
+  await expect(page.getByTestId('measures')).toBeVisible();
   await page.screenshot({ path: 'test-results/screens/editor-results.png', fullPage: true });
 });
 
@@ -458,18 +458,16 @@ test('notes: text, dimension, arrow, title block and north arrow, printed with t
   await tapWorld(page, canvas, 5, 8);
   await page.getByTestId('note-edit').fill('Chemistry store (locked)');
   await page.getByTestId('note-edit').press('Enter');
-  // run it and open the report: the plan it prints carries the notes
+  // run it: the saved report carries the notes
   await page.getByTestId('layer-people').click();
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 120_000);
-  await page.getByTestId('open-report').click();
-  await page.waitForURL('**/report');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-json').click()]);
   const json = await (await import('node:fs/promises')).readFile((await download.path())!, 'utf8');
   expect(json).toContain('Chemistry store (locked)');
   expect(json).toContain('Main exit');
   expect(json).toMatch(/"northDeg":\s*20/);
-  await page.locator('.report-map canvas').first().screenshot({ path: 'test-results/screens/report-notes.png' });
+  await page.locator('.results-map canvas').first().screenshot({ path: 'test-results/screens/report-notes.png' });
 });
 
 test('pictures: a phone photo of a wall-mounted plan is squared up and calibrated in three steps (EDIT-18)', async ({ page }, info) => {

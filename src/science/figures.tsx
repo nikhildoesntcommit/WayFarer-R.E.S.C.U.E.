@@ -1,5 +1,6 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from 'react';
-import { FIRE, RESPONSE_PRESETS, type ResponsePreset } from '../constants';
+import { FIRE, RESPONSE_PRESETS, UNCERTAINTY, type ResponsePreset } from '../constants';
+import { roomReactionS } from '../engine/reaction';
 import { fillRooms, flameRadius, heatRelease } from '../engine/fire';
 import { doorFlow, useExperiment, useTrials, VARIANTS, weidmann } from './experiment';
 
@@ -160,27 +161,30 @@ export function DoorFigure({ n }: { n: number }) {
 
 export function ReactionFigure({ n }: { n: number }) {
   const [p, setP] = useState<Exclude<ResponsePreset, 'immediate'>>('typical');
-  const W = 420, H = 180, B = 30, MAX = 150;
+  const [area, setArea] = useState(48);
+  const W = 420, H = 180, B = 30, MAX = 40;
   const X = (t: number) => 10 + (t / MAX) * (W - 20);
-  // a room's delay (its own spread) times the building's factor, as one lognormal
-  const dens = (t: number, k: typeof p) => { const { median, sigma } = RESPONSE_PRESETS[k]; const s = Math.hypot(sigma, 0.4); return Math.exp(-(Math.log(t / median) ** 2) / (2 * s * s)) / (t * s * Math.sqrt(2 * Math.PI)); };
   const keys = ['drilled', 'typical', 'slow'] as const;
-  const top = Math.max(...Array.from({ length: 150 }, (_, i) => dens(i + 1, 'drilled')));
-  const d = (k: typeof p) => Array.from({ length: 150 }, (_, i) => `${i ? 'L' : 'M'}${X(i + 1).toFixed(1)},${(H - B - (dens(i + 1, k) / top) * (H - B - 16)).toFixed(1)}`).join('');
-  const { median, sigma, detail } = RESPONSE_PRESETS[p];
-  const s = Math.hypot(sigma, 0.4);
+  // a room's delay (its own spread) times the building's factor, as one lognormal
+  const spread = (k: typeof p) => Math.hypot(RESPONSE_PRESETS[k].sigma, UNCERTAINTY.preMovementSigma);
+  const at = (i: number) => (i + 1) / 5;
+  const dens = (t: number, k: typeof p) => { const s = spread(k); return Math.exp(-(Math.log(t / roomReactionS(k, area)) ** 2) / (2 * s * s)) / (t * s * Math.sqrt(2 * Math.PI)); };
+  const d = (k: typeof p) => { const top = Math.max(...Array.from({ length: MAX * 5 }, (_, i) => dens(at(i), k))); return Array.from({ length: MAX * 5 }, (_, i) => `${i ? 'L' : 'M'}${X(at(i)).toFixed(1)},${(H - B - (dens(at(i), k) / top) * (H - B - 26)).toFixed(1)}`).join(''); };
+  const median = roomReactionS(p, area), s = spread(p);
+  const one = (t: number) => `${t.toFixed(1)} s`;
   return (
-    <Figure n={n} caption="How long a room takes to start leaving, for three kinds of crowd.">
+    <Figure n={n} caption="How long a room takes to start leaving, for three kinds of crowd and any size of room.">
       <div className="seg" role="group" aria-label="Kind of crowd">{keys.map((k) => <button key={k} type="button" className={`btn small${k === p ? ' active' : ''}`} aria-pressed={k === p} onClick={() => setP(k)}>{RESPONSE_PRESETS[k].label}</button>)}</div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${RESPONSE_PRESETS[p].label}: median ${median} seconds`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${RESPONSE_PRESETS[p].label}, ${area} square metres: median ${one(median)}`}>
         <line x1="10" x2={W - 10} y1={H - B} y2={H - B} stroke={RULE} />
-        {[0, 30, 60, 90, 120, 150].map((t) => <text key={t} x={X(t)} y={H - B + 16} textAnchor={t === 0 ? 'start' : t === 150 ? 'end' : 'middle'} fontSize="12" fill={SOFT}>{t} s</text>)}
+        {[0, 10, 20, 30, 40].map((t) => <text key={t} x={X(t)} y={H - B + 16} textAnchor={t === 0 ? 'start' : t === MAX ? 'end' : 'middle'} fontSize="12" fill={SOFT}>{t} s</text>)}
         {keys.filter((k) => k !== p).map((k) => <path key={k} d={d(k)} fill="none" stroke={RULE} strokeWidth="2.5" />)}
-        <path d={`${d(p)}L${X(150)},${H - B}L${X(1)},${H - B}Z`} fill={YELLOW} opacity="0.35" />
+        <path d={`${d(p)}L${X(MAX)},${H - B}L${X(0.2)},${H - B}Z`} fill={YELLOW} opacity="0.35" />
         <path d={d(p)} fill="none" stroke={INK} strokeWidth="3" />
-        <line x1={X(median)} x2={X(median)} y1="10" y2={H - B} stroke={BLUE} strokeDasharray="4 4" /><text x={X(median) + 5} y="18" fontSize="12" fill={BLUE}>median {median} s</text>
+        <line x1={X(median)} x2={X(median)} y1="10" y2={H - B} stroke={BLUE} strokeDasharray="4 4" /><text x={X(median) + 5} y="18" fontSize="12" fill={BLUE}>median {one(median)}</text>
       </svg>
-      <p className="sci-read">{detail}. Nine rooms in ten start between <strong>{secs(median * Math.exp(-1.645 * s))}</strong> and <strong>{secs(median * Math.exp(1.645 * s))}</strong>.</p>
+      <Slider label="Floor area" value={area} min={10} max={1200} step={10} set={setArea} show={`${area} m²`} />
+      <p className="sci-read">{RESPONSE_PRESETS[p].detail}. Nine rooms in ten start between <strong>{one(median * Math.exp(-1.645 * s))}</strong> and <strong>{one(median * Math.exp(1.645 * s))}</strong>.</p>
     </Figure>
   );
 }

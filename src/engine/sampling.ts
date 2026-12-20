@@ -6,6 +6,7 @@ import { deriveSeed, SeededRandom } from '../utils/seeds';
 import { fieldAt } from './fields';
 import { moveBlocked } from './geometry';
 import { cellOfPoint } from './grid';
+import { roomReactionS, spaceAreas } from './reaction';
 import { spacesOf } from './spaces';
 import type { AgentSample, AgentSampling, SimContext, SimOptions, TrialParams } from './simTypes';
 
@@ -128,8 +129,11 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
   // One reaction time per room and trial, from a stream of its own, so that a change elsewhere leaves a room's draw alone.
   const rooms = spacesOf(grid);
   const roomStream = Math.floor(rng.next() * 4294967296);
-  const roomDelay = Array.from({ length: rooms.count + 1 }, (_, s) =>
-    (response.median > 0 ? new SeededRandom(deriveSeed(roomStream, s)).lognormalCapped(response.median, response.sigma, PRE_MOVEMENT.tailZ) * params.preMovement : 0));
+  const areas = spaceAreas(grid);
+  const roomDelay = Array.from({ length: rooms.count + 1 }, (_, s) => { // entry s is space s - 1; entry 0 is for anywhere that is in no space
+    const median = roomReactionS(plan.response, areas[s - 1] ?? 0);
+    return median > 0 ? new SeededRandom(deriveSeed(roomStream, s)).lognormalCapped(median, response.sigma, PRE_MOVEMENT.tailZ) * params.preMovement : 0;
+  });
   const T0 = ctx.hazards.epochs[0]!.T;
   const m = grid.metresPerCell;
   const out: AgentSample = [];

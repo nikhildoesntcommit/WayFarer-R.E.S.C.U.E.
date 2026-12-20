@@ -175,7 +175,7 @@ export function SimulationStage() {
               <span className="label">Usual time</span> <Info topic="sim.p50" /> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}
             </span>
             <span className="row">
-              <span className="label">One in twenty</span> <Info topic="sim.p95" /> {progress && Number.isFinite(progress.p95) ? <Num v={progress.p95} unit="s" digits={0} className="roll" key={`b${progress.completed}`} /> : '—'}
+              <span className="label">Worst case</span> <Info topic="sim.p95" /> {progress && Number.isFinite(progress.p95) ? <Num v={progress.p95} unit="s" digits={0} className="roll" key={`b${progress.completed}`} /> : '—'}
             </span>
           </div>
         </div>

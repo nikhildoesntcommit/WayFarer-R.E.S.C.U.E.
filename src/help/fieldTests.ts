@@ -3,7 +3,9 @@
  * figures under `predicted` in field-tests.json are the app's own answers (`npm run field:predict` writes them); nothing in
  * this file is a measurement.
  */
+import { RESPONSE_PRESETS, UNCERTAINTY } from '../constants';
 import { buildSimContext } from '../engine/agents';
+import { roomReactionS } from '../engine/reaction';
 import { runTrial } from '../engine/pipeline';
 import { buildFromSpec, type TemplateSpec } from '../templates/catalogue';
 import type { GroupMix, Plan } from '../types';
@@ -100,15 +102,15 @@ const band = (v: number[]): Prediction => {
 /** The app's answers: for each test a typical value and the range that holds nine results in ten. */
 export function predict(trials = 200): Record<FieldTest['id'], Prediction> {
   const times = (plan: Plan, f: (t: number[]) => number) => { const ctx = buildSimContext(plan); return band(Array.from({ length: trials }, (_, k) => f([...runTrial(ctx, plan.masterSeed, k, { trace: false }).evacuationTimes].sort((a, b) => a - b)))); };
-  // walking: 10 m at a speed drawn from the adult distribution (mean 1.34, sd 0.26 m/s); reaction: the median of the
-  // "typical" preset with the spread between rooms (0.3) and between buildings (0.4) together
-  const z = 1.645, r = (x: number) => Math.round(x * 10) / 10, spread = Math.exp(z * Math.hypot(0.3, 0.4));
+  // walking: 10 m at a speed drawn from the adult distribution (mean 1.34, sd 0.26 m/s); reaction: the "typical"
+  // delay of the classroom above, with the spread between rooms and between buildings together
+  const z = 1.645, r = (x: number) => Math.round(x * 10) / 10, spread = Math.exp(z * Math.hypot(RESPONSE_PRESETS.typical.sigma, UNCERTAINTY.preMovementSigma)), room = roomReactionS('typical', 48);
   return {
     walk: { typical: r(10 / 1.34), low: r(10 / (1.34 + z * 0.26)), high: r(10 / (1.34 - z * 0.26)) },
     door: times(crowdAtDoor(), (t) => t[t.length - 1]! - t[0]!),
     class: times(classroom(false), (t) => t[t.length - 1]!),
     'class-two': times(classroom(true), (t) => t[t.length - 1]!),
-    reaction: { typical: 18, low: r(18 / spread), high: r(18 * spread) },
+    reaction: { typical: r(room), low: r(room / spread), high: r(room * spread) },
     // an aim one degree out, phone 1.4 m up, corner 4 m away: (h² + d²)/h × 1° = 0.22 m at each end of the wall
     scan: { typical: 0, low: -0.3, high: 0.3 },
     // not a forecast: a perfect count

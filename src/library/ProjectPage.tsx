@@ -101,7 +101,7 @@ export function ProjectPage() {
           <table className="data scenarios" data-testid="scenario-matrix">
             <thead>
               <tr>
-                <th scope="col">Compare</th><th scope="col">Scenario</th><th scope="col">Last out (95 of 100)</th><th scope="col">Median</th>
+                <th scope="col">Compare</th><th scope="col">Scenario</th><th scope="col">Worst case</th><th scope="col">Usual time</th>
                 <th scope="col">Not out per trial</th><th scope="col">Trials</th><th scope="col">Result</th><th scope="col">Actions</th>
               </tr>
             </thead>

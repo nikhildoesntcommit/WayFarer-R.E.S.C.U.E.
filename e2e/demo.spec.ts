@@ -20,10 +20,8 @@ async function templateToReport(page: Page): Promise<void> {
   await toResults(page, 120_000);
   await page.waitForURL('**/results');
   await expect(page.getByTestId('p95')).toHaveText(/\d/);
-  await expect(page.getByTestId('indicators')).toBeVisible();
+  await expect(page.getByTestId('measures')).toBeVisible();
   await expect(page.getByTestId('workspace')).toBeVisible();
-  await page.getByTestId('open-report').click();
-  await page.waitForURL('**/report');
   await expect(page.getByTestId('report-fingerprint')).toContainText('Plan fingerprint');
   await expect(page.getByTestId('report-scan')).toHaveCount(0); // a drawn template has no capture appendix
 }
@@ -51,9 +49,8 @@ test.describe('demo flow', () => {
     await page.waitForURL('**/results');
     await expect(page.getByTestId('p95')).toHaveText(/\d/);
     // SCAN-09: the report says how the room was captured, and that this one was not a real measurement
-    await page.getByTestId('open-report').click();
-    await page.waitForURL('**/report');
     const appendix = page.getByTestId('report-scan');
+    await appendix.locator('summary').click();
     await expect(appendix).toContainText('Practice scan');
     await expect(appendix).toContainText('not a measurement of anything real');
     await expect(appendix).toContainText(/Coverage\s*\d+ % of the outline/);

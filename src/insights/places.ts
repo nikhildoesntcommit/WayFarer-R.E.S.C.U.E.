@@ -31,7 +31,7 @@ export const groupName = (label: string): string => (/\d/.test(label) ? label : 
 
 const toArea = (p: WorldPoint, poly: WorldPoint[]): number => Math.min(...poly.map((a, i) => closestOnSegment(p, a, poly[(i + 1) % poly.length]!).d));
 
-export function placesOf(plan: Plan, graph: SpaceGraph): Places {
+export function placesOf(plan: Plan, graph: Pick<SpaceGraph, 'spaces' | 'openings'>): Places {
   const exit = exitNames(plan);
   const door = openingLabels(plan, graph);
   const areas = peopleSources(plan).filter((a) => a.people > 0);

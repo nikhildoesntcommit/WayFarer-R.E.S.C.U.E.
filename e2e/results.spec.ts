@@ -1,19 +1,19 @@
 import { expect, test } from '@playwright/test';
 import { buildRoom, toResults } from './helpers';
 
-test('results workspace: curves, spread, doors, replay, tables, export and the why behind every number', async ({ page }) => {
+test('results: the answer, the measurements, curves, doors, replay, tables and export', async ({ page }) => {
   await buildRoom(page);
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 90_000);
   await page.waitForURL('**/results');
 
-  // RES-16: every figure in the key numbers has its why
-  const whys = page.locator('[data-testid^="why-"]');
-  expect(await whys.count()).toBeGreaterThanOrEqual(10);
-  await page.getByTestId('why-p95').locator('summary').click();
-  await expect(page.getByTestId('why-p95')).toContainText('Plan fingerprint');
-  await page.getByTestId('why-p95').locator('summary').click();
+  // one time, the worst case beside it, and the measurements; without the AI there is no text in its place
+  const seconds = async (id: string) => Number((await page.getByTestId(id).innerText()).replace(/[^0-9.]/g, ''));
+  expect(await seconds('p95')).toBeGreaterThanOrEqual(await seconds('hero-typical'));
+  await expect(page.getByTestId('m-exits')).toContainText('Exit A');
+  await expect(page.getByTestId('m-split')).toContainText('Waiting behind others');
+  await expect(page.getByTestId('insights')).toHaveCount(0);
 
   // RES-01: clearance curve with a readable crosshair and a table
   const chart = page.getByTestId('clearance-chart');
@@ -27,16 +27,6 @@ test('results workspace: curves, spread, doors, replay, tables, export and the w
   await page.getByTestId('curve-room').click();
   await expect(chart.locator('svg')).toBeVisible();
 
-  // RES-02, RES-03
-  await page.getByTestId('tab-spread').click();
-  await expect(page.getByTestId('hist-last')).toBeVisible();
-  // UQ-03, UQ-04, UQ-08: which unknown matters, the two bands, and what the worst trials share
-  await page.getByTestId('tab-unknowns').click();
-  await expect(page.getByTestId('tornado-table').locator('tbody tr')).toHaveCount(4);
-  await expect(page.getByTestId('band-knowledge')).toContainText(/s|min/);
-  await expect(page.getByTestId('band-variability')).toContainText(/s|min/);
-  await expect(page.getByTestId('uq-tail')).toContainText('slowest trials');
-  await expect(page.getByTestId('uq-panel')).not.toContainText(/exit-[a-z0-9]|area-[a-z0-9]|cluster-/);
   await page.getByTestId('tab-doors').click();
   await expect(page.getByTestId('door-chart')).toContainText('capacity');
 

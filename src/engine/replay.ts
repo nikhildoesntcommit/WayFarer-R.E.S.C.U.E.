@@ -21,12 +21,12 @@ export function delaySoFar(trace: TraceFrame[]): Float32Array[] {
   return out;
 }
 
-/** Which trial to show: the one nearest the median clearance time, the quickest, the slowest. */
-export function pickTrials(lastOut: ArrayLike<number>): { typical: number; best: number; worst: number } {
+/** Which trial to show: the usual one (the middle clearance time) and the worst case (only one run in twenty is slower). */
+export function pickTrials(lastOut: ArrayLike<number>): { typical: number; worst: number } {
   const idx = Array.from({ length: lastOut.length }, (_, k) => k).filter((k) => Number.isFinite(lastOut[k]!));
-  if (idx.length === 0) return { typical: 0, best: 0, worst: 0 };
+  if (idx.length === 0) return { typical: 0, worst: 0 };
   const sorted = [...idx].sort((a, b) => lastOut[a]! - lastOut[b]! || a - b);
-  return { typical: sorted[Math.floor((sorted.length - 1) / 2)]!, best: sorted[0]!, worst: sorted[sorted.length - 1]! };
+  return { typical: sorted[Math.floor((sorted.length - 1) / 2)]!, worst: sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * (sorted.length - 1)))]! };
 }
 
 /** Replay a trial in a worker (falls back to this thread where workers are not available, as in the unit tests). */

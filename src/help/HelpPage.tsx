@@ -83,7 +83,7 @@ function About() {
       <h2 id={sectionAnchor('privacy')}>Privacy</h2>
       <div data-testid="help-privacy">
         <p>There are no accounts, no tracking and no advertising. Plans and results stay in this browser. {CAMERA_PRIVACY}</p>
-        <p>After loading, the app goes online only when you ask it to download the optional language model that words the report.</p>
+        <p>After loading, the app goes online only if you choose to install the AI, which is one download. The AI then runs on your device.</p>
       </div>
 
       <h2>{INTENDED_USE.title}</h2>
@@ -103,8 +103,8 @@ function Guide() {
         <li>Make a plan: scan, draw, or choose a place on the map.</li>
         <li>Mark the exits, the people, and a fire if you want one.</li>
         <li>Simulate.</li>
-        <li>Read what went wrong, and test a change.</li>
-        <li>Save the report.</li>
+        <li>Read the results, and test a change.</li>
+        <li>Save them as a PDF.</li>
       </ol>
 
       <h2 id={sectionAnchor('scan')}>Scan a room</h2>
@@ -143,12 +143,12 @@ function Guide() {
 
       <h2 id={sectionAnchor('results')}>Read the results</h2>
       <dl>
-        <dt>The large time</dt><dd>When the last person is usually out. Half of the simulated evacuations finish sooner, half later (P50).</dd>
-        <dt>One in twenty</dt><dd>The time that 95 of 100 simulated evacuations beat (P95). Plan for this one.</dd>
+        <dt>The large time</dt><dd>When the last person is usually out. The building is emptied many times over, and this is the middle one.</dd>
+        <dt>Worst case</dt><dd>Only one time in twenty does it take longer than this. Plan for this one.</dd>
+        <dt>AI insights</dt><dd>Advice written for your building by a small AI on your device. It can be wrong, so the app compares its figures with the measurements and leaves out anything that does not match. Without it you still get every measurement.</dd>
         <dt>Crowd density</dt><dd>Above 3.5 people per square metre a crowd is dangerous.</dd>
-        <dt>Findings</dt><dd>What held people up, worst first. Open the evidence to see the figures.</dd>
+        <dt>Measurements</dt><dd>Where people waited, which exit they used, and who was last out.</dd>
         <dt>What-if</dt><dd>Runs the same people through a changed building, so any difference comes from the change.</dd>
-        <dt data-testid="help-two-kinds">Uncertainty</dt><dd>One band comes from not knowing your crowd exactly, and shrinks if you measure it. The other is chance, and does not.</dd>
       </dl>
 
       <h2 id={sectionAnchor('map')}>Use the map</h2>

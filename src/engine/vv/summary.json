@@ -45,7 +45,7 @@
    "kind": "analytical",
    "met": true,
    "expected": "distance below 0.036 (the 1-in-1,000 limit for 3000 draws); nobody later than the cut; about 1 % exactly at the cut",
-   "measured": "drilled: distance 0.015, latest 18 s (cut 18 s), 1.2 % at the cut; typical: distance 0.015, latest 36 s (cut 36 s), 1.2 % at the cut; slow: distance 0.015, latest 211 s (cut 211 s), 1.2 % at the cut; person: distance 0.021, latest 10 s (cut 10 s), 0.8 % at the cut"
+   "measured": "drilled: distance 0.015, latest 2 s (cut 2 s), 1.2 % at the cut; typical: distance 0.015, latest 4 s (cut 4 s), 1.2 % at the cut; slow: distance 0.015, latest 20 s (cut 20 s), 1.2 % at the cut; person: distance 0.021, latest 3 s (cut 3 s), 0.8 % at the cut"
   },
   {
    "id": "demographics",

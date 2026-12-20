@@ -33,8 +33,8 @@ describe('the guided tour (DOC-01)', () => {
     expect(advance('run', { ...at, path: '/results', hasPlan: true })).toBe('run'); // no result yet
     expect(advance('run', { ...at, path: '/results', hasPlan: true, hasResult: true })).toBe('read');
     expect(advance('read', { ...at, path: '/results', hasPlan: true, hasResult: true })).toBe('read');
-    expect(advance('read', { ...at, path: '/results', hasPlan: true, hasResult: true, event: 'evidence' })).toBe('change');
-    expect(advance('change', { ...at, path: '/results', hasPlan: true, hasResult: true, event: 'evidence' })).toBe('change');
+    expect(advance('read', { ...at, path: '/results', hasPlan: true, hasResult: true, event: 'replay' })).toBe('change');
+    expect(advance('change', { ...at, path: '/results', hasPlan: true, hasResult: true, event: 'replay' })).toBe('change');
     expect(advance('change', { ...at, path: '/results', hasPlan: true, hasResult: true, event: 'whatif-outcome' })).toBe('done');
     expect(advance('done', { ...at, event: 'whatif-outcome' })).toBe('done');
   });

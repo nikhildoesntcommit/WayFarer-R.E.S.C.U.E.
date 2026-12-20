@@ -19,7 +19,7 @@ test('hazard tools: block an exit and close a zone; the results separate trapped
   // with nobody able to move the preview is over at once and the app goes to the results by itself
   await toResults(page, 120_000);
   // everyone is trapped (no way out), nobody is merely "not finished", and nobody is counted dead: a closed zone is not a deadly one
-  await expect(page.getByTestId('trapped')).toHaveText(/40\.0/);
-  await expect(page.getByTestId('not-finished')).toHaveText(/0\.0/);
-  await expect(page.getByText('Nobody gets out', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('trapped')).toHaveText('40');
+  await expect(page.getByTestId('not-finished')).toHaveText('0');
+  await expect(page.getByText('40 of 40 people do not get out.')).toBeVisible();
 });

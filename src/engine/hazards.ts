@@ -3,6 +3,8 @@ import type { Hazard, Plan, WorldPoint } from '../types';
 import { pointInPolygon, polygonCentroid } from '../utils/geo';
 import { cellCentre, closeLinksAtDoors, type Grid } from './grid';
 import { fastMarchingFlat } from './fmm';
+import { hazardLeadS } from './reaction';
+import { spacesOf } from './spaces';
 import { buildFire, flameRadius, heatRadius, speedInSmoke, type FireHazard } from './fire';
 
 /**
@@ -53,6 +55,8 @@ export interface HazardRuntime {
   epochs: FieldEpoch[];
   zones: ZoneHazard[];
   fires: FireHazard[];
+  /** for each danger that can be seen: when it starts, and how many seconds sooner than the rest of the room somebody in this cell sets off */
+  seen: { activeAt: number; lead: Float32Array }[];
   /** time at which each blocked_exit hazard fires */
   blockedExitAt: Map<string, number>;
 }
@@ -78,6 +82,14 @@ export function baseSpeedField(grid: Grid): Float32Array {
     out[i] = WEIDMANN.v0 * c * (grid.speedFactor ? grid.speedFactor[i]! : 1);
   }
   return out;
+}
+
+/** The head start of the people close to a danger, by walking distance, in the room or rooms it is in. */
+function headStart(grid: Grid, inside: (cell: number) => boolean, dist: Float32Array): Float32Array {
+  const { spaceOf } = spacesOf(grid);
+  const rooms = new Set<number>();
+  for (let i = 0; i < spaceOf.length; i++) if (spaceOf[i]! >= 0 && inside(i)) rooms.add(spaceOf[i]!);
+  return Float32Array.from(dist, (d, i) => (rooms.has(spaceOf[i]!) ? hazardLeadS(d) : 0));
 }
 
 export interface HazardOptions {
@@ -216,7 +228,13 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     }
     epochs.push({ t, walk, blockedExits: blocked, lockedDoors: locked, T, Tchair, escape, slow, speed, links: open.links, diag: open.diag, chairLinks: chairOpen, narrowExits: chair?.narrowExits });
   }
-  return { epochs, zones, fires, blockedExitAt };
+  const seen: HazardRuntime['seen'] = fires.map((f) => ({ activeAt: f.activeAt, lead: headStart(grid, (i) => spacesOf(grid).spaceOf[i] === f.space, f.dist) }));
+  for (const z of zones) {
+    if (z.effect === 'slow') continue; // a slippery floor alarms nobody
+    const src = Array.from(z.mask.keys()).filter((i) => z.mask[i] && grid.walk[i]);
+    if (src.length) seen.push({ activeAt: z.activeAt, lead: headStart(grid, (i) => z.mask[i] === 1, fastMarchingFlat(grid.walk, rows, cols, src, 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag })) });
+  }
+  return { epochs, zones, fires, seen, blockedExitAt };
 }
 
 /** Just the fires of a plan (no routing fields): used to draw flames and smoke, and to say when each room fills. */

@@ -8,6 +8,7 @@ import { exportPlanJSON, initPersistence } from './persistence/db';
 import { useApp } from './store';
 import { downloadText } from './utils/download';
 import { Coach } from './tour/Coach';
+import { InstallAI } from './insights/InstallAI';
 
 /** Shown when the device refuses to store the plan (storage full, private mode): the work is still in this tab, and can be taken out as a file. */
 function SaveNotice() {
@@ -41,6 +42,7 @@ export function App() {
         </AppShell>
       </ErrorBoundary>
       <Coach />
+      <InstallAI />
     </>
   );
 }

@@ -29,9 +29,9 @@ test('a simulation worker that dies part-way is replaced and the run still compl
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await page.waitForURL('**/simulate');
   await toResults(page, 120_000);
-  // 200 trials, none lost and none counted twice; 40 people out in each
-  await expect(page.getByRole('row', { name: /Trials/ })).toContainText('200');
-  await expect(page.getByRole('row', { name: /^Evacuated/ })).toContainText('40.0');
+  // a whole number of batches, none lost and none counted twice; 40 people out in each run
+  await expect(page.getByTestId('report-fingerprint')).toContainText(/\b(?:40|60|80|1[02468]0|200) runs/);
+  await expect(page.getByTestId('result-hero')).toContainText('All 40 people get out.');
   await page.goto('/diagnostics');
   await expect(page.getByTestId('diag-log')).toContainText(/Simulation worker \d+ failed/);
 });

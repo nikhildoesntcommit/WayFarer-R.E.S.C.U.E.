@@ -131,7 +131,7 @@ describe('where each person\'s time went (ANL-01)', () => {
     for (let i = 0; i < result.completionTimes.length; i++) mean += result.completionTimes[i]!;
     mean /= result.completionTimes.length;
     expect(Math.abs(s.react + s.free + s.delayed - mean)).toBeLessThan(0.05);
-    expect(s.react).toBeGreaterThan(5);
+    expect(s.react).toBeGreaterThan(2);
     expect(result.maps!.delayS.length).toBe(result.heatmapRows * result.heatmapCols);
     expect(max(result.maps!.meanDensity)).toBeGreaterThan(1);
     expect(sum(result.losPersonSeconds!)).toBeGreaterThan(0);

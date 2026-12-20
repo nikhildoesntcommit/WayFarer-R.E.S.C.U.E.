@@ -17,6 +17,7 @@ import { dexp, dlog } from '../../utils/dmath';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext } from '../context';
 import { doorCapacity } from '../doors';
+import { roomReactionS, spaceAreas } from '../reaction';
 import { simulateRun } from '../run';
 import { sampleAgents } from '../sampling';
 import type { RunResult, SimOptions, TraceFrame } from '../simTypes';
@@ -128,8 +129,8 @@ export function assignedStarts(): { worstLateS: number; worstEarlyS: number; sta
 /** The reaction times the sampler draws against their stated distributions: the room's (one per trial), or a person's own. */
 export function preMovementDistribution(preset: ResponsePreset | 'person'): { n: number; ks: number; limit: number; maxS: number; capS: number; atCapShare: number } {
   const own = preset === 'person';
-  const { median, sigma } = own ? { median: PRE_MOVEMENT.personMedian, sigma: PRE_MOVEMENT.personSigma } : RESPONSE_PRESETS[preset];
   const ctx = buildSimContext(room8x5(own ? 10 : 1, own ? 'typical' : preset));
+  const { median, sigma } = own ? { median: PRE_MOVEMENT.personMedian, sigma: PRE_MOVEMENT.personSigma } : { median: roomReactionS(preset, spaceAreas(ctx.grid)[0]!), sigma: RESPONSE_PRESETS[preset].sigma };
   const xs: number[] = [];
   for (let seed = 1; seed <= (own ? 300 : 3000); seed++) {
     for (const a of sampleAgents(ctx, new SeededRandom(seed), { noGroups: true, noParamUncertainty: true })) xs.push(own ? a.ownDelay! : a.preMovementDelay - a.ownDelay!);
@@ -499,7 +500,7 @@ export const VV_CASES: VvCase[] = [
     id: 'premovement-distribution',
     title: 'Reaction times follow the stated distribution',
     kind: 'analytical',
-    setup: 'The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with its stated lognormal cut at the 99th percentile (Kolmogorov-Smirnov distance).',
+    setup: 'The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with the lognormal stated for a room of that size, cut at the 99th percentile (Kolmogorov-Smirnov distance).',
     run: () => {
       const rs = (['drilled', 'typical', 'slow', 'person'] as const).map((p) => ({ p, ...preMovementDistribution(p) }));
       const ok = rs.every((r) => r.ks < r.limit && r.maxS <= r.capS * (1 + 1e-9) && Math.abs(r.atCapShare - 0.01) < 0.006);
