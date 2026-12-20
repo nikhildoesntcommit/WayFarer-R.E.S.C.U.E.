@@ -9,6 +9,8 @@ import { useApp } from '../store';
 import { planHash } from '../uq/manifest';
 import { buildReport, reportJSON } from './generator';
 import './print.css';
+import { Insights } from './Insights';
+import { useInsights } from '../insights/useInsights';
 import { downloadText } from '../utils/download';
 import { scanQualityRows } from '../scan/scanInfo';
 import { ALL_SECTIONS, REPORT_SECTIONS, type ReportSection } from './pdfReport';
@@ -41,13 +43,25 @@ export function ReportStage() {
       .catch(() => setDataTier('unknown'));
   }, [result]);
 
+  // paper shows what the screen folds away
+  useEffect(() => {
+    const folded = () => [...document.querySelectorAll<HTMLDetailsElement>('.report-sheet details.report-figures')];
+    let opened: HTMLDetailsElement[] = [];
+    const before = () => { opened = folded().filter((d) => !d.open); opened.forEach((d) => { d.open = true; }); };
+    const after = () => { opened.forEach((d) => { d.open = false; }); };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
+  }, []);
+
   const seed = plan?.masterSeed ?? scenario?.masterSeed ?? 0;
   const analysis = useAnalysis(plan, result);
+  const insights = useInsights(plan, result, analysis, findings);
   const model = useMemo(() => (result ? buildReport({ plan, scenario, result, findings, seed, dataTier, analysis }) : null), [plan, scenario, result, findings, seed, dataTier, analysis]);
   if (!result || !model) return <div className="page"><p className="muted">Loading…</p></div>;
 
   const download = () => {
-    downloadText(`wayfarer-${(model.title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-seed${seed}.json`, reportJSON({ plan, scenario, result, findings, model }));
+    downloadText(`wayfarer-${(model.title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-seed${seed}.json`, reportJSON({ plan, scenario, result, findings, model, insights: insights.report }));
   };
 
   // REP-01: the PDF is made here, on the device; its code and fonts load only when asked for
@@ -57,7 +71,7 @@ export function ReportStage() {
     try {
       const [{ buildPdfReport }, { loadReportFonts }] = await Promise.all([import('./pdfReport'), import('./pdf/fonts')]);
       const fonts = await loadReportFonts();
-      const bytes = await buildPdfReport({ plan, scenario, result, findings, analysis, model, signoff, now: new Date(), sections: ALL_SECTIONS.filter((k) => sections.has(k)) }, fonts);
+      const bytes = await buildPdfReport({ plan, scenario, result, findings, analysis, model, insights: insights.on ? insights.report : undefined, signoff, now: new Date(), sections: ALL_SECTIONS.filter((k) => sections.has(k)) }, fonts);
       downloadText(`wayfarer-${(model.title || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-seed${seed}.pdf`, bytes, 'application/pdf');
       setPdf({ state: 'done', note: `PDF made on this device in ${((performance.now() - t0) / 1000).toFixed(1)} s (${Math.round(bytes.length / 1024)} KB).` });
     } catch (e) {
@@ -65,6 +79,54 @@ export function ReportStage() {
     }
   };
   const toggle = (k: ReportSection) => setSections((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+
+  const figures = (
+    <>
+      {model.indicators.length > 0 ? (
+        <>
+          <h2>Indicators</h2>
+          <IndicatorTiles indicators={model.indicators} />
+        </>
+      ) : null}
+
+      <h2>Results</h2>
+      <table className="data">
+        <tbody>
+          {model.rows.map((r) => (
+            <tr key={r.label}>
+              <th scope="row" style={{ width: '45%' }}>{r.label}</th>
+              <td className="n" style={{ textAlign: 'left' }}>{r.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {model.exits.length > 0 ? (
+        <>
+          <h2>Exits</h2>
+          <table className="data">
+            <thead><tr><th>Exit</th><th>Share of crowd</th><th>People / trial</th><th>Mean queue</th></tr></thead>
+            <tbody>
+              {model.exits.map((e) => (
+                <tr key={e.name}><td>{e.name}</td><td className="n">{e.share}</td><td className="n">{e.load}</td><td className="n">{e.queue}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+
+      <h2>Checks</h2>
+      {model.findings.length === 0 ? <p>Nothing to report.</p> : null}
+      {model.findings.map((f) => (
+        <div key={f.n} className={`report-finding ${f.severity}`}>
+          <span className="n">{f.n}.</span>
+          <span className="sev">{f.severity}, {f.category}</span>
+          <p style={{ margin: '2px 0' }}>{f.message}</p>
+          <p style={{ margin: 0 }}><em>Recommendation:</em> {f.recommendation}</p>
+        </div>
+      ))}
+    </>
+  );
 
   return (
     <div className="screen">
@@ -106,37 +168,8 @@ export function ReportStage() {
             </div>
             {result.mapStats ? <Stamp kind={statusKind(model.status)}>{model.status}</Stamp> : null}
           </header>
-          {model.indicators.length > 0 ? (
-            <>
-              <h2>Indicators</h2>
-              <IndicatorTiles indicators={model.indicators} />
-            </>
-          ) : null}
-
-          <h2>Results</h2>
-          <table className="data">
-            <tbody>
-              {model.rows.map((r) => (
-                <tr key={r.label}>
-                  <th scope="row" style={{ width: '45%' }}>{r.label}</th>
-                  <td className="n" style={{ textAlign: 'left' }}>{r.value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {model.exits.length > 0 ? (
-            <>
-              <h2>Exits</h2>
-              <table className="data">
-                <thead><tr><th>Exit</th><th>Share of crowd</th><th>People / trial</th><th>Mean queue</th></tr></thead>
-                <tbody>
-                  {model.exits.map((e) => (
-                    <tr key={e.name}><td>{e.name}</td><td className="n">{e.share}</td><td className="n">{e.load}</td><td className="n">{e.queue}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
+          {plan && insights.on ? (
+            <Insights plan={plan} report={insights.report} progress={insights.progress} failed={insights.failed} writer={insights.writer} onWrite={() => void insights.write()} />
           ) : null}
 
           {plan && !result.mapStats ? (
@@ -146,16 +179,12 @@ export function ReportStage() {
             </>
           ) : null}
 
-          <h2>Findings</h2>
-          {model.findings.length === 0 ? <p>No rule was triggered.</p> : null}
-          {model.findings.map((f) => (
-            <div key={f.n} className={`report-finding ${f.severity}`}>
-              <span className="n">{f.n}.</span>
-              <span className="sev">{f.severity}, {f.category}</span>
-              <p style={{ margin: '2px 0' }}>{f.message}</p>
-              <p style={{ margin: 0 }}><em>Recommendation:</em> {f.recommendation}</p>
-            </div>
-          ))}
+          {insights.on ? (
+            <details className="report-figures" data-testid="report-figures">
+              <summary>All the figures and checks</summary>
+              {figures}
+            </details>
+          ) : figures}
 
           {plan?.scanInfo && !result.mapStats ? (
             <section data-testid="report-scan">

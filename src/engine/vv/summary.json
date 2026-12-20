@@ -101,7 +101,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "the nearer exit is preferred and a queue forms there; some people use the farther exit instead",
-   "measured": "67 % by the nearer exit (mean wait there 327 s), 33 % by the farther; all 1000 out in 740 s"
+   "measured": "66 % by the nearer exit (mean wait there 324 s), 34 % by the farther; all 1000 out in 732 s"
   },
   {
    "id": "bottleneck-width",

@@ -20,10 +20,15 @@ import { reportSummary, type ReportModel } from './generator';
 import { integrityOf } from './integrity';
 import { CAUTION, DANGER, FAINT, INK, PASS, PdfDoc, RULE, SOFT, type Graphics, type Inline, type Rgb } from './pdf/document';
 import type { Font } from './pdf/font';
+import type { Outcome } from '../insights/experiments';
+import type { InsightReport } from '../insights/useInsights';
+import { WRITER } from '../insights/write';
+import { byEffect, effectOf } from './TriedChart';
 
 export const REPORT_SECTIONS = {
   cover: 'Cover and sign-off',
   summary: 'Summary for decision-makers',
+  insights: 'What to do',
   plan: 'The plan',
   scenario: 'Scenario and assumptions',
   method: 'Method',
@@ -47,12 +52,16 @@ export interface PdfReportInput {
   findings: Finding[];
   analysis: BuildingAnalysis | null;
   model: ReportModel;
+  /** null: the app has not finished trying changes yet */
+  insights?: InsightReport | null;
   signoff: { preparedBy: string; checkedBy: string; approvedBy: string };
   now: Date;
   sections?: ReportSection[];
 }
 
 const sec = (v: number): string => (!Number.isFinite(v) ? 'never' : v < 90 ? `${Math.round(v)} s` : `${(v / 60).toFixed(1)} min (${Math.round(v)} s)`);
+/** The second colour of the chart of changes: told from the green by people who are colour-blind too. */
+const LONGER: Rgb = [0.604, 0.204, 0.071];
 const pct = (v: number): string => `${Math.round(v * 100)} %`;
 const STATE: Record<Indicator['state'], { word: string; color: Rgb }> = {
   ok: { word: 'Good', color: PASS },
@@ -224,6 +233,27 @@ function histogram(doc: PdfDoc, result: SimulationResult): void {
   }, { caption: 'How long the whole evacuation took, trial by trial. The spread is the honest range of the answer, not error.' });
 }
 
+/** What each change did: to the left of the line sooner, to the right longer. */
+function triedChart(doc: PdfDoc, outcomes: Outcome[]): void {
+  if (!outcomes.length) return;
+  const rows = byEffect(outcomes);
+  const size = (o: Outcome) => (o.sure ? o.deltaS : 0);
+  const down = Math.max(0, ...rows.map((o) => -size(o))), up = Math.max(0, ...rows.map(size));
+  doc.heading(2, 'What was tried');
+  doc.figure(`Bar chart of the changes tried. ${rows.map((o) => `${o.label}: ${effectOf(o)}`).join('; ')}.`, rows.length * 17 + 6, (g) => {
+    const L = 190, R = 100;
+    const W = g.width - L - R;
+    const X = (v: number) => L + ((v + down) / Math.max(1, down + up)) * W;
+    rows.forEach((o, k) => {
+      const y = 4 + k * 17, v = size(o);
+      g.text(L - 8, y + 9, o.label, { align: 'right', size: 7.5 });
+      if (v) g.rect(Math.min(X(0), X(v)), y + 2, Math.abs(X(v) - X(0)), 9, { fill: v < 0 ? PASS : LONGER });
+      g.text(g.width - R + 8, y + 9, effectOf(o), { size: 7.5, color: v ? INK : SOFT });
+    });
+    g.line(X(0), 2, X(0), g.height - 2, { width: 0.6, color: SOFT });
+  }, { caption: 'How much sooner or later the last person gets out with each change, with the same people each time.' });
+}
+
 export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans' | 'semi' | 'bold' | 'mono', Font>): Promise<Uint8Array> {
   const { plan, scenario, result, findings, analysis, model, signoff, now } = input;
   const want = new Set(input.sections ?? ALL_SECTIONS);
@@ -283,10 +313,27 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
       doc.table([{ title: 'Question', share: 3 }, { title: 'Answer', share: 3 }, { title: 'State', share: 2 }, { title: 'What it rests on', share: 6 }],
         inds.map((i) => [i.title, i.headline, [{ text: STATE[i.state].word, font: 'semi', color: STATE[i.state].color }], i.basis]), { rowHeaders: true });
     }
+    const advice = input.insights?.insights.slice(0, 3) ?? [];
     const top = findings.filter((f) => f.severity !== 'note').slice(0, 3);
     doc.heading(2, 'What to do first');
-    if (top.length === 0) doc.para(findings.length ? 'Nothing was graded as a warning; the notes in Findings are worth reading.' : 'No rule was triggered.');
+    if (advice.length) doc.list(advice.map((i) => [{ text: `${i.title}. `, font: 'semi' }, { text: i.points.todo }]), { numbered: true });
+    else if (top.length === 0) doc.para(findings.length ? 'Nothing was graded as a warning; the notes in Findings are worth reading.' : 'No rule was triggered.');
     else doc.list(top.map((f) => [{ text: `${f.message} `, font: 'sans' }, { text: f.recommendation, font: 'semi' }]), { numbered: true });
+  }
+
+  if (want.has('insights') && !isMap) {
+    section('insights');
+    const r = input.insights;
+    if (!r) doc.para('The app was still trying changes on this building when this file was made. Wait until the advice is on the screen and download it again.');
+    else {
+      doc.para(r.headline, { size: 11, font: 'semi' });
+      for (const i of r.insights) {
+        doc.callout(i.title, [i.text, ...(i.points.todo ? [[{ text: i.points.todo, font: 'semi' as const }]] : [])], { color: i.tone === 'danger' ? DANGER : i.tone === 'change' ? PASS : SOFT });
+      }
+      const written = r.insights.filter((i) => i.byModel).length;
+      if (written) doc.para(`${WRITER.name}, a small language model running on the device, worded ${written} of these ${r.insights.length}. The app checked every figure.`, { size: 8, color: SOFT });
+      triedChart(doc, r.outcomes);
+    }
   }
 
   if (want.has('plan') && plan && !isMap) {

@@ -83,7 +83,7 @@ function About() {
       <h2 id={sectionAnchor('privacy')}>Privacy</h2>
       <div data-testid="help-privacy">
         <p>There are no accounts, no tracking and no advertising. Plans and results stay in this browser. {CAMERA_PRIVACY}</p>
-        <p>After loading, the app goes online only when you ask it to download the optional language model.</p>
+        <p>After loading, the app goes online only when you ask it to download the optional language model that words the report.</p>
       </div>
 
       <h2>{INTENDED_USE.title}</h2>

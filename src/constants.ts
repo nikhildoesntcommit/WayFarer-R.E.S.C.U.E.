@@ -221,6 +221,9 @@ export const CSM = {
   // a person who has not got `heldMoveM` from where they were for `heldAfterS`, with at most two people near, steps
   // straight along the route (a standoff at the end of a row of seats; not a queue, which is dense)
   heldAfterS: 5,
+  giveWayAfterS: 8, // ASSUMED, s: somebody who has got no nearer their exit for this long, face to face with a person heading for another exit, may turn round and go with them
+  giveWayGapM: 0.6, // m: only where there is something solid this close on both sides, so that the two cannot simply walk round each other
+  giveWayMax: 2, // a person gives way like this at most this often
   heldMoveM: 0.3,
   exitAimM: 0.75, // m from the target door within which a person walks straight at the opening
 } as const;

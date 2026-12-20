@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRoomPlan } from '../../engine/__tests__/helpers';
 import { runMonteCarloSync } from '../../engine/pipeline';
-import { acceptable, numbersIn } from '../narrator';
 import { estimatePlan, estimatorInfo, predictFromFeatures } from '../surrogate';
 import { planFeatures } from '../surrogateFeatures';
 
@@ -43,20 +42,5 @@ describe('estimator model (trained on simulator output)', () => {
   it('reports honest held-out accuracy', () => {
     expect(estimatorInfo.heldOut).toBeGreaterThan(100);
     expect(estimatorInfo.p95WithinTwentyPercent).toBeGreaterThan(0.7);
-  });
-});
-
-describe('on-device wording check', () => {
-  const facts = 'All 545 people get out; 95% within 4.9 min. The 4 exits are used fairly evenly (largest share 43%).';
-  it('reads numbers with separators and decimals', () => {
-    expect(numbersIn('12,345 people, 4.9 min, 43%')).toEqual(['12345', '4.9', '43']);
-  });
-  it('accepts a faithful rewording', () => {
-    expect(acceptable(facts, 'Everyone, all 545 people, gets out within 4.9 min for 95% of cases, and the 4 exits share the load well, with the busiest taking 43%.')).toBe(true);
-  });
-  it('rejects an invented or altered number, or a rewrite that drops the figures', () => {
-    expect(acceptable(facts, 'Everyone, all 550 people, gets out within 4.9 min for 95% of cases, and the 4 exits share the load well, with the busiest taking 43%.')).toBe(false);
-    expect(acceptable(facts, 'Everybody gets out quickly and the exits are used well, so the building looks fine overall for evacuation.')).toBe(false);
-    expect(acceptable(facts, 'ok')).toBe(false);
   });
 });

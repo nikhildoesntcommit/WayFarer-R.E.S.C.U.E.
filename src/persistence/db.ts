@@ -220,6 +220,7 @@ export async function restoreResult(plan: Plan): Promise<boolean> {
     if (!found || !found.current || useApp.getState().plan?.id !== plan.id) return false;
     const { analyseBuilding } = await import('../analysis/analyse');
     const analysis = analyseBuilding(plan, found.stored.result);
+    if (useApp.getState().plan?.id !== plan.id) return false;
     useApp.getState().setResult(found.stored.result, analysis.findings, analysis);
     return true;
   } catch (e) {
@@ -234,6 +235,9 @@ export async function restoreResult(plan: Plan): Promise<boolean> {
  */
 export async function initPersistence(): Promise<void> {
   const store = useApp;
+  // what was saved is restored only where nothing has been opened meanwhile: a tap during loading wins
+  let restored: Plan | null = null;
+  let restoredScenario: MapScenario | null = null;
   try {
     const [plan, scenario, signoff, analyst, mentor] = await Promise.all([
       loadLastPlan(),
@@ -247,14 +251,17 @@ export async function initPersistence(): Promise<void> {
       try {
         // a stored plan is checked as strictly as an opened file: storage can hold a plan from any earlier version
         const loaded = loadPlan(await attachAttachments(plan));
-        store.setState({ plan: loaded.plan, source: loaded.plan.source });
-        await restoreResult(loaded.plan);
+        if (!store.getState().plan) {
+          store.setState({ plan: loaded.plan, source: loaded.plan.source });
+          restored = loaded.plan;
+          await restoreResult(loaded.plan);
+        }
       } catch (e) {
         // it stays in storage untouched (a later version may read it); the app starts without it
         logEvent('storage', 'The plan saved on this device could not be read and was not opened', e instanceof Error ? `${e.message} ${(e as { problems?: string[] }).problems?.join('; ') ?? ''}` : String(e));
       }
     }
-    if (scenario) store.setState({ scenario });
+    if (scenario && !store.getState().scenario) { store.setState({ scenario }); restoredScenario = scenario; }
     if (signoff && typeof signoff === 'object') {
       const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 120) : '');
       store.setState({ signoff: { preparedBy: text(signoff.preparedBy), checkedBy: text(signoff.checkedBy), approvedBy: text(signoff.approvedBy) } });
@@ -268,8 +275,8 @@ export async function initPersistence(): Promise<void> {
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let lastPlan: Plan | null = store.getState().plan;
-  let lastScenario: MapScenario | null = store.getState().scenario;
+  let lastPlan: Plan | null = restored;
+  let lastScenario: MapScenario | null = restoredScenario;
   let lastNames = store.getState().signoff;
 
   store.subscribe((s) => {
@@ -294,6 +301,8 @@ export async function initPersistence(): Promise<void> {
         });
     }, AUTOSAVE_DEBOUNCE_MS);
   });
+  // a building opened while this was loading has not been saved yet
+  if (store.getState().plan !== restored) store.setState({});
 }
 
 /** EDIT-03: keep the editor's history of a plan (pictures are stored once, as for the plan itself). */

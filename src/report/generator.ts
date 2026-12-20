@@ -8,6 +8,8 @@ import type { BuildingAnalysis, Indicator } from '../analysis/analyse';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
 import { planFileText } from '../model/load';
 import { integrityOf } from './integrity';
+import type { InsightReport } from '../insights/useInsights';
+import { WRITER } from '../insights/write';
 
 export interface ReportRow {
   label: string;
@@ -127,7 +129,7 @@ export function reportSummary(result: SimulationResult): unknown {
   return JSON.parse(JSON.stringify(summary)) as unknown;
 }
 
-export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | null; result: SimulationResult; findings: Finding[]; model: ReportModel; now?: Date }): string {
+export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | null; result: SimulationResult; findings: Finding[]; model: ReportModel; insights?: InsightReport | null; now?: Date }): string {
   const { result } = args;
   const stored = reportSummary(result);
   const planFile = args.plan ? planFileText(args.plan) : undefined;
@@ -143,6 +145,11 @@ export function reportJSON(args: { plan: Plan | null; scenario: MapScenario | nu
       summary: stored,
       status: args.model.status,
       indicators: args.model.indicators,
+      insights: args.insights ? {
+        headline: args.insights.headline,
+        advice: args.insights.insights.map((i) => ({ id: i.id, title: i.title, text: i.text, action: i.points.todo, wordedBy: i.byModel ? WRITER.modelId : 'app' })),
+        tried: args.insights.outcomes.map((o) => ({ change: o.label, secondsLater: Math.round(o.deltaS * 10) / 10, certain: o.sure, notOut: o.notOut, notOutBefore: o.notOutBefore })),
+      } : undefined,
       findings: args.findings,
       footer: args.model.footer,
       integrity: args.plan && planFile ? integrityOf(planFile, args.plan, stored, result) : undefined,

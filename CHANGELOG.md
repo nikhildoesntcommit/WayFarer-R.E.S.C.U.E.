@@ -11,7 +11,17 @@ proves it where one applies.
 
 ## [4.5.0]: not released yet
 
+### Changed: the report
+- **The report now gives advice worked out for the building.** The app locks, widens and adds doors, practises the drill, sends
+  groups to other exits and lets more people in, each time with the same simulated people, and says what helped, what did
+  not and why (`src/insights`). A chart shows everything it tried, and a small plan shows the exits it names.
+- On a device with WebGPU, a small language model (Qwen 3.5, 0.8B) can word the advice, running on the device. A write-up that
+  changes a figure, an exit or a comparison is not shown. It replaces the "Explain in plain words" button on the results.
+- The tables of figures and the rule checks are folded away at the end; print, PDF and JSON still carry them.
+
 ### Fixed: the simulation
+- A building opened while the app is still loading is no longer replaced by the one open last time.
+- Two groups meeting head-on between rows of seats no longer push back and forth for minutes: one side turns round.
 - **People in one room now leave together.** Each person used to draw a reaction time of their own with a wide spread, so a
   room emptied in dribs and drabs and its time was set by the slowest of many draws. Two people in a 4 × 4 m room took
   70 s, and 145 s in one run out of twenty. A room now draws one delay, with a short personal delay on top, fitted to the
