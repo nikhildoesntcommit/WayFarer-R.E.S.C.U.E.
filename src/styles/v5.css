@@ -460,3 +460,15 @@ table.data th { font-variant-caps: normal; letter-spacing: 0; font-size: 0.8rem;
   .validation .row.is-ok { display: none; }
   .coach.coach-top { top: calc(150px + var(--safe-t)); bottom: auto; }
 }
+
+/* ---- the first run has played and the others are still being worked out ---- */
+.sim-view { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.finishing {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; display: flex; align-items: center; gap: 14px;
+  width: max-content; max-width: calc(100% - 32px); padding: 14px 20px 14px 16px; border-radius: 14px; background: var(--ink); color: #fff;
+  box-shadow: var(--shadow-md); pointer-events: none;
+}
+.finishing p { margin: 0; display: grid; gap: 2px; }
+.finishing .num { font-size: 0.9rem; color: #c9d2de; }
+.finishing-ring { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.22); border-top-color: var(--signal); animation: finishing-turn 0.9s linear infinite; }
+@keyframes finishing-turn { to { transform: rotate(360deg); } }

@@ -24,6 +24,7 @@ proves it where one applies.
   larger crowds. On rooms it had not seen, 90 % of its one-in-twenty times are within 20 % of the simulation.
 - The drawing check no longer takes the inside of a thick wall for a room without a door.
 - The results no longer say "Everyone gets out" when somebody did not in a few runs.
+- While the remaining runs finish after the preview, a turning ring and a count of runs show that work is going on.
 - People in a queue no longer blink between two colours: the colour follows the last 3 s and fades.
 - Small rooms no longer get wheelchair users at random, and people who crawl under smoke get up again after it.
 

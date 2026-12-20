@@ -14,6 +14,7 @@ import type { ProgressInfo } from '../engine/pipeline';
 import { motionReduced } from '../settings';
 import { useApp } from '../store';
 import type { MapAnalysis, SimulationResult } from '../types';
+import { Finishing } from '../simulation/Finishing';
 
 /** Real time the hazard replay takes. The hazard itself spans hours or minutes of scenario time. */
 const REPLAY_MS = 10_000;
@@ -170,10 +171,10 @@ export function MapSimulateStage() {
           {progress && Number.isFinite(progress.p50) ? <>, P50 <Num v={progress.p50 / 3600} unit="h" digits={1} />, P95 <Num v={progress.p95 / 3600} unit="h" digits={1} /></> : null}
         </p>
         <div className="bar" role="progressbar" aria-label="Evacuation trials" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ marginTop: 6 }}><span style={{ width: `${pct}%` }} /></div>
-        {replayDone && !result ? <p className="muted" style={{ margin: '6px 0 0' }}>Finishing the evacuation trials…</p> : null}
       </div>
       <div className="map-wrap">
         {data && overlay ? <IndiaMap data={data} pin={analysis ? { lat: analysis.scenario.originLat, lon: analysis.scenario.originLon } : null} overlay={overlay} kind={kind} fitOverlay clockS={clock} track={track} eye={eye} /> : <p className="muted" style={{ padding: 16 }}>Loading map data…</p>}
+        {replayDone && !result ? <Finishing done={progress?.completed ?? 0} most={MONTE_CARLO.defaultRuns} /> : null}
       </div>
     </div>
   );

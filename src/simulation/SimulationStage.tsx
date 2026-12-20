@@ -15,6 +15,7 @@ import { countOut, drawFire, drawTraceFrame, frameAt, playbackSpeed } from './vi
 import { buildFires } from '../engine/hazards';
 import { rasterize } from '../engine/grid';
 import { Info } from '../help/Info';
+import { Finishing } from './Finishing';
 
 export function SimulationStage() {
   const nav = useNavigate();
@@ -153,12 +154,15 @@ export function SimulationStage() {
       </header>
       <div className="editor">
         <div className="editor-col">
-          <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel={`Evacuation preview (trial 1 of ${runs})`} />
+          <div className="sim-view">
+            <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel={`Evacuation preview (trial 1 of ${runs})`} />
+            {previewEnded && !done ? <Finishing done={progress?.completed ?? 0} most={runs} /> : null}
+          </div>
           <div className="subbar">
             <span className="label">Run 1, {speed.current}× speed</span>
             <span className="num">{counts.out} of {counts.total} out</span>
             {counts.dead > 0 ? <span className="danger num">{counts.dead} overcome</span> : null}
-            <button className="btn small" onClick={() => (done ? nav('/results') : undefined)} disabled={!done} data-testid="skip-preview">Skip preview</button>
+            {previewEnded ? null : <button className="btn small" onClick={() => (done ? nav('/results') : undefined)} disabled={!done} data-testid="skip-preview">Skip preview</button>}
           </div>
           <div className="validation" aria-live="polite">
             <span className="bar" style={{ flex: '1 1 160px' }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
