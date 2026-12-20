@@ -20,7 +20,7 @@ export const HELP_SECTIONS = {
   results: { tab: 'guide', title: 'Read the results' },
   settings: { tab: 'guide', title: 'Settings' },
   trouble: { tab: 'guide', title: 'If something goes wrong' },
-  maths: { tab: 'project', title: 'Mathematics' },
+  how: { tab: 'project', title: 'How it works' },
   sources: { tab: 'project', title: 'Sources for natural disaster simulations' },
   data: { tab: 'project', title: 'Limits of the data' },
   privacy: { tab: 'project', title: 'Privacy' },

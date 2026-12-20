@@ -16,9 +16,11 @@ test('settings apply immediately and persist', async ({ page }) => {
   await expect(root).toHaveAttribute('data-contrast', 'normal');
 });
 
-test('Help: the mathematics, the real-world tests, and the exhibition details on their own', async ({ page }) => {
+test('Help: how it works in plain words, the real-world tests, and the exhibition details on their own', async ({ page }) => {
   await page.goto('/help');
   await expect(page.getByTestId('help-project')).toContainText('agent-based Monte Carlo simulation');
+  await expect(page.getByTestId('help-how')).toContainText('a queue forms');
+  await expect(page.getByTestId('help-project').locator('math')).toHaveCount(0); // the equations are in Science
   await expect(page.getByTestId('help-sources')).toContainText('Wells and Coppersmith');
   await expect(page.getByTestId('help-project')).not.toContainText('Apeejay');
   await page.getByTestId('help-tab-exhibition').click();

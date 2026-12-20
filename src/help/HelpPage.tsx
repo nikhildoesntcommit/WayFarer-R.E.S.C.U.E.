@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { APP, MONTE_CARLO } from '../constants';
 import { INTENDED_USE } from '../intendedUse';
 import { CAMERA_PRIVACY } from '../scan/CameraPrivacy';
-import { Equation, type EquationId } from '../science/math';
 import { beginTour } from '../library/TemplateGallery';
 import { RealTests } from './RealTests';
 import { HELP_SECTIONS, HELP_TOPICS, sectionAnchor, type HelpSection, type HelpTab } from './topics';
@@ -13,15 +12,6 @@ const TABS: { id: HelpTab; label: string }[] = [
   { id: 'guide', label: 'How to use it' },
   { id: 'tests', label: 'Real-world tests' },
   { id: 'exhibition', label: 'Exhibition details' },
-];
-
-const MATHS: { title: string; eq: EquationId[]; note: string }[] = [
-  { title: 'Routes', eq: ['eikonal'], note: 'An eikonal boundary-value problem for the walking time T, solved on a 0.25 m grid by second-order fast marching in O(N log N). People descend ∇T.' },
-  { title: 'Movement', eq: ['motion', 'direction'], note: 'The collision-free speed model (Tordeux, Chraibi and Seyfried, 2016): a coupled first-order system of ordinary differential equations, one for each person, stepped every 0.1 s.' },
-  { title: 'Doors', eq: ['door'], note: 'SFPE specific flow on the effective width, enforced at every doorway.' },
-  { title: 'Reaction', eq: ['reaction'], note: 'One lognormal delay for each room, as a class reacts together, with a short personal delay added. Fitted to the school drills collected by Lovreglio et al. (2019).' },
-  { title: 'Fire and smoke', eq: ['fire', 'layer', 'fed'], note: "A t-squared fire feeds a two-zone smoke layer in each room. Speed falls with optical density, and each person's dose of carbon monoxide and heat is integrated along their path (Purser)." },
-  { title: 'Uncertainty', eq: ['mc', 'crn'], note: `Monte Carlo over ${MONTE_CARLO.defaultRuns} trials with Latin hypercube sampling of the uncertain inputs and a bootstrap confidence interval on P95. Changes are compared using common random numbers.` },
 ];
 
 const SOURCES: { group: string; items: string[] }[] = [
@@ -52,17 +42,31 @@ function About() {
       </p>
       <p>It works on a phone or a laptop, with no internet once it has loaded.</p>
 
-      <h2 id={sectionAnchor('maths')}>Mathematics</h2>
-      <div className="maths-list">
-        {MATHS.map((m) => (
-          <section key={m.title}>
-            <h3>{m.title}</h3>
-            {m.eq.map((id) => <Equation key={id} id={id} />)}
-            <p>{m.note}</p>
-          </section>
-        ))}
+      <h2 id={sectionAnchor('how')}>How it works</h2>
+      <div data-testid="help-how">
+        <p>
+          You give WayFarer a floor plan and tell it how many people are inside. It puts that many people on the floor and rings the alarm.
+        </p>
+        <p>
+          At first nobody moves, because people take a few seconds to notice and get up. Then each person heads for an exit, usually the one they can reach soonest.
+          They go round tables and around each other. Children and older people walk more slowly than other adults. Only so many people fit through a door at once, so when a crowd
+          gets there together, a queue forms.
+        </p>
+        <p>
+          If you add a fire, smoke spreads from room to room. People slow down when they cannot see well, and anyone who breathes too much smoke collapses.
+        </p>
+        <p>
+          No two evacuations go the same way, so the app repeats yours up to {MONTE_CARLO.defaultRuns} times. Each time people start in different spots, walk a little faster or slower, and take more or less time
+          to react. You get the usual time to empty the building, a slow-day time to plan for, and the places where people got stuck.
+        </p>
+        <p>
+          Then you can change something. Make a door wider and the same people leave again, so you can see how many seconds the door saved.
+        </p>
+        <p>
+          The map of India works the same way on a bigger scale. The app works out which area a flood, cyclone or earthquake hits, then sends the people there along the roads to shelters in nearby towns.
+        </p>
+        <p>For the mathematics, read <Link to="/science">Science</Link>.</p>
       </div>
-      <p><Link to="/science">The Science section</Link> explains each one step by step.</p>
 
       <h2 id={sectionAnchor('sources')}>Sources for natural disaster simulations</h2>
       <dl data-testid="help-sources">

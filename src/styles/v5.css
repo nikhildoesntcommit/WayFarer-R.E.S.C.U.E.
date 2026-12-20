@@ -434,11 +434,6 @@ table.data th { font-variant-caps: normal; letter-spacing: 0; font-size: 0.8rem;
 @font-face { font-family: 'WayFarer Math'; src: url('../science/stix-two-math.woff2') format('woff2'); font-display: swap; }
 .equation { display: flex; flex-wrap: wrap; justify-content: safe center; align-items: center; gap: 4px 1.6em; overflow-x: auto; overflow-y: hidden; padding: 6px 2px; margin: 4px 0; -webkit-overflow-scrolling: touch; }
 .equation math { font-family: 'WayFarer Math', 'STIX Two Math', 'Cambria Math', 'Latin Modern Math', math; font-size: 1.12em; color: var(--ink); width: max-content; margin: 0; }
-.maths-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 32px; }
-.maths-list .equation { justify-content: safe flex-start; }
-.maths-list h3 { margin: 12px 0 0; font-size: 1rem; }
-.maths-list p { margin: 0; font-size: 0.9rem; color: var(--ink-soft); }
-@media (max-width: 760px) { .maths-list { grid-template-columns: 1fr; } }
 
 /* ---- real-world tests ---- */
 .rt-list { list-style: none; counter-reset: rt; padding: 0 !important; }
