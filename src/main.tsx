@@ -1,7 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { registerSW } from 'virtual:pwa-register';
 import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';
@@ -13,6 +12,7 @@ import './styles/components.css';
 import './styles/v5.css';
 import { App } from './App';
 import { initSettings } from './settings';
+import { keepUpToDate } from './update';
 import { installGlobalHandlers, logEvent } from './diagnostics/log';
 import { faultOn } from './diagnostics/faults';
 import { setEngineHooks } from './engine/hooks';
@@ -24,7 +24,7 @@ setEngineHooks({
   workerFailAfter: (attempt) => (faultOn('worker-always') ? 2 : faultOn('worker-once') && attempt === 0 ? 3 : undefined),
 });
 
-registerSW({ immediate: true });
+keepUpToDate();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,12 +1,12 @@
 import { create } from 'zustand';
-import { downloadWriter, loadWriter, removeWriter, unloadWriter, writerDownloaded, writerSupported } from './write';
+import { downloadWriter, forgetCrash, loadWriter, removeWriter, tooSmall, unloadWriter, writerCrashed, writerDownloaded, writerStored, writerSupported } from './write';
 
 /**
  * Where the on-device AI stands on this device. One download at a time, whichever screen or tab asked for it: the tab
  * that downloads holds a lock and tells the others how far it is, so every tab shows the same figure, and if it is closed
  * the next one carries on.
  */
-export type WriterStatus = 'checking' | 'unsupported' | 'absent' | 'installing' | 'ready' | 'failed';
+export type WriterStatus = 'checking' | 'unsupported' | 'absent' | 'installing' | 'ready' | 'failed' | /** this device has not the memory for it */ 'small' | /** the page went down while it was loaded */ 'crashed';
 
 const KEY = 'wayfarer.ai.v1';
 type Answer = 'install' | 'later';
@@ -22,16 +22,18 @@ interface State {
   starting: boolean;
   /** the person has not been asked yet */
   ask: boolean;
+  /** the download takes up room here although it cannot be used */
+  stored: boolean;
   /** it finished just now: say so once */
   news: boolean;
 }
-export const useWriter = create<State>(() => ({ status: 'checking', starting: false, ask: false, news: false }));
+export const useWriter = create<State>(() => ({ status: 'checking', starting: false, ask: false, stored: false, news: false }));
 
 type Word = Pick<State, 'status' | 'share' | 'leftS' | 'starting'>;
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('wayfarer.ai');
 const tell = (w: Word): void => { useWriter.setState({ ...w, ...(w.status === 'ready' ? { news: true } : {}) }); channel?.postMessage(w); };
 channel?.addEventListener('message', (e: MessageEvent<Word>) => {
-  if (['checking', 'unsupported'].includes(useWriter.getState().status)) return;
+  if (['checking', 'unsupported', 'small'].includes(useWriter.getState().status)) return;
   useWriter.setState({ ...e.data, ask: false });
 });
 
@@ -44,6 +46,8 @@ export async function checkWriter(): Promise<void> {
   if (checked) return;
   checked = true;
   if (!(await writerSupported())) { useWriter.setState({ status: 'unsupported' }); return; }
+  if (tooSmall()) { useWriter.setState({ status: 'small', stored: await writerStored() }); return; }
+  if (await writerCrashed()) { useWriter.setState({ status: 'crashed', stored: await writerStored() }); return; }
   if (await writerDownloaded()) { useWriter.setState({ status: 'ready' }); return; }
   const answer = read();
   useWriter.setState({ status: 'absent', ask: answer === null });
@@ -52,7 +56,7 @@ export async function checkWriter(): Promise<void> {
 
 let busy = false;
 export async function installWriter(): Promise<void> {
-  if (busy || ['ready', 'unsupported'].includes(useWriter.getState().status)) return;
+  if (busy || ['ready', 'unsupported', 'small', 'crashed'].includes(useWriter.getState().status)) return;
   busy = true;
   remember('install');
   useWriter.setState({ status: 'installing', share: undefined, leftS: undefined, starting: false, ask: false });
@@ -76,7 +80,17 @@ export async function uninstallWriter(): Promise<void> {
   if (useWriter.getState().status === 'installing') return;
   remember('later');
   await removeWriter();
+  if (useWriter.getState().status === 'small') { useWriter.setState({ stored: false }); return; }
+  forgetCrash();
   tell({ status: 'absent', starting: false });
+}
+
+/** After the page went down with the model loaded: once more, because the person asks for it. */
+export async function tryAgain(): Promise<void> {
+  forgetCrash();
+  if (await writerDownloaded()) { useWriter.setState({ status: 'ready' }); return; }
+  useWriter.setState({ status: 'absent' });
+  await installWriter();
 }
 
 export function notNow(): void {

@@ -1,13 +1,15 @@
 import type { Note } from '../insights/notes';
 import type { Passage } from '../insights/useInsights';
 import { WRITER } from '../insights/write';
-import { installWriter, progressText, useWriter } from '../insights/writer';
+import { installWriter, progressText, tryAgain, useWriter } from '../insights/writer';
 
 /** What the on-device AI wrote about this result. Without it there is an offer to install it, and no text in its place. */
 export function Insights({ notes, passages, writing, failed, retry }: { notes: Note[]; passages: Passage[]; writing: boolean; failed: boolean; retry: () => void }) {
   const { status, share, leftS, starting } = useWriter();
   if (!notes.length || status === 'checking') return null;
   if (status === 'unsupported') return <p className="ai-none muted" data-testid="ai-none">AI advice needs a browser with WebGPU, which this one does not have. Every measurement is below.</p>;
+  if (status === 'small') return <p className="ai-none muted" data-testid="ai-none">AI advice needs more memory than this phone gives a web page. For that, open the app on a computer. Every measurement is below.</p>;
+  if (status === 'crashed') return <p className="ai-none muted" data-testid="ai-crashed">The AI is off: the page closed while it was running, probably because it ran out of memory. Every measurement is below. <button className="btn small" onClick={() => void tryAgain()} data-testid="ai-try-again">Try it again</button></p>;
   if (status === 'ready') {
     return (
       <section className="ai" aria-label="AI insights" data-testid="insights">

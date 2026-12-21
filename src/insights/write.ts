@@ -145,6 +145,56 @@ const stand = (): Stand | undefined => (import.meta.env.VITE_DISABLE_LLM === '1'
 
 let engine: Promise<Engine> | null = null;
 
+/**
+ * The model needs about 1 GB of memory. A browser that has less to give does not say so: it closes the page, opens it
+ * again, and the results page started the model again, until Safari gave up with "A problem repeatedly occurred" (seen on
+ * an iPhone, 21 December 2026). So a mark is left while the model is loaded. If it is still there when the app opens, and
+ * no other tab is using the model, the page was closed under it, and the model is not started again unasked.
+ */
+const RUNNING = 'wayfarer.ai.running';
+let letGo: (() => void) | null = null;
+const mark = (on: boolean): void => { try { if (on) localStorage.setItem(RUNNING, '1'); else localStorage.removeItem(RUNNING); } catch { /* no storage, no model either */ } };
+function running(on: boolean): void {
+  mark(on);
+  if (!on) { letGo?.(); letGo = null; return; }
+  if (letGo || typeof navigator === 'undefined' || !navigator.locks) return;
+  const held = new Promise<void>((done) => { letGo = done; });
+  void navigator.locks.request(RUNNING, { mode: 'shared' }, () => held).catch(() => undefined);
+}
+if (typeof window !== 'undefined') {
+  // leaving the page is not a crash, and neither is a tab that the phone closes in the background
+  window.addEventListener('pagehide', () => { if (engine) mark(false); });
+  document.addEventListener('visibilitychange', () => { if (engine) mark(document.visibilityState === 'visible'); });
+}
+
+/** Did the page go down the last time the model was loaded? */
+export async function writerCrashed(): Promise<boolean> {
+  try {
+    if (localStorage.getItem(RUNNING) === null) return false;
+    const held = (await navigator.locks?.query())?.held ?? [];
+    return !held.some((l) => l.name === RUNNING);
+  } catch {
+    return false;
+  }
+}
+export const forgetCrash = (): void => mark(false);
+
+/** An iPhone closes a page long before it reaches what the model needs; so does a phone with little memory. */
+export function tooSmall(nav: { userAgent: string; deviceMemory?: number } = navigator): boolean {
+  return /iPhone|iPod/.test(nav.userAgent) || (nav.deviceMemory !== undefined && nav.deviceMemory < 4);
+}
+
+/** Some or all of the model is stored here, whether or not it can be used. */
+export async function writerStored(): Promise<boolean> {
+  try {
+    if (import.meta.env.VITE_DISABLE_LLM === '1') return !!stand()?.downloaded;
+    if (await caches.has(PIECES_CACHE)) return true;
+    return (await caches.has(MODEL_CACHE)) && (await (await caches.open(MODEL_CACHE)).keys()).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Does this browser have a usable WebGPU adapter (not just the API object)? Never throws. */
 export async function writerSupported(): Promise<boolean> {
   try {
@@ -195,13 +245,14 @@ export async function removeWriter(): Promise<void> {
 }
 
 export function loadWriter(): Promise<Engine> {
+  if (!engine) running(true);
   engine ??= (async () => {
     const s = stand();
     if (s) return s.load(() => undefined);
     const webllm = await import('@mlc-ai/web-llm');
     return (await webllm.CreateMLCEngine(WRITER.modelId)) as unknown as Engine;
   })();
-  engine.catch(() => { engine = null; });
+  engine.catch(() => { engine = null; running(false); });
   return engine;
 }
 
@@ -209,5 +260,7 @@ export function loadWriter(): Promise<Engine> {
 export async function unloadWriter(): Promise<void> {
   const e = engine;
   engine = null;
-  try { await (await e)?.unload?.(); } catch { /* it is gone either way */ }
+  if (!e) return;
+  try { await (await e).unload?.(); } catch { /* it is gone either way */ }
+  if (!engine) running(false);
 }

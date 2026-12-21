@@ -7,6 +7,31 @@ import { VitePWA } from 'vite-plugin-pwa';
 const REPO = process.env.GITHUB_ACTIONS ? process.env.GITHUB_REPOSITORY?.split('/')[1] : undefined;
 const BASE = (process.env.VITE_BASE ?? (REPO ? `/${REPO}/` : '/')).replace(/\/*$/, '/');
 
+/**
+ * Opening the app, in the service worker: the page from the server if it answers within 4 s, else the saved copy. A page
+ * that differs from the saved one is shown only once its scripts and styles are here too, so a connection that drops
+ * half-way still opens the version that was there. This function is copied into sw.js as text: it can use nothing from
+ * this file.
+ */
+const openApp = async ({ request }: { request: Request }): Promise<Response> => {
+  const home = new URL('index.html', (self as unknown as { registration: { scope: string } }).registration.scope).href;
+  const kept = await caches.match(home, { ignoreSearch: true });
+  const latest = async (): Promise<Response> => {
+    const r = await fetch(home, { cache: 'no-cache' });
+    const text = await r.clone().text();
+    if (!r.ok || !text.includes('id="root"')) throw new Error('not the app');
+    if (kept && text === (await kept.clone().text())) return kept;
+    await Promise.all([...text.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map(async (m) => {
+      const part = await fetch(new URL(m[1]!, home).href);
+      if (!part.ok) throw new Error('incomplete');
+      await part.blob();
+    }));
+    return r;
+  };
+  if (!kept) return latest().catch(() => fetch(request));
+  return Promise.race([latest().catch(() => kept), new Promise<Response>((done) => { setTimeout(() => done(kept), 4000); })]);
+};
+
 export default defineConfig({
   base: BASE,
   define: { __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
@@ -14,6 +39,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // src/update.ts registers it
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'WayFarer R.E.S.C.U.E.',
@@ -34,20 +60,21 @@ export default defineConfig({
         // Offline is non-negotiable: precache app shell, fonts and every bundled data asset.
         globPatterns: ['**/*.{js,css,html,woff,woff2,png,svg,json,geojson}'],
         maximumFileSizeToCacheInBytes: 64 * 1024 * 1024,
-        navigateFallback: BASE + 'index.html',
+        // the page itself goes through `openApp`, not straight to the saved copy
+        navigateFallback: null,
+        directoryIndex: null,
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         // the on-device language model runtime (~6 MB) is optional: never precache it; its weights come from a CDN on request
         // nor the 3-D view (RES-17): fetched the first time it is opened, then cached for offline use (below)
         globIgnores: ['**/node_modules/**', '**/webllm-*.js', '**/three3d-*.js', '**/Scene3D-*.js'],
         runtimeCaching: [
+          { urlPattern: ({ request }) => request.mode === 'navigate', handler: openApp as never },
           {
             urlPattern: ({ url }) => /\/assets\/(three3d|Scene3D)-[^/]*\.js$/.test(url.pathname),
             handler: 'CacheFirst',
             options: { cacheName: 'wayfarer-3d', expiration: { maxEntries: 4 } },
-          },
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith(BASE + 'data/'),
-            handler: 'CacheFirst',
-            options: { cacheName: 'wayfarer-data', expiration: { maxEntries: 40 } },
           },
         ],
       },

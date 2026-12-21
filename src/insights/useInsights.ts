@@ -49,7 +49,9 @@ async function writeAll(key: string, notes: Note[]): Promise<void> {
     useWritten.setState({ state: 'idle' });
     await unloadWriter();
   } catch {
-    if (turn === mine) useWritten.setState({ state: 'failed' });
+    if (turn !== mine) return;
+    useWritten.setState({ state: 'failed' });
+    await unloadWriter();
   }
 }
 

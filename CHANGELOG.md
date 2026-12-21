@@ -66,7 +66,13 @@ proves it where one applies.
 - What the AI wrote is kept with the result, and is not written again when the result is opened again.
 - It says why an area is slow, and what wheelchair users meet on the way.
 
+- **The results page no longer goes down again and again on an iPhone.** The AI needs about 1 GB of memory, more than an iPhone
+  gives a web page, and the results page started it on every reload. It is no longer started on an iPhone or on a phone with
+  little memory. On any other device, if the page goes down with the AI loaded, the AI stays off until it is asked for.
+
 ### Fixed: the rest of the app
+- **A new version is there the first time the app is opened.** The saved copy used to open first, for several refreshes. A page
+  that is already open says when a new version has arrived. Without a network the saved copy opens as before.
 - "Draw a layout" always starts a new plan. A result opened again still says how many people queued.
 - The room on Home says when it cuts the number of people, and never shows one room beside the figures of another.
 - Both moving pictures have a key to the colours. While a run starts, the people stand in their places.
