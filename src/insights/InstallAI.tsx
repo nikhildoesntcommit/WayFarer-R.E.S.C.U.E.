@@ -6,7 +6,7 @@ import { checkWriter, installWriter, notNow, progressText, useWriter } from './w
 
 /** Asked once, when the app is first opened on a device that can run the model. After "Later" the results page and Settings still offer it. */
 export function InstallAI() {
-  const { ask, status, share, leftS, starting, news } = useWriter();
+  const { ask, status, share, news } = useWriter();
   const { pathname } = useLocation();
   useEffect(() => { void checkWriter(); }, []);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function InstallAI() {
   // the results page shows the progress in its own place, and the plan and camera screens need all their room
   const room = ['/', '/plans', '/help', '/settings', '/science', '/compare'].includes(pathname);
   if (status === 'installing' && room && pathname !== '/settings') {
-    return <p className="ai-progress" role="status" data-testid="install-progress">Installing the AI: {progressText({ share, leftS, starting })}</p>;
+    return <p className="ai-progress" role="status" data-testid="install-progress">Installing the AI: {progressText(share)}</p>;
   }
   if (news && status === 'ready' && room) return <p className="ai-progress" role="status" data-testid="install-done">The AI is ready. It writes advice on each result. <Link to="/settings">Settings</Link></p>;
   return null;

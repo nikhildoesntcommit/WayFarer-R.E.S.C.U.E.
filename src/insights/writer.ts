@@ -1,12 +1,12 @@
 import { create } from 'zustand';
-import { downloadWriter, forgetCrash, loadWriter, removeWriter, tooSmall, unloadWriter, writerCrashed, writerDownloaded, writerStored, writerSupported } from './write';
+import { forgetCrash, loadWriter, removeBrokenParts, removeWriter, unloadWriter, writerCrashed, writerDownloaded, writerSupported } from './write';
 
 /**
  * Where the on-device AI stands on this device. One download at a time, whichever screen or tab asked for it: the tab
  * that downloads holds a lock and tells the others how far it is, so every tab shows the same figure, and if it is closed
  * the next one carries on.
  */
-export type WriterStatus = 'checking' | 'unsupported' | 'absent' | 'installing' | 'ready' | 'failed' | /** this device has not the memory for it */ 'small' | /** the page went down while it was loaded */ 'crashed';
+export type WriterStatus = 'checking' | 'unsupported' | 'absent' | 'installing' | 'ready' | 'failed' | /** the page went down while it was loaded */ 'crashed';
 
 const KEY = 'wayfarer.ai.v1';
 type Answer = 'install' | 'later';
@@ -15,25 +15,20 @@ const remember = (a: Answer): void => { try { localStorage.setItem(KEY, a); } ca
 
 interface State {
   status: WriterStatus;
-  /** 0 to 1; undefined while it is still being found out how much is already here */
-  share?: number;
-  leftS?: number;
-  /** downloaded, and being started for the first time */
-  starting: boolean;
+  /** 0 to 1, as the model library reports it: it counts whole parts, so it moves in steps */
+  share: number;
   /** the person has not been asked yet */
   ask: boolean;
-  /** the download takes up room here although it cannot be used */
-  stored: boolean;
   /** it finished just now: say so once */
   news: boolean;
 }
-export const useWriter = create<State>(() => ({ status: 'checking', starting: false, ask: false, stored: false, news: false }));
+export const useWriter = create<State>(() => ({ status: 'checking', share: 0, ask: false, news: false }));
 
-type Word = Pick<State, 'status' | 'share' | 'leftS' | 'starting'>;
+type Word = Pick<State, 'status' | 'share'>;
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('wayfarer.ai');
 const tell = (w: Word): void => { useWriter.setState({ ...w, ...(w.status === 'ready' ? { news: true } : {}) }); channel?.postMessage(w); };
 channel?.addEventListener('message', (e: MessageEvent<Word>) => {
-  if (['checking', 'unsupported', 'small'].includes(useWriter.getState().status)) return;
+  if (['checking', 'unsupported'].includes(useWriter.getState().status)) return;
   useWriter.setState({ ...e.data, ask: false });
 });
 
@@ -46,8 +41,8 @@ export async function checkWriter(): Promise<void> {
   if (checked) return;
   checked = true;
   if (!(await writerSupported())) { useWriter.setState({ status: 'unsupported' }); return; }
-  if (tooSmall()) { useWriter.setState({ status: 'small', stored: await writerStored() }); return; }
-  if (await writerCrashed()) { useWriter.setState({ status: 'crashed', stored: await writerStored() }); return; }
+  await removeBrokenParts();
+  if (await writerCrashed()) { useWriter.setState({ status: 'crashed' }); return; }
   if (await writerDownloaded()) { useWriter.setState({ status: 'ready' }); return; }
   const answer = read();
   useWriter.setState({ status: 'absent', ask: answer === null });
@@ -56,21 +51,21 @@ export async function checkWriter(): Promise<void> {
 
 let busy = false;
 export async function installWriter(): Promise<void> {
-  if (busy || ['ready', 'unsupported', 'small', 'crashed'].includes(useWriter.getState().status)) return;
+  if (busy || ['ready', 'unsupported', 'crashed'].includes(useWriter.getState().status)) return;
   busy = true;
   remember('install');
-  useWriter.setState({ status: 'installing', share: undefined, leftS: undefined, starting: false, ask: false });
+  useWriter.setState({ status: 'installing', share: 0, ask: false });
   try {
     await alone(async () => {
-      if (read() !== 'install') { tell({ status: 'absent', starting: false }); return; } // removed in another tab while this one waited
-      if (!(await writerDownloaded())) await downloadWriter((p) => tell({ status: 'installing', share: p.share, leftS: p.leftS, starting: false }));
-      tell({ status: 'installing', share: 1, starting: true });
-      await loadWriter();
-      await unloadWriter(); // it is on the device now; the memory is only needed while it writes
-      tell({ status: 'ready', share: 1, starting: false });
+      if (read() !== 'install') { tell({ status: 'absent', share: 0 }); return; } // removed in another tab while this one waited
+      if (!(await writerDownloaded())) {
+        await loadWriter((share) => tell({ status: 'installing', share }));
+        await unloadWriter(); // it is on the device now; the memory is only needed while it writes
+      }
+      tell({ status: 'ready', share: 1 });
     });
   } catch {
-    tell({ status: 'failed', starting: false });
+    tell({ status: 'failed', share: 0 });
   } finally {
     busy = false;
   }
@@ -80,9 +75,8 @@ export async function uninstallWriter(): Promise<void> {
   if (useWriter.getState().status === 'installing') return;
   remember('later');
   await removeWriter();
-  if (useWriter.getState().status === 'small') { useWriter.setState({ stored: false }); return; }
   forgetCrash();
-  tell({ status: 'absent', starting: false });
+  tell({ status: 'absent', share: 0 });
 }
 
 /** After the page went down with the model loaded: once more, because the person asks for it. */
@@ -98,10 +92,5 @@ export function notNow(): void {
   useWriter.setState({ ask: false });
 }
 
-/** "41%, about 3 min left": the one wording of the progress, used by every screen that shows it. */
-export function progressText({ share, leftS, starting }: Pick<State, 'share' | 'leftS' | 'starting'>): string {
-  if (starting) return 'Downloaded. Getting it ready…';
-  if (share === undefined) return 'Starting the download…';
-  const left = leftS === undefined || !Number.isFinite(leftS) ? '' : leftS < 60 ? ', less than a minute left' : `, about ${Math.round(leftS / 60)} min left`;
-  return `${Math.floor(share * 100)}%${left}`;
-}
+/** The one wording of the progress, used by every screen that shows it. The first part is the largest, so 0% lasts a while. */
+export const progressText = (share: number): string => (share < 0.01 ? 'downloading, the first part takes longest' : `${Math.round(share * 100)}%`);

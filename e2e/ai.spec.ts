@@ -122,17 +122,12 @@ test('when the page went down with the AI loaded, the AI is not started again un
 
 test.describe('on an iPhone', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1' });
-  test('the AI is neither offered nor started, and what was downloaded can be removed', async ({ page }) => {
+  test('the AI is offered and writes, as everywhere else', async ({ page }) => {
     await standInWriter(page);
-    await page.addInitScript(() => { const w = (window as unknown as { __writer: { downloaded: boolean; load: () => never } }).__writer; w.downloaded = true; w.load = () => { throw new Error('started on an iPhone'); }; localStorage.setItem('wayfarer.ai.v1', 'install'); });
-    await page.goto('/settings');
-    await expect(page.getByTestId('ai-status')).toContainText(/This phone cannot run it.*you can remove it/);
-    await expect(page.getByTestId('ai-install')).toHaveCount(0);
-    page.once('dialog', (d) => void d.accept());
-    await page.getByTestId('ai-remove').click();
-    await expect(page.getByTestId('ai-remove')).toHaveCount(0);
+    await page.goto('/');
+    await page.getByTestId('install-now').click();
+    await expect(page.getByTestId('install-done')).toBeVisible();
     await run(page);
-    await expect(page.getByTestId('ai-none')).toContainText(/more memory than this phone/);
-    await expect(page.getByTestId('measures')).toBeVisible();
+    await expect(page.locator('.ai-by')).toBeVisible();
   });
 });

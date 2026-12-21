@@ -61,14 +61,13 @@ proves it where one applies.
 - Each busy road is named once, by the two places it joins. Towns have their present names.
 
 ### Fixed: the AI
-- Settings installs and removes the AI at any time, and shows how far the download has got. A stopped download carries on
-  from where it was.
+- Settings installs and removes the AI at any time, and shows how far the download has got. A stopped download keeps the
+  parts it has.
 - What the AI wrote is kept with the result, and is not written again when the result is opened again.
 - It says why an area is slow, and what wheelchair users meet on the way.
-
-- **The results page no longer goes down again and again on an iPhone.** The AI needs about 1 GB of memory, more than an iPhone
-  gives a web page, and the results page started it on every reload. It is no longer started on an iPhone or on a phone with
-  little memory. On any other device, if the page goes down with the AI loaded, the AI stays off until it is asked for.
+- The model library downloads the AI again. The app's own download, used for a day, did not work in Safari.
+- If the page goes down while the AI is running, the AI stays off until it is asked for, so the results page cannot go down
+  again and again.
 
 ### Fixed: the rest of the app
 - **A new version is there the first time the app is opened.** The saved copy used to open first, for several refreshes. A page

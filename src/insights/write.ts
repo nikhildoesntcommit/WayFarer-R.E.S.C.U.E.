@@ -11,10 +11,13 @@
  * Also tried on the same notes: Gemma 3 (1B) and Qwen 2.5 (1.5B) left many of them unanswered; Qwen 3.5 (2B) is three
  * times the download, slower, and added judgements of its own ("26 seconds, which is better than 30").
  */
-import { downloadModel, MODEL_CACHE, PIECES_CACHE, type Progress } from './download';
 import { noteText, type Note } from './notes';
 
-export const WRITER = { modelId: 'Qwen3.5-0.8B-q4f16_1-MLC', name: 'Qwen 3.5', maxTokens: 170, downloadMB: 450, base: 'https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f16_1-MLC/resolve/main/' } as const;
+export const WRITER = { modelId: 'Qwen3.5-0.8B-q4f16_1-MLC', name: 'Qwen 3.5', maxTokens: 170, downloadMB: 450 } as const;
+/** Where the model library keeps the model. */
+const MODEL_CACHE = 'webllm/model';
+/** Where this app's own download of 20 and 21 December 2026 kept unfinished parts. */
+const PIECES_CACHE = 'wayfarer-ai-pieces';
 
 export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
 
@@ -146,10 +149,10 @@ const stand = (): Stand | undefined => (import.meta.env.VITE_DISABLE_LLM === '1'
 let engine: Promise<Engine> | null = null;
 
 /**
- * The model needs about 1 GB of memory. A browser that has less to give does not say so: it closes the page, opens it
- * again, and the results page started the model again, until Safari gave up with "A problem repeatedly occurred" (seen on
- * an iPhone, 21 December 2026). So a mark is left while the model is loaded. If it is still there when the app opens, and
- * no other tab is using the model, the page was closed under it, and the model is not started again unasked.
+ * The model needs about 1 GB of memory. A browser that cannot go on with it closes the page and opens it again, and the
+ * results page would start the model again, round and round. So a mark is left while the model is loaded. If it is still
+ * there when the app opens, and no other tab is using the model, the page was closed under it, and the model is not
+ * started again unasked.
  */
 const RUNNING = 'wayfarer.ai.running';
 let letGo: (() => void) | null = null;
@@ -179,22 +182,6 @@ export async function writerCrashed(): Promise<boolean> {
 }
 export const forgetCrash = (): void => mark(false);
 
-/** An iPhone closes a page long before it reaches what the model needs; so does a phone with little memory. */
-export function tooSmall(nav: { userAgent: string; deviceMemory?: number } = navigator): boolean {
-  return /iPhone|iPod/.test(nav.userAgent) || (nav.deviceMemory !== undefined && nav.deviceMemory < 4);
-}
-
-/** Some or all of the model is stored here, whether or not it can be used. */
-export async function writerStored(): Promise<boolean> {
-  try {
-    if (import.meta.env.VITE_DISABLE_LLM === '1') return !!stand()?.downloaded;
-    if (await caches.has(PIECES_CACHE)) return true;
-    return (await caches.has(MODEL_CACHE)) && (await (await caches.open(MODEL_CACHE)).keys()).length > 0;
-  } catch {
-    return false;
-  }
-}
-
 /** Does this browser have a usable WebGPU adapter (not just the API object)? Never throws. */
 export async function writerSupported(): Promise<boolean> {
   try {
@@ -206,6 +193,21 @@ export async function writerSupported(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * On 20 and 21 December 2026 the app downloaded the model with code of its own. In Safari the parts it stored could not be
+ * read back, and the AI never started. They are told by having no address of their own (the library stores the answer of
+ * the server, which has one). They are removed, and the library downloads them again.
+ */
+export async function removeBrokenParts(): Promise<void> {
+  try {
+    if (import.meta.env.VITE_DISABLE_LLM === '1') return;
+    await caches.delete(PIECES_CACHE);
+    if (!(await caches.has(MODEL_CACHE))) return;
+    const cache = await caches.open(MODEL_CACHE);
+    for (const k of await cache.keys()) if (k.url.includes(WRITER.modelId) && !(await cache.match(k))?.url) await cache.delete(k);
+  } catch { /* the download is offered again if anything is missing */ }
 }
 
 /** Every part of the model is on this device. A download that was cut short leaves some of them, and that is not enough. */
@@ -224,13 +226,6 @@ export async function writerDownloaded(): Promise<boolean> {
   }
 }
 
-/** Bring the model onto this device. It is complete once `loadWriter` has started it the first time, which also fetches its small files. */
-export async function downloadWriter(onProgress: (p: Progress) => void): Promise<void> {
-  const s = stand();
-  if (s) { await s.load((share) => onProgress({ share })); s.downloaded = true; return; }
-  await downloadModel(WRITER.base, onProgress);
-}
-
 /** Take the model off this device and give its room back. */
 export async function removeWriter(): Promise<void> {
   await unloadWriter();
@@ -238,19 +233,20 @@ export async function removeWriter(): Promise<void> {
   if (s) { s.downloaded = false; return; }
   const webllm = await import('@mlc-ai/web-llm');
   await webllm.deleteModelAllInfoInCache(WRITER.modelId);
-  // whatever an unfinished download left behind
+  // what an unfinished download leaves behind
   const cache = await caches.open(MODEL_CACHE);
   for (const k of await cache.keys()) if (k.url.includes(WRITER.modelId)) await cache.delete(k);
   await caches.delete(PIECES_CACHE);
 }
 
-export function loadWriter(): Promise<Engine> {
+/** Starts the model, which the library downloads first if it is not here yet. */
+export function loadWriter(onProgress: (share: number) => void = () => undefined): Promise<Engine> {
   if (!engine) running(true);
   engine ??= (async () => {
     const s = stand();
-    if (s) return s.load(() => undefined);
+    if (s) { const e = await s.load(onProgress); s.downloaded = true; return e; }
     const webllm = await import('@mlc-ai/web-llm');
-    return (await webllm.CreateMLCEngine(WRITER.modelId)) as unknown as Engine;
+    return (await webllm.CreateMLCEngine(WRITER.modelId, { initProgressCallback: (p: { progress: number }) => onProgress(p.progress) })) as unknown as Engine;
   })();
   engine.catch(() => { engine = null; running(false); });
   return engine;
