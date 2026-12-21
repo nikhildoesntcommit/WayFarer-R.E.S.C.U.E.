@@ -10,7 +10,7 @@ import { exitNames } from '../analysis/analyse';
 import { SERIES_COLORS } from './charts';
 import { rasterize } from '../engine/grid';
 import { buildFires } from '../engine/hazards';
-import { drawFire, frameAt, heldColour, playbackSpeed } from '../simulation/visualiser';
+import { bodyRadius, drawBody, drawFire, frameAt, heldColour, playbackSpeed } from '../simulation/visualiser';
 import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
 import type { Scene3DHandle } from '../view3d/Scene3D';
 
@@ -130,15 +130,11 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
     renderPlan(g, plan, { clusters: false, labels: false });
     if (fire) drawFire(g, fire.grid, fire.fires, now);
     if (f) {
-      const r = Math.max(1.5, Math.min(4, 0.22 * g.scale));
       for (let i = 0; i < f.status.length; i++) {
         const st = f.status[i]!;
         if (st === 3) continue;
         const s = g.w2s({ x: f.pos[2 * i]!, y: f.pos[2 * i + 1]! });
-        g.ctx.fillStyle = fillOf(i, st, f.held[i]!);
-        g.ctx.beginPath();
-        g.ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-        g.ctx.fill();
+        drawBody(g.ctx, s.x, s.y, bodyRadius(g.scale, replay?.kinds[i]), fillOf(i, st, f.held[i]!));
       }
       if (follow !== null && replay) {
         // the path so far, then a ring round the person
@@ -155,7 +151,7 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
         if (f.status[follow] !== 3) {
           const s = g.w2s({ x: f.pos[2 * follow]!, y: f.pos[2 * follow + 1]! });
           g.ctx.beginPath();
-          g.ctx.arc(s.x, s.y, r + 5, 0, Math.PI * 2);
+          g.ctx.arc(s.x, s.y, bodyRadius(g.scale, replay.kinds[follow]) + 5, 0, Math.PI * 2);
           g.ctx.stroke();
         }
       }

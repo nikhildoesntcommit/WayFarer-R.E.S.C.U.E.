@@ -49,7 +49,7 @@ const FOOT: Item[] = [
 ];
 
 /** Screens shown on their own, with nothing round them. */
-const IMMERSIVE = ['/scan/room', '/scan/practice', '/scan/camera', '/scan/setup', '/simulate', '/map-simulate', '/field'];
+const IMMERSIVE = ['/scan/room', '/scan/practice', '/scan/camera', '/scan/furnish', '/scan/mark', '/scan/check', '/simulate', '/map-simulate', '/field'];
 /** Screens where the plan needs every pixel: a narrow rail on a laptop, no tab bar on a phone. */
 const WORKSPACE = ['/mark', '/draw', '/results', '/whatif', '/report', '/compare', '/map'];
 

@@ -51,20 +51,21 @@ test('README pictures from a phone', async ({ browser, browserName, baseURL }) =
   await page.screenshot({ path: at('scan-menu') });
   await page.goto('/');
   await page.getByTestId('trial-edit').click();
-  await page.waitForURL('**/scan/setup');
+  await page.waitForURL('**/scan/furnish');
   await page.waitForTimeout(2_000);
-  await page.getByTestId('setup-people').fill('14');
+  await page.getByTestId('furnish-view-3d').click();
+  await page.waitForTimeout(1_500);
   for (const i of [0, 2, 1]) {
-    await page.getByTestId('layout-add').click();
+    await page.getByTestId('add-table').click();
     // drag it to its place, so that the three stand in a row
     const host = page.getByTestId('view3d'), canvas = page.getByTestId('view3d-canvas');
     const at = (x: number) => host.evaluate((el, q) => (el as HTMLElement & { project: (x: number, y: number, z: number) => { x: number; y: number } }).project(q, 3, 0.75), x);
-    const box = (await canvas.boundingBox())!, from = await at(4), to = await at(1.8 + 2.2 * i);
+    const box = (await canvas.boundingBox())!, from = await at(3.99), to = await at(1.8 + 2.2 * i);
     await page.mouse.move(box.x + from.x, box.y + from.y);
     await page.mouse.down();
     await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 8 });
     await page.mouse.up();
-    await page.getByTestId('view3d-inspect').getByRole('button', { name: 'Close' }).click();
+    await page.getByTestId('piece-done').click();
   }
   await page.waitForTimeout(3_000);
   await page.screenshot({ path: at('room-setup') });

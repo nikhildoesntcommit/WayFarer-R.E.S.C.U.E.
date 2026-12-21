@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TraceFrame } from '../../engine/agents';
-import { frameAt, heldColour } from '../visualiser';
+import { bodyRadius, frameAt, heldColour } from '../visualiser';
 
 /** One person's recorded states, half a second apart. */
 const trace = (states: number[]): TraceFrame[] => states.map((s, k) => ({ t: k / 2, pos: new Float32Array([k, 0]), status: new Uint8Array([s]) }));
@@ -39,5 +39,18 @@ describe('the colour of people in a queue', () => {
     expect(frameAt(tr, 0.25)!.pos[0]).toBeCloseTo(0.5);
     expect(heldColour(0, '#0e1726', '#e08600')).toBe('rgb(14, 23, 38)');
     expect(heldColour(1, '#0e1726', '#e08600')).toBe('rgb(224, 134, 0)');
+  });
+});
+
+describe('the size people are drawn at', () => {
+  it('follows the scale of the plan: 0.4 m for an adult, less for a child, more for a wheelchair', () => {
+    expect(2 * bodyRadius(65)).toBeCloseTo(0.4 * 65, 6); // a small room on a phone
+    expect(bodyRadius(130)).toBeCloseTo(2 * bodyRadius(65), 6); // twice the zoom, twice the size
+    expect(bodyRadius(65, 1)).toBeLessThan(bodyRadius(65));
+    expect(bodyRadius(65, 3)).toBeGreaterThan(bodyRadius(65));
+  });
+
+  it('never gets too small to see', () => {
+    expect(bodyRadius(1)).toBe(1.5);
   });
 });

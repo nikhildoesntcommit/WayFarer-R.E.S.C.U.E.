@@ -3,8 +3,8 @@ import { emptyPlan } from '../../draw/tools';
 import { drawingIssues } from '../../draw/liveChecks';
 import { parsePlanFile, planFileText } from '../../model/load';
 import type { Plan } from '../../types';
-import { polygonArea } from '../../utils/geo';
-import { addBlock, BLOCKS, copyFurniture, doorAt, firstRoom, moveDoor, moveFurniture, raiseFurniture, removePicked, roomOnWall, turnFurniture, type Edit } from '../layout';
+import { boundingBox, polygonArea } from '../../utils/geo';
+import { addBlock, BLOCKS, copyFurniture, doorAt, firstRoom, furnitureSize, moveDoor, moveFurniture, raiseFurniture, removePicked, roomOnWall, sizeFurniture, turnFurniture, type Edit } from '../layout';
 
 const ok = (e: Edit): Plan => { if ('problem' in e) throw new Error(e.problem); return e.plan; };
 const why = (e: Edit): string => ('problem' in e ? e.problem : 'done');
@@ -71,5 +71,30 @@ describe('the 3-D layout', () => {
   it('a block put outside the building lands in the middle of it', () => {
     const p = ok(addBlock(room(), BLOCKS[0]!, { x: 50, y: 50 }));
     expect(Math.max(...p.obstaclesWorld[0]!.map((q) => q.x))).toBeLessThan(6);
+  });
+
+  it('pieces added at the same place stand side by side, off the walls and clear of the door', () => {
+    let p = room();
+    p = ok(doorAt(p, east(p).id, { x: 6.2, y: 2 }));
+    for (const b of BLOCKS.slice(0, 6)) p = ok(addBlock(p, b, { x: 5.4, y: 2 }));
+    const boxes = p.obstaclesWorld.map((o) => boundingBox(o));
+    boxes.forEach((a, i) => {
+      expect(a.minX).toBeGreaterThan(0.1); expect(a.maxX).toBeLessThan(6.1);
+      expect(a.minY).toBeGreaterThan(0.1); expect(a.maxY).toBeLessThan(4.1);
+      expect(a.maxX < 6.2 - 0.85 || a.maxY < 1.5 - 0.85 || a.minY > 2.5 + 0.85).toBe(true);
+      for (const b of boxes.slice(i + 1)) expect(a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY).toBe(false);
+    });
+  });
+
+  it('a turned piece keeps its own width and depth, and is resized about its middle', () => {
+    let p = ok(addBlock(room(), BLOCKS[0]!, { x: 3, y: 2 }));
+    const id = p.obstacleIds![0]!, middle = (q: Plan) => { const b = boundingBox(q.obstaclesWorld[0]!); return [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2]; };
+    p = ok(turnFurniture(p, id, 45));
+    expect(furnitureSize(p, id)).toMatchObject({ label: 'Table', h: 0.75 });
+    expect(furnitureSize(p, id)!.w).toBeCloseTo(1.2, 6);
+    const q = ok(sizeFurniture(p, id, 2, 0.5)), f = furnitureSize(q, id)!;
+    expect([f.w, f.d]).toEqual([expect.closeTo(2, 6), expect.closeTo(0.5, 6)]);
+    expect(middle(q)).toEqual(middle(p).map((v) => expect.closeTo(v, 6)));
+    expect(why(sizeFurniture(p, id, 0, 1))).toMatch(/between/);
   });
 });

@@ -7,5 +7,7 @@ import { Editor } from './Editor';
  */
 export function EditorRoute() {
   const { pathname } = useLocation();
+  // the second step after a scan: the people layer alone, between furnishing and the final check
+  if (pathname === '/scan/mark') return <Editor key="scan" mode="mark" guided />;
   return <Editor mode={pathname.startsWith('/mark') ? 'mark' : 'draw'} />;
 }

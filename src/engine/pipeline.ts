@@ -511,7 +511,7 @@ export function firstFrame(ctx: SimContext, masterSeed: number): TraceFrame {
   const agents = sampleAgents(ctx, new SeededRandom(deriveSeed(masterSeed, 0)), withTrialParams({}, masterSeed, 0));
   const pos = new Float32Array(2 * agents.length);
   agents.forEach((a, i) => { pos[2 * i] = a.x; pos[2 * i + 1] = a.y; });
-  return { t: 0, pos, status: new Uint8Array(agents.length) };
+  return { t: 0, pos, status: new Uint8Array(agents.length), kinds: Uint8Array.from(agents, (a) => a.kind ?? 0) };
 }
 
 /** The trial's uncertain inputs come from the Latin hypercube (UQ-02) unless the caller fixed them or switched them off. */

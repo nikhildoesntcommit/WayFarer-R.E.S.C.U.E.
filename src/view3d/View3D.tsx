@@ -88,8 +88,9 @@ export function View3D({ fallback, sceneRef, still = motionReduced(), ...props }
  * editor); in 3-D the editor's 2-D tools are hidden by CSS (the canvas area holds a `.view3d-host`). With `onEdit` the 3-D
  * view is the 3-D layout: the plan can be built and changed there.
  */
-export function PlanView({ plan, label, testId, floating, first, onEdit, children }: { plan: Plan; label: string; testId: string; floating?: boolean; first?: ViewMode; onEdit?: Scene3DProps['onEdit']; children: ReactNode }) {
+export function PlanView({ plan, label, testId, floating, first, only2d, onEdit, children }: { plan: Plan; label: string; testId: string; floating?: boolean; first?: ViewMode; /** no switch: this page works on the 2-D plan only */ only2d?: boolean; onEdit?: Scene3DProps['onEdit']; children: ReactNode }) {
   const [mode, setMode] = useViewMode(first);
+  if (only2d) return <>{children}</>;
   const sw = <ViewSwitch mode={mode} onChange={setMode} testId={testId} />;
   return <>{floating ? <div className="view-switch-float">{sw}</div> : sw}{mode === '3d' ? <View3D plan={plan} ariaLabel={label} onEdit={onEdit} fallback={children} /> : children}</>;
 }

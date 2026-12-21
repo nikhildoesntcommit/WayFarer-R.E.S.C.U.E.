@@ -21,6 +21,6 @@ test('the room on Home answers with a time, and more people make it longer', asy
   await page.getByTestId('trial-people').fill('70');
   await expect.poll(seconds, { timeout: 60_000 }).toBeGreaterThan(before + 10);
   await page.getByTestId('trial-edit').click();
-  await page.waitForURL('**/scan/setup');
-  await expect(page.getByTestId('setup-people')).toHaveValue('70');
+  for (const step of ['furnish', 'mark']) { await page.waitForURL(`**/scan/${step}`); await page.getByTestId('flow-next').click(); }
+  await expect(page.getByTestId('check-people')).toHaveText('70');
 });

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { analyseBuilding, queueCounts } from '../analysis/analyse';
 import { Num } from '../components/Modal';
-import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
+import { BAR_PAD, PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { MONTE_CARLO } from '../constants';
 import { renderPlan, scaleBar } from '../draw/render';
 import type { TraceFrame } from '../engine/agents';
@@ -20,6 +20,8 @@ import { Finishing } from './Finishing';
 
 export function SimulationStage() {
   const nav = useNavigate();
+  // a scan brings the person here from its last step, and Cancel goes back there
+  const scan = (useLocation().state as { back?: string } | null)?.back;
   const plan = useApp((s) => s.plan);
   const hydrated = useApp((s) => s.hydrated);
   const setResult = useApp((s) => s.setResult);
@@ -124,7 +126,7 @@ export function SimulationStage() {
     renderPlan(g, plan, { clusters: false, labels: false });
     const now = frameAt(trace.current ?? (start.current ? [start.current] : null), clock.current);
     if (fireLayer) drawFire(g, fireLayer.grid, fireLayer.fires, now?.t ?? 0);
-    drawTraceFrame(g, now);
+    drawTraceFrame(g, now, start.current?.kinds);
     scaleBar(g);
   };
 
@@ -141,7 +143,7 @@ export function SimulationStage() {
           <h1>The simulation could not run</h1>
           <p className="danger" role="alert">{error.message}</p>
           <p>Fix the layout and run it again. Nothing was saved as a result.</p>
-          <button className="btn primary" onClick={() => nav('/mark')}>Back to marking</button>{' '}
+          <button className="btn primary" onClick={() => nav(scan ? '/scan/mark' : '/mark')}>Back to marking</button>{' '}
           <button className="btn" onClick={() => nav('/draw')}>Back to layout</button>
         </div>
       </div>
@@ -152,7 +154,7 @@ export function SimulationStage() {
     <div className="screen">
       <header className="topbar">
         <h2>Simulating</h2>
-        <button className="btn small" onClick={() => nav('/mark')}>Cancel</button>
+        <button className="btn small" onClick={() => nav(scan ?? '/mark')}>Cancel</button>
         <button className="btn primary" disabled={!done} onClick={() => nav('/results')} data-testid="view-results">
           {done ? 'View results' : `${pct}%`}
         </button>
@@ -160,7 +162,7 @@ export function SimulationStage() {
       <div className="editor">
         <div className="editor-col">
           <div className="sim-view">
-            <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} cursor="default" ariaLabel={`Evacuation preview (the first run)`} />
+            <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} fitPad={BAR_PAD} cursor="default" ariaLabel={`Evacuation preview (the first run)`} />
             {previewEnded && !done ? <Finishing done={progress?.completed ?? 0} most={runs} /> : null}
           </div>
           <div className="subbar">

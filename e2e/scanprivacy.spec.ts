@@ -92,7 +92,7 @@ test('a scan with the camera running stores and sends no picture', async ({ page
   await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
   await page.getByTestId('room-finish').click();
   await page.getByTestId('room-use').click();
-  await page.waitForURL('**/scan/setup');
+  await page.waitForURL('**/scan/furnish');
   await page.waitForTimeout(1_500); // autosave
 
   // the inspection itself must be able to see a picture: plant two, check both are caught, take them away again

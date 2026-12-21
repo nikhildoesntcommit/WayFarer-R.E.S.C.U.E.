@@ -1,3 +1,4 @@
+import { withDefaultPeople } from '../people';
 import { CameraPrivacy } from '../CameraPrivacy';
 import { serializeEvidence } from './evidenceFile';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -263,8 +264,8 @@ export function RoomScan({ source }: { source: ScanSource }) {
     if (!result?.ok) return;
     setSource('camera');
     const sensor = source === 'practice' ? 'simulated' : stats.source === 'depth' ? 'depth' : 'rays';
-    setPlan(buildScannedPlan(result, { doors: doorOn, furniture, method: SOURCE_NAME[source], name: source === 'practice' ? 'Practice room (simulated scan)' : 'Scanned room', sensor, samples: stats.samples, evidence: serializeEvidence(ingest.current.evidence) }));
-    nav('/scan/setup');
+    setPlan(withDefaultPeople(buildScannedPlan(result, { doors: doorOn, furniture, method: SOURCE_NAME[source], name: source === 'practice' ? 'Practice room (simulated scan)' : 'Scanned room', sensor, samples: stats.samples, evidence: serializeEvidence(ingest.current.evidence) })));
+    nav('/scan/furnish');
   };
 
   const paintReview = (g: Gfx) => {
@@ -377,7 +378,7 @@ export function RoomScan({ source }: { source: ScanSource }) {
       <header className="topbar">
         <button className="btn small" onClick={() => setStage('intro')}>Scan again</button>
         <h2>Check the scan</h2>
-        <button className="btn primary" disabled={!result?.ok} onClick={usePlan} data-testid="room-use">Use this plan</button>
+        <button className="btn primary" disabled={!result?.ok} onClick={usePlan} data-testid="room-use">Continue to furnishing</button>
       </header>
       <div className="editor">
         <div className="editor-col">

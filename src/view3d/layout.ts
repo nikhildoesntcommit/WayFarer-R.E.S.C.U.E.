@@ -11,7 +11,7 @@ import { spanOf, setDoorSpan } from '../draw/openings';
 import { rotate, translate } from '../draw/selection';
 import { placeDoor, rebuildPlan, uid } from '../draw/tools';
 import { doorWallThickness } from '../draw/walls';
-import { dist, pointInPolygon, polygonCentroid } from '../utils/geo';
+import { boundingBox, dist, pointInPolygon, polygonCentroid } from '../utils/geo';
 import { furnitureHeight } from './geometry';
 
 export interface Block { label: string; w: number; d: number; h: number }
@@ -26,6 +26,7 @@ export const BLOCKS: Block[] = [
   { label: 'Bed', w: 1, d: 2, h: 0.5 },
   { label: 'Stage', w: 4, d: 2, h: 0.6 },
   { label: 'Pillar', w: 0.4, d: 0.4, h: 2.7 },
+  { label: 'Box', w: 1, d: 1, h: 1 },
 ];
 
 /** An edit, or why it cannot be made. `pick` is what should be selected after it. */
@@ -95,10 +96,44 @@ export function furnitureIndex(plan: Plan, id: string): number {
   return k >= 0 ? k : Number(/^obstacle-(\d+)$/.exec(id)?.[1] ?? -1);
 }
 
-/** A block at a point, or in the middle of the building if the point is outside it. */
+/** Whether the straight line a-b enters the box. */
+function crosses(a: WorldPoint, b: WorldPoint, x0: number, y0: number, x1: number, y1: number): boolean {
+  let t0 = 0, t1 = 1;
+  for (const [p, d, lo, hi] of [[a.x, b.x - a.x, x0, x1], [a.y, b.y - a.y, y0, y1]] as const) {
+    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+    const u = (lo - p) / d, v = (hi - p) / d;
+    t0 = Math.max(t0, Math.min(u, v));
+    t1 = Math.min(t1, Math.max(u, v));
+  }
+  return t0 <= t1;
+}
+
+/**
+ * The clear floor nearest to `at` for a block: off the walls, 0.3 m from other furniture and 0.9 m from doors, so that
+ * pieces added one after another stand side by side instead of on top of each other. `at` itself if the room is full.
+ */
+export function clearSpot(plan: Plan, b: Block, at: WorldPoint): WorldPoint {
+  const step = 0.25;
+  const taken = plan.obstaclesWorld.filter((o) => o.length > 2).map((o) => boundingBox(o));
+  const free = (c: WorldPoint) => {
+    const box = (m: number) => [c.x - b.w / 2 - m, c.y - b.d / 2 - m, c.x + b.w / 2 + m, c.y + b.d / 2 + m] as const;
+    const [x0, y0, x1, y1] = box(0.3);
+    return pointInPolygon(c, plan.buildingPerimeterWorld)
+      && !taken.some((o) => o.minX < x1 && o.maxX > x0 && o.minY < y1 && o.maxY > y0)
+      && !(plan.wallSegments ?? []).some((s) => crosses(s.a, s.b, ...box((s.thicknessM ?? SIM.wallThicknessM) / 2 + 0.05)))
+      && !plan.doors.some((d) => crosses(d.startWorld, d.endWorld, ...box(0.9)));
+  };
+  for (let n = 0; n <= 40; n++) for (let i = -n; i <= n; i++) for (const j of Math.abs(i) === n ? Array.from({ length: 2 * n + 1 }, (_, k) => k - n) : [-n, n]) {
+    const c = { x: at.x + i * step, y: at.y + j * step };
+    if (free(c)) return c;
+  }
+  return at;
+}
+
+/** A block on the clear floor nearest to a point, or to the middle of the building if the point is outside it. */
 export function addBlock(plan: Plan, b: Block, at: WorldPoint): Edit {
   if (plan.buildingPerimeterWorld.length < 3) return { problem: 'Add a room first.' };
-  const c = pointInPolygon(at, plan.buildingPerimeterWorld) ? at : polygonCentroid(plan.buildingPerimeterWorld);
+  const c = clearSpot(plan, b, pointInPolygon(at, plan.buildingPerimeterWorld) ? at : polygonCentroid(plan.buildingPerimeterWorld));
   const id = uid('obstacle');
   const poly = rectPoly({ x: c.x - b.w / 2, y: c.y - b.d / 2 }, { x: c.x + b.w / 2, y: c.y + b.d / 2 });
   return { plan: rebuildPlan(addObstacles(plan, [poly], b.label, () => id, b.h)), pick: { kind: 'furniture', id } };
@@ -130,6 +165,34 @@ export function raiseFurniture(plan: Plan, id: string, by: number): Edit {
   const now = plan.obstacleHeights?.[k] ?? furnitureHeight(plan.obstacleLabels?.[k], plan.container?.heightM ?? 2.7);
   const h = Math.round(Math.min(10, Math.max(0.1, now + by)) * 100) / 100;
   return { plan: { ...plan, obstacleHeights: plan.obstaclesWorld.map((_, i) => (i === k ? h : plan.obstacleHeights?.[i] ?? null)) } };
+}
+
+/** What a piece of furniture is called and its size along its own sides, however it is turned; null if it is gone. */
+export function furnitureSize(plan: Plan, id: string): { label: string; w: number; d: number; h: number } | null {
+  const k = furnitureIndex(plan, id), f = frameOf(plan.obstaclesWorld[k]);
+  if (!f) return null;
+  return { label: plan.obstacleLabels?.[k] || 'Furniture', w: f.w, d: f.d, h: plan.obstacleHeights?.[k] ?? furnitureHeight(plan.obstacleLabels?.[k], plan.container?.heightM ?? 2.7) };
+}
+
+/** A footprint's own directions (its first side and across it), its extent along them and the middle of that. */
+function frameOf(poly: WorldPoint[] | undefined) {
+  if (!poly || poly.length < 3) return null;
+  const L = dist(poly[0]!, poly[1]!) || 1, u = { x: (poly[1]!.x - poly[0]!.x) / L, y: (poly[1]!.y - poly[0]!.y) / L };
+  const along = poly.map((p) => p.x * u.x + p.y * u.y), across = poly.map((p) => -p.x * u.y + p.y * u.x);
+  const a0 = Math.min(...along), a1 = Math.max(...along), c0 = Math.min(...across), c1 = Math.max(...across);
+  return { u, along, across, w: a1 - a0, d: c1 - c0, ma: (a0 + a1) / 2, mc: (c0 + c1) / 2 };
+}
+
+/** A piece made w wide and d deep about its middle. */
+export function sizeFurniture(plan: Plan, id: string, w: number, d: number): Edit {
+  const k = furnitureIndex(plan, id), f = frameOf(plan.obstaclesWorld[k]);
+  if (!f) return { problem: 'That furniture is no longer on the plan.' };
+  if (![w, d].every((v) => v >= 0.1 && v <= 50)) return { problem: 'Give a size between 0.1 and 50 m.' };
+  const poly = f.along.map((a, i) => {
+    const x = f.ma + (a - f.ma) * (w / f.w), y = f.mc + (f.across[i]! - f.mc) * (d / f.d);
+    return { x: x * f.u.x - y * f.u.y, y: x * f.u.y + y * f.u.x };
+  });
+  return { plan: rebuildPlan({ ...plan, obstaclesWorld: plan.obstaclesWorld.map((o, i) => (i === k ? poly : o)) }) };
 }
 
 export function removePicked(plan: Plan, kind: string, id: string): Edit {

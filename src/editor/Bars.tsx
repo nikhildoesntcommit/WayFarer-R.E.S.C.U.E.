@@ -16,7 +16,7 @@ import { evalExpr } from '../utils/expr';
 import type { EditorMode } from './types';
 
 /** The typical time with its range, all in one unit. */
-function estimateText(e: Estimate): string {
+export function estimateText(e: Estimate): string {
   const min = e.p50High >= 120;
   const t = (s: number) => (min ? (s / 60).toFixed(1) : String(Math.round(s)));
   return `usually empty after about ${t(e.p50)} ${min ? 'min' : 's'} (between ${t(e.p50Low)} and ${t(e.p50High)})`;

@@ -21,8 +21,14 @@ const KEYS: Record<EditorMode, Partial<Record<EditorTool['id'], string>>> = {
   mark: { exit: 'x', area: 'a', hotspot: 'p', fire: 'f', block: 'b', nogo: 'z', assembly: 'g', erase: 'e', select: 'v', pan: 'h' },
 };
 
-export function makeTools(mode: EditorMode): EditorTool[] {
-  const tools = mode === 'draw'
+/** Select, saying what can be done with a room that already has its people. */
+const guidedSelect = (): EditorTool => ({ ...selectTool(), hint: () => 'Tap the people to change how many there are, or choose what to add.' });
+
+/** `guided`: a step after a scan. What is most often wanted comes first, under the plainest name. */
+export function makeTools(mode: EditorMode, guided = false): EditorTool[] {
+  const tools = guided
+    ? [guidedSelect(), { ...area, text: 'People' }, hotspot, fire, nogo, doorTool(true), block, assembly, eraseMark, pan]
+    : mode === 'draw'
     ? [selectTool(), wallTool(), room, doorTool(false), furnitureTool(), stairs, measureTool(), notesTool(), pictureTool(), erase, calibrateTool(), pan]
     : [doorTool(true), area, hotspot, fire, block, nogo, assembly, eraseMark, selectTool(), pan];
   return tools.map((t) => ({ ...t, key: KEYS[mode][t.id] }));

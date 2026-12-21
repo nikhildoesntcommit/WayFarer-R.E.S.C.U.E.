@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DockedForms } from '../components/Modal';
-import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
+import { BAR_PAD, PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { PlanView } from '../view3d/View3D';
 import { snapPoint, type SnapResult } from '../draw/model';
 import { ALL_SNAPS_OFF, type SnapToggle } from '../draw/snap';
@@ -40,11 +40,12 @@ import { makeTools } from './registry';
 import { MoreBar, ToolStrip, TopBar } from './TopBar';
 import type { AreaShape, Dlg, EditorCtx, EditorMode, EditorTool, ToolId } from './types';
 import { Info } from '../help/Info';
+import { FlowNext, FlowTop } from '../scan/Flow';
 
 const GRID_STEPS = [0.25, 0.05, 0] as const;
 const SNAP_KEY = 'wayfarer.editor.snapOff';
 
-export function Editor({ mode }: { mode: EditorMode }) {
+export function Editor({ mode, guided = false }: { mode: EditorMode; guided?: boolean }) {
   const nav = useNavigate();
   const plan = useApp((s) => s.plan);
   const hydrated = useApp((s) => s.hydrated);
@@ -52,8 +53,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const patchPlan = useApp((s) => s.patchPlan);
   const { validation, last: lastValidation, quick, rooms: namedRoomList, issues } = useChecks(plan);
 
-  const tools = useMemo(() => makeTools(mode), [mode]);
-  const [toolId, setToolId] = useState<ToolId>(mode === 'draw' ? 'wall' : 'exit');
+  const tools = useMemo(() => makeTools(mode, guided), [mode, guided]);
+  const [toolId, setToolId] = useState<ToolId>(guided ? 'select' : mode === 'draw' ? 'wall' : 'exit');
   const tool: EditorTool = tools.find((t) => t.id === toolId) ?? tools[0]!;
   const [areaShape, setAreaShape] = useState<AreaShape>('rect');
   const [poly, setPolyState] = useState<WorldPolygon>([]);
@@ -334,8 +335,8 @@ export function Editor({ mode }: { mode: EditorMode }) {
   const toolbar = <ToolStrip tools={tools} active={toolId} vertical={vertical} pick={changeTool} />;
 
   return (
-    <div className="screen">
-      <TopBar
+    <div className={`screen${guided ? ' flow' : ''}`}>
+      {guided ? <FlowTop step={1} back={() => nav('/scan/furnish')}><button className="btn small" onClick={undo} disabled={!history.canUndo} data-testid="undo">Undo</button></FlowTop> : <TopBar
         mode={mode} plan={plan} rename={(name) => patchPlan((p) => ({ ...p, name }))} canUndo={history.canUndo} canRedo={history.canRedo}
         undoLabel={history.undoLabel} redoLabel={history.redoLabel} undoList={history.undoList} undoSteps={(n) => { history.back(n); cancelDraft(); }}
         undo={undo} redo={redo} fit={fitPlan} more={more} toggleMore={() => setMore((m) => !m)} nextOk={nextOk}
@@ -343,7 +344,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
         layer={(m) => { if (m !== mode) { cancelDraft(); nav(m === 'draw' ? '/draw' : '/mark'); } }}
         peopleBlocked={validation?.canMark ? null : 'Close the outer wall first: people and exits are placed inside a closed building.'}
         outline={outline} toggleOutline={() => setOutline((o) => !o)}
-      />
+      />}
       <Announcer plan={plan} undoCount={history.undoList.length} undoLabel={history.undoLabel} selection={selection} />
       {more ? (
         <MoreBar
@@ -360,7 +361,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
         {vertical ? toolbar : null}
         <div className="editor-col">
           <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
-            <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating first={opens3d ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
+            <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating only2d={guided} first={opens3d ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} fitPad={guided ? BAR_PAD : undefined} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
             {/* EDIT-10: the controls for what is selected float over the canvas, so the plan never moves when they appear */}
             {outline ? <Outline ctx={ctx} plan={plan} mode={mode} selection={selection} openForm={openForm} remove={removeObj} close={() => setOutline(false)} /> : null}
             {mode === 'draw' && !outline ? <IssuesList issues={issues} show={(at) => { flash.current = at; canvas.current?.centre(at); }} fix={(id, label) => edit((p) => applyIssueFix(p, id), label)} /> : null}
@@ -374,10 +375,10 @@ export function Editor({ mode }: { mode: EditorMode }) {
           {/* a fixed height (two lines), so changing tool never resizes the canvas under the pointer */}
           <div className="subbar hintbar"><span className="muted" title={tool.hint(ctx)}>{tool.hint(ctx)}</span> <Info topic={`tool.${tool.id}`} />
             {/* EDIT-19: on a phone the primary action sits within reach of the thumb, beside the hint and never over the plan */}
-            <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people' : 'Run simulation'}</button>
+            {guided ? null : <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people' : 'Run simulation'}</button>}
           </div>
           {!vertical ? toolbar : null}
-          {shown ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
+          {shown && !guided ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
         </div>
         {menu && plan ? (
         <ContextMenu menu={menu} plan={plan} mode={mode} tol={tol()} close={() => setMenu(null)}
@@ -392,6 +393,7 @@ export function Editor({ mode }: { mode: EditorMode }) {
           </DockedForms.Provider>
         ) : null}
       </div>
+      {guided && !dlg ? <FlowNext label="Continue to final check" go={() => nav('/scan/check')} /> : null}
     </div>
   );
 }

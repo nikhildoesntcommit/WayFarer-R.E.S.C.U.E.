@@ -411,28 +411,67 @@ table.data th { font-variant-caps: normal; letter-spacing: 0; font-size: 0.8rem;
 .cs-num { width: 5.6em; min-height: 44px; font: inherit; font-size: 1rem; padding: 0 10px; border: 1.5px solid var(--ink-faint); border-radius: 8px; background: var(--surface); color: var(--ink); }
 .cs-num.wide { width: auto; }
 .cs-check .btn.go { margin-top: 10px; }
-.setup .topbar { gap: 8px; }
-.setup-name { flex: 1; min-width: 0; min-height: 40px; font: inherit; font-size: 1.02rem; font-weight: 600; color: inherit; background: transparent; border: 0; border-bottom: 1.5px solid rgba(255, 255, 255, 0.35); border-radius: 0; padding: 0 4px; }
-.setup-view { position: relative; flex: 1; min-height: 240px; display: flex; background: var(--paper); }
-.setup-flat { flex: 1; display: grid; place-items: center; }
-.setup-switch { position: absolute; top: 8px; right: 8px; z-index: 6; background: var(--paper); border-radius: var(--radius); }
-.setup-view .view3d-tools { max-width: calc(100% - 130px); }
-.setup-view .view3d-tools [data-testid^='view3d-save'] { display: none; }
-.setup-view .view3d-inspect { left: 8px; right: 8px; max-width: none; }
-.setup-view .view3d-inspect table { display: none; }
-.setup-view .layout-bar .btn, .setup-view .layout-bar select { min-height: 44px; }
-.setup-panel { flex: 0 0 auto; padding: 10px 14px calc(12px + var(--safe-b)); display: grid; gap: 8px; border-top: var(--hairline); background: var(--surface); }
-.setup-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-.setup-row label { font-weight: 600; white-space: nowrap; }
-.setup-row input[type='range'] { flex: 1; min-width: 0; height: 44px; }
-.setup-row output { min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
-.setup-row input[type='number'], .setup-row select { min-height: 44px; min-width: 0; font: inherit; font-size: 1rem; padding: 0 10px; border: 1.5px solid var(--ink-faint); border-radius: 8px; background: var(--surface); color: var(--ink); }
-.setup-row input[type='number'] { width: 5.2em; }
-.setup-row select { flex: 1; }
-.setup-row .step { min-width: 44px; min-height: 44px; font-size: 1.2rem; }
-.setup-panel p { margin: 0; }
-.setup-go { display: flex; gap: 8px; }
-.setup-go .go { flex: 1; }
+
+/* ---- the three steps after a scan: one bar above, one button below, and what is being done between them ---- */
+.flow-top { position: relative; flex-wrap: nowrap; gap: 10px; }
+.flow-top h1 { flex: 1; min-width: 0; margin: 0; font-size: 1.12rem; font-weight: 700; }
+.flow-steps { position: absolute; left: 0; right: 0; bottom: -1px; display: flex; gap: 3px; }
+.flow-steps i { flex: 1; height: 4px; background: var(--rule); }
+.flow-steps .done { background: var(--ink); }
+.flow-steps .now { background: var(--signal); }
+.flow-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.flow-view { position: relative; flex: 1; min-height: 200px; display: flex; background: var(--paper); }
+.flow-switch { position: absolute; top: 8px; right: 8px; z-index: 6; background: var(--paper); border-radius: var(--radius); }
+.flow-next { flex: 0 0 auto; padding: 10px 14px calc(12px + var(--safe-b)); background: var(--surface); }
+.flow .editor + .flow-next, .final-check .flow-next { border-top: 1px solid var(--rule); }
+/* the view's own buttons on the left, the 2D and 3D switch on the right */
+.flow .zoom-ctl { flex-direction: row; right: auto; left: 8px; top: 8px; }
+.flow .view3d-tools { max-width: calc(100% - 130px); }
+.flow .view3d-tools :is([data-testid^='view3d-save'], [data-testid='view3d-top']) { display: none; }
+.sim-view .zoom-ctl { flex-direction: row; top: 8px; }
+
+.furnish-tray { flex: 0 0 auto; border-top: 1px solid var(--rule); background: var(--surface); }
+.tray-row { display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 8px 14px 0; }
+.tray-row > label:first-child:not(.num-field) { font-weight: 600; }
+.tray-row input[type='range'] { flex: 1; min-width: 0; height: 44px; }
+.tray-row output { min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.tray-row .step { min-width: 44px; min-height: 44px; font-size: 1.2rem; }
+.tray-row.piece { gap: 6px; }
+.tray-row.piece .btn { flex: 1; min-width: 0; min-height: 44px; padding: 6px 4px; justify-content: center; }
+.tray-row.piece .num-field { flex: 1.2; min-width: 0; display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 0.75rem; line-height: 1.1; }
+.tray-row.piece .num-field input { width: 100% !important; min-width: 0; min-height: 40px; font-size: 1rem; outline-offset: -2px; }
+.tray-row.piece .num-field .unit { display: none; }
+.furn-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px 14px 0; }
+.furn-tile { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 62px; padding: 4px 0; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--ink); background: var(--paper); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
+.furn-tile:hover { border-color: var(--rule); }
+.furn-tile:active { background: var(--signal); }
+.furn-icon { fill: none; stroke: var(--ink-soft); stroke-width: 1.4; }
+.furn-icon .body { fill: var(--surface); }
+.furn-icon .thick { stroke-width: 3; }
+.furn-icon .solid { fill: var(--ink-soft); }
+
+.final-check .flow-body { overflow-y: auto; }
+.final-check .flow-view { flex: 0 0 auto; height: 38vh; min-height: 220px; pointer-events: none; }
+.final-check .zoom-ctl { display: none; }
+.check-list { padding: 4px 14px 14px; background: var(--surface); flex: 1 0 auto; }
+.check-list dl { margin: 0; }
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.check-row dt { flex: 0 0 5.6em; font-weight: 600; }
+.check-row dd { flex: 1; min-width: 0; margin: 0; }
+.check-row > a { flex: none; padding: 10px 0; }
+.check-row :is(input, select) { width: 100%; min-height: 44px; font: inherit; font-size: 1rem; padding: 0 10px; border: 1.5px solid var(--ink-faint); border-radius: 8px; background: var(--surface); color: var(--ink); }
+/* Safari keeps its own low select whatever height is asked for */
+.check-row select { appearance: none; -webkit-appearance: none; padding-right: 34px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23667284' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.check-list p { margin: 10px 0 0; }
+@media (min-width: 861px) {
+  .furnish .flow-body, .final-check .flow-body { flex-direction: row; overflow: hidden; }
+  .furnish-tray { width: 380px; border-top: 0; border-left: 1px solid var(--rule); display: flex; flex-direction: column; }
+  .furnish-tray .flow-next { margin-top: auto; }
+  .final-check .flow-view { flex: 1; height: auto; }
+  .check-list { flex: 0 0 440px; overflow-y: auto; border-left: 1px solid var(--rule); }
+  .flow .editor + .flow-next, .final-check > .flow-next { display: flex; justify-content: flex-end; }
+  .flow .editor + .flow-next .btn, .final-check > .flow-next .btn { width: 380px; }
+}
 
 /* ---- home: one room to try, then the ways to start ---- */
 .home h2 { font-size: 1.15rem; margin: 28px 0 10px; }

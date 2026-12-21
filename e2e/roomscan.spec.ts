@@ -23,12 +23,14 @@ test('practice scan: a simulated room is scanned, reviewed and becomes an editab
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/roomscan-review.png' });
   await page.getByTestId('room-use').click();
-  await page.waitForURL('**/scan/setup');
-  await page.getByTestId('setup-editor').click();
-  await page.waitForURL('**/mark');
-  await page.getByTestId('layer-building').click();
+  await page.waitForURL('**/scan/furnish');
+  await page.getByTestId('flow-next').click();
+  await page.waitForURL('**/scan/mark');
+  await page.getByTestId('flow-next').click();
+  await page.getByRole('link', { name: 'Edit walls: room' }).click();
+  await page.waitForURL('**/draw');
   await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
-  await expect(page.getByTestId('validation').locator('.ok').first()).toBeVisible();
+  await expect(page.getByTestId('validation').locator('.is-ok .ok').first()).toBeVisible();
   await expect(page.getByTestId('next')).toBeEnabled();
 });
 
@@ -43,10 +45,12 @@ test('AR room scan: a stand-in depth camera turning in a 6 x 4 m room gives that
   await page.getByTestId('room-finish').click();
   await expect(page.getByTestId('room-review')).toContainText(/4 corners, 2[34]\.\d m²/);
   await page.getByTestId('room-use').click();
-  await page.waitForURL('**/scan/setup');
-  await page.getByTestId('setup-editor').click();
-  await page.waitForURL('**/mark');
-  await page.getByTestId('layer-building').click();
+  await page.waitForURL('**/scan/furnish');
+  await page.getByTestId('flow-next').click();
+  await page.waitForURL('**/scan/mark');
+  await page.getByTestId('flow-next').click();
+  await page.getByRole('link', { name: 'Edit walls: room' }).click();
+  await page.waitForURL('**/draw');
   // the long wall of the plan is 6 m: select it and read its length
   await expect(page.getByTestId('validation')).toContainText('Perimeter closed');
 });

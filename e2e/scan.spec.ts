@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CHROMIUM_ONLY, toResults } from './helpers';
+import { CHROMIUM_ONLY, tapWorld, toResults } from './helpers';
 
 test('on a computer the scan says to use a phone, and offers the other ways', async ({ page }) => {
   await page.goto('/');
@@ -31,7 +31,7 @@ async function aim(page: Page, x: number, y: number, roll: number, errTurn: numb
 
 test.describe('a phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 780 } });
-  test('a rectangular room comes out rectangular, is set up in 3D and simulated', async ({ page, context, browserName }) => {
+  test('a rectangular room comes out rectangular, is furnished, marked, checked and simulated', async ({ page, context, browserName }) => {
     test.skip(browserName !== 'chromium', CHROMIUM_ONLY);
     await context.grantPermissions(['camera', 'accelerometer', 'gyroscope', 'magnetometer']);
     await page.addInitScript(() => {
@@ -50,8 +50,8 @@ test.describe('a phone', () => {
     await page.getByTestId('corner-done').click();
     await page.getByTestId('corner-next').click();
 
-    // the step after the scan: the room in 3D, its ceiling, furniture and people
-    await page.waitForURL('**/scan/setup');
+    // the step after the scan: furniture and the ceiling, from above
+    await page.waitForURL('**/scan/furnish');
     const worstCorner = () => page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open('wayfarer-db'); r.onsuccess = () => ok(r.result); });
       const plans = await new Promise<{ buildingPerimeterWorld: { x: number; y: number }[] }[]>((ok) => { const r = db.transaction('plans').objectStore('plans').getAll(); r.onsuccess = () => ok(r.result); });
@@ -64,14 +64,23 @@ test.describe('a phone', () => {
       }));
     });
     await expect.poll(worstCorner, { message: 'four square corners (cosine of the worst one)' }).toBeLessThan(0.01);
-    await expect(page.getByTestId('view3d-canvas')).toBeVisible();
-    const before = await page.getByTestId('setup-ceiling-value').textContent();
+    await expect(page.getByTestId('furnish-view-2d')).toHaveAttribute('aria-pressed', 'true');
+    const before = await page.getByTestId('ceiling-value').textContent();
     for (let i = 0; i < 5; i++) await page.getByLabel('Raise the ceiling').click();
-    await expect(page.getByTestId('setup-ceiling-value')).not.toHaveText(before!);
-    await page.getByTestId('layout-add').click();
-    await page.getByTestId('setup-people').fill('2');
-    await expect(page.getByTestId('setup-simulate')).toHaveCount(1);
-    await page.getByTestId('setup-simulate').click();
+    await expect(page.getByTestId('ceiling-value')).not.toHaveText(before!);
+    await page.getByTestId('add-chair').click();
+    await page.getByTestId('flow-next').click();
+    // the people the scan put in: tap them, away from the chair, and say there are two
+    await page.waitForURL('**/scan/mark');
+    await expect(page.getByTestId('plan-canvas')).toHaveAttribute('data-view', /,/); // drawn
+    const c = await page.evaluate(() => { const [cx, cy] = document.querySelector<HTMLElement>('[data-testid=plan-canvas]')!.dataset.view!.split(',').map(Number); return { x: cx!, y: cy! }; });
+    await tapWorld(page, page.getByTestId('plan-canvas'), c.x + 1.6, c.y + 0.5);
+    await page.getByLabel('People in this area').fill('2');
+    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByTestId('flow-next').click();
+    await expect(page.getByTestId('check-people')).toHaveText('2');
+    await expect(page.getByTestId('final-check')).toContainText('1 chair');
+    await page.getByTestId('flow-next').click();
     await toResults(page);
     // two people in a small room are out in well under a minute and a half, even on a slow day
     await expect(page.getByTestId('result-hero')).toContainText(/usually out after\s*\d+\s*s/);

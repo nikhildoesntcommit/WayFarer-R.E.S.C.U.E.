@@ -113,7 +113,9 @@ function Guide() {
         <li>Set how high you hold the phone. Measure it if you can.</li>
         <li>Stand where every corner is in view. Aim at each corner of the floor in turn, then at both sides of each doorway.</li>
         <li>Check the size. Type one wall by tape measure if it looks wrong.</li>
-        <li>Set the ceiling, add furniture and people, and press Simulate.</li>
+        <li>Furnish it: tap a piece to add it, then drag it into place, in 2D or 3D. Set the ceiling height.</li>
+        <li>Mark the people, hotspots and hazards. The scanned doorways are already the ways out.</li>
+        <li>Look over the final check and run the simulation.</li>
       </ol>
 
       <h2 id={sectionAnchor('draw')}>Draw a layout</h2>

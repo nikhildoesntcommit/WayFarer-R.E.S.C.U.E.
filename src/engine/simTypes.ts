@@ -83,6 +83,8 @@ export interface TraceFrame {
   t: number;
   pos: Float32Array; // x0,y0,x1,y1,...
   status: Uint8Array; // 0 waiting, 1 walking, 2 queueing, 3 out, 4 casualty, 5 stuck
+  /** with the opening frame only: what kind of person each one is (the order of KINDS in sampling.ts) */
+  kinds?: Uint8Array;
 }
 
 export interface RunResult {

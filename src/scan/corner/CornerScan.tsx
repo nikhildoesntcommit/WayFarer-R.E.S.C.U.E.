@@ -231,7 +231,7 @@ export function CornerScan() {
       setSource('draw');
       setPlan(plan);
       stream.current?.getTracks().forEach((t) => t.stop());
-      nav('/scan/setup');
+      nav('/scan/furnish');
     } catch (e) {
       setProblem((e as Error).message);
     }
@@ -287,7 +287,7 @@ export function CornerScan() {
             <input id="cs-tape" inputMode="decimal" placeholder="by tape" value={tapeM} onChange={(e) => setTapeM(e.target.value)} className="cs-num" data-testid="corner-tape" /> m
           </div>
           {problem ? <p className="danger" role="alert">{problem}</p> : null}
-          <button className="btn go big block" onClick={() => void finish()} data-testid="corner-next">See it in 3D</button>
+          <button className="btn go big block" onClick={() => void finish()} data-testid="corner-next">Continue to furnishing</button>
         </div>
       </div>
     );

@@ -30,6 +30,8 @@ export interface PeopleFrame {
 export interface Scene3DHandle {
   /** draw the people of one replay frame (null: none) */
   setPeople: (f: PeopleFrame | null) => void;
+  /** the plan point the camera looks at */
+  centre: () => WorldPoint | null;
   /** look straight down on the plan, as in 2-D */
   top: () => void;
   /** draw again (after an overlay changed) */
@@ -59,6 +61,8 @@ export interface Scene3DProps {
   still?: boolean;
   /** the 3-D layout: given, the plan can be changed here (one plan only); every change goes through it, so undo works */
   onEdit?: (fn: (p: Plan) => Plan, label: string, key?: string) => void;
+  /** a page that has its own controls for the furniture: only furniture is picked, and what is picked is kept there */
+  furnish?: { picked: Picked | null; pick: (p: Picked | null) => void; run: (fn: (p: Plan) => Edit, label: string, key?: string) => void };
   /** called when the scene is ready to take people and overlays */
   onReady?: () => void;
 }
@@ -107,7 +111,7 @@ interface Live {
   centre: () => WorldPoint;
 }
 
-export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, overlay, ariaLabel, onSlow, still = false, onReady, onEdit }, ref) {
+export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D({ plan, overlay, ariaLabel, onSlow, still = false, onReady, onEdit, furnish }, ref) {
   const model = useMemo(() => buildModel(plan), [plan]);
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
@@ -119,13 +123,16 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   const [dollhouse, setDollhouse] = useState(true);
   const [floor, setFloor] = useState<number | 'all'>('all');
   const [explode, setExplode] = useState(0);
-  const [picked, setPicked] = useState<Picked | null>(null);
+  const [pickedHere, setPickedHere] = useState<Picked | null>(null);
+  const picked = furnish ? furnish.picked : pickedHere;
+  const setPicked = furnish ? furnish.pick : setPickedHere;
   pickRef.current = (p) => { setPicked(p); setNote(null); };
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   const [note, setNote] = useState<string | null>(null);
   // a change made here: worked out first, so that what cannot be done is said and leaves no step in the undo list
   const run = (fn: (p: Plan) => Edit, label: string, key?: string) => {
+    if (furnish) { furnish.run(fn, label, key); return; }
     if (!onEdit || Array.isArray(plan)) return;
     const r = fn(plan);
     if ('problem' in r) { setNote(r.problem); live.current?.markDirty(); return; }
@@ -136,7 +143,9 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   const runRef = useRef(run);
   runRef.current = run;
   const editable = useRef(!!onEdit);
-  editable.current = !!onEdit && !Array.isArray(plan);
+  editable.current = (!!onEdit || !!furnish) && !Array.isArray(plan);
+  const furnitureOnly = useRef(false);
+  furnitureOnly.current = !!furnish;
   // the camera stays where it was while the same building is being changed
   const eye = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const measured = useRef(false);
@@ -154,7 +163,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   };
   const settings = useRef({ dollhouse, floor, explode });
   settings.current = { dollhouse, floor, explode };
-  useImperativeHandle(ref, () => ({ setPeople: (f) => { lastPeople.current = f; live.current?.setPeople(f); }, top: () => live.current?.top(), redraw: () => live.current?.markDirty() }), []);
+  useImperativeHandle(ref, () => ({ setPeople: (f) => { lastPeople.current = f; live.current?.setPeople(f); }, centre: () => live.current?.centre() ?? null, top: () => live.current?.top(), redraw: () => live.current?.markDirty() }), []);
   const lastPeople = useRef<PeopleFrame | null>(null);
 
   useEffect(() => {
@@ -349,7 +358,8 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       });
     };
     const pickAt = (cx: number, cy: number) => {
-      const hit = hitAt(cx, cy);
+      const any = hitAt(cx, cy);
+      const hit = furnitureOnly.current && any?.object.userData.kind !== 'furniture' ? undefined : any;
       const o = hit?.object as THREE.Mesh | undefined;
       highlight(o ?? null);
       pickRef.current(o && hit ? { kind: o.userData.kind as PickKind, id: o.userData.id as string, level: o.userData.level as number, at: { x: hit.point.x, y: -hit.point.z } } : null);
@@ -367,11 +377,13 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     // before the camera controls hear of it
     canvas.addEventListener('pointerdown', (e) => {
       const p = pickedRef.current;
-      if (!editable.current || !e.isPrimary || !p || (p.kind !== 'furniture' && p.kind !== 'door')) return;
+      // where only furniture is changed, a piece is dragged at once, as on the 2-D plan
+      const free = furnitureOnly.current;
+      if (!editable.current || !e.isPrimary || (!free && p?.kind !== 'furniture' && p?.kind !== 'door')) return;
       const hit = hitAt(e.clientX, e.clientY);
       const mesh = hit?.object as THREE.Mesh | undefined;
-      if (!hit || !mesh || mesh.userData.kind !== p.kind || mesh.userData.id !== p.id) return;
-      const along = p.kind === 'door' ? new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.quaternion) : null;
+      if (!hit || !mesh || (free ? mesh.userData.kind !== 'furniture' : mesh.userData.kind !== p!.kind || mesh.userData.id !== p!.id)) return;
+      const along = mesh.userData.kind === 'door' ? new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.quaternion) : null;
       drag = { mesh, from: hit.point.clone(), home: mesh.position.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y), along };
       controls.enabled = false;
       canvas.setPointerCapture(e.pointerId);
@@ -389,6 +401,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       dirty = true;
       if (!v || v.length() < 0.04) return;
       const id = mesh.userData.id as string;
+      if (furnitureOnly.current) pickRef.current({ kind: 'furniture', id, level: mesh.userData.level as number });
       if (mesh.userData.kind === 'door') runRef.current((p) => moveDoor(p, id, { x: home.x + v.x, y: -(home.z + v.z) }), 'Move door');
       else runRef.current((p) => moveFurniture(p, id, v.x, -v.z), 'Move furniture');
     };
@@ -535,7 +548,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
           </>
         ) : null}
       </div>
-      <div className={`view3d-inspect ${!about && !editable.current ? 'idle' : ''}`} role="status" aria-live="polite" data-testid="view3d-inspect">
+      {furnish ? null : <div className={`view3d-inspect ${!about && !editable.current ? 'idle' : ''}`} role="status" aria-live="polite" data-testid="view3d-inspect">
         {about ? (
           <>
             <div className="view3d-inspect-head"><strong>{about.title}</strong><button className="btn small" aria-label="Close" onClick={() => { setPicked(null); live.current?.markDirty(); }}>×</button></div>
@@ -545,7 +558,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         ) : <p className="muted">{!editable.current ? 'Tap a wall, door, window or piece of furniture to see it.' : model.parts.length ? 'Tap a wall, door or piece of furniture to change it.' : 'Start with a room: type its size inside the walls.'}</p>}
         {editable.current && !Array.isArray(plan) ? <LayoutBar plan={plan} picked={picked} centre={() => live.current?.centre() ?? { x: 0, y: 0 }} run={run} /> : null}
         {note ? <p className="danger" role="alert" data-testid="layout-note">{note}</p> : null}
-      </div>
+      </div>}
     </div>
   );
 });

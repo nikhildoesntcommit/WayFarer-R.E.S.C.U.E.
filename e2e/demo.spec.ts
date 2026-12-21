@@ -41,9 +41,7 @@ test.describe('demo flow', () => {
     await expect(page.getByTestId('room-stats')).toContainText(/100% walked/, { timeout: 60_000 });
     await page.getByTestId('room-finish').click();
     await page.getByTestId('room-use').click();
-    await page.waitForURL('**/scan/setup');
-    await page.getByTestId('setup-people').fill('25');
-    await page.getByTestId('setup-simulate').click();
+    for (const step of ['furnish', 'mark', 'check']) { await page.waitForURL(`**/scan/${step}`); await page.getByTestId('flow-next').click(); }
     await page.waitForURL('**/simulate');
     await toResults(page, 120_000);
     await page.waitForURL('**/results');

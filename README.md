@@ -24,7 +24,7 @@ It runs in the browser on a phone or a laptop, works offline after the first vis
 
 | | |
 |---|---|
-| **Scan a room** | Aim a phone at each corner of the floor and each side of the doors. The app works out the room, squares it up, and shows it in 3D, where you set the ceiling height and add furniture. |
+| **Scan a room** | Aim a phone at each corner of the floor and each side of the doors. The app works out the room, and squares it up. Then you furnish it in 2D or 3D, mark the people and hazards, and check it all before the simulation. |
 | **Draw a plan** | Walls, doors, stairs and furniture, in 2D or 3D. You can trace a picture of a floor plan. |
 | **Simulate** | Every person reacts, walks and queues. A fire fills rooms with smoke, which slows and harms people. |
 | **Read the result** | The time, the worst case, where the time goes, crowd density, how each exit is used, and a replay in 2D and 3D. A small AI on the device can write advice for the building. |
@@ -33,7 +33,7 @@ It runs in the browser on a phone or a laptop, works offline after the first vis
 | **Count people live** | [S.C.O.U.T.](#scout), an Arduino sensor in a doorway, sends the number of people inside to the app. |
 | **Save a report** | The results as a PDF, made on the device. |
 
-| Scan | Set up the room in 3D |
+| Scan | Furnish the room, in 2D or 3D |
 |:--:|:--:|
 | <img src="docs/images/scan-menu.png" width="300" alt="Where a scan starts"> | <img src="docs/images/room-setup.png" width="300" alt="A room in 3D with furniture"> |
 

@@ -230,7 +230,9 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
     ctx.fill();
     if (sel) { ctx.strokeStyle = COLOURS.brass; ctx.lineWidth = 2; ctx.stroke(); }
     const name = plan.obstacleLabels?.[k];
-    if (name && o.labels !== false && g.scale > 22) label(g, name, polygonCentroid(o2), { colour: COLOURS.paper, size: 9, bg: false });
+    const wide = Math.max(...o2.map((p) => p.x)) - Math.min(...o2.map((p) => p.x));
+    // a name wider than the thing itself (a chair) is left out: it would be cut or run over what is beside it
+    if (name && o.labels !== false && g.scale > 22 && name.length * 5.4 + 2 <= wide * g.scale) label(g, name, polygonCentroid(o2), { colour: COLOURS.paper, size: 9, bg: false });
   });
 
   // wall lengths

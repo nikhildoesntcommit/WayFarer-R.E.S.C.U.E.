@@ -11,6 +11,17 @@ proves it where one applies.
 
 ## [4.5.0]: not released yet
 
+### Changed: after a scan
+- **Three steps in place of one crowded page**: Furnishing, People and hazards, Final check (`src/scan/Furnish.tsx`,
+  `FinalCheck.tsx`; the marking step is the editor's people layer on its own).
+- **Furnishing opens in 2D, with a switch to 3D.** Both views change the same plan. Every piece is a button at the bottom, and
+  is put on clear floor beside the others. A chosen piece can be turned, copied, deleted or given an exact size.
+- The final check lists everything the simulation will use, with a link to change each thing, and shows where everybody starts.
+
+### Fixed: the size of people
+- **People are drawn as large as they are.** The dots had a largest size in pixels, so in a small room, seen close, they
+  were far too small. They now follow the scale of the plan: 0.4 m for an adult, less for a child, more for a wheelchair.
+
 ### Changed: the results and the report
 - **Results and report are one page**, made again from scratch: the time, the worst case, the AI's advice, the plan, the
   measurements, and the PDF. The PDF holds the same things in the same order.

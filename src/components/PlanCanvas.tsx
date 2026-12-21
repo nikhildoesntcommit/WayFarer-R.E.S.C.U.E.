@@ -15,7 +15,8 @@ export interface Gfx {
 }
 
 export interface CanvasHandlers {
-  onDown?: (w: WorldPoint, e: PointerEvent) => void;
+  /** return false to leave the press to the view: the drag that follows moves the plan */
+  onDown?: (w: WorldPoint, e: PointerEvent) => void | false;
   onMove?: (w: WorldPoint, e: PointerEvent) => void;
   onUp?: (w: WorldPoint, e: PointerEvent) => void;
   /** A second finger arrived: abandon the gesture in progress. */
@@ -49,7 +50,14 @@ interface Props {
   ariaLabel?: string;
   minScale?: number;
   maxScale?: number;
+  /** px at the top and bottom that controls lie over: the plan is fitted between them */
+  fitPad?: { top: number; bottom: number };
+  /** the magnifier over a finger, for placing a point exactly; off where whole things are dragged */
+  magnify?: boolean;
 }
+
+/** Room for one row of buttons over the top of the plan, and for the scale bar under it. */
+export const BAR_PAD = { top: 56, bottom: 42 } as const;
 
 const DEFAULT_SCALE = 30;
 
@@ -58,7 +66,7 @@ const DEFAULT_SCALE = 30;
  * One pointer = tool gesture; two pointers or right/middle button = pan/zoom; wheel = zoom.
  */
 export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanvas(
-  { paint, handlers, panMode, initialFit, cursor, ariaLabel, minScale = 0.25, maxScale = 400 },
+  { paint, handlers, panMode, initialFit, cursor, ariaLabel, minScale = 0.25, maxScale = 400, fitPad, magnify = true },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -75,6 +83,10 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
   paintRef.current = paint;
   handlersRef.current = handlers;
   panModeRef.current = panMode;
+  const pad = useRef({ top: 0, bottom: 0 });
+  pad.current = fitPad ?? { top: 0, bottom: 0 };
+  const magnifyRef = useRef(magnify);
+  magnifyRef.current = magnify;
 
   const s2w = useCallback((x: number, y: number): WorldPoint => {
     const v = view.current;
@@ -135,8 +147,9 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
         const bb = boundingBox(pts);
         const spanX = Math.max(2, bb.maxX - bb.minX);
         const spanY = Math.max(2, bb.maxY - bb.minY);
-        const scale = Math.min(maxScale, Math.max(minScale, Math.min((w * 0.88) / spanX, (h * 0.88) / spanY)));
-        view.current = { cx: (bb.minX + bb.maxX) / 2, cy: (bb.minY + bb.maxY) / 2, scale };
+        const { top, bottom } = pad.current;
+        const scale = Math.min(maxScale, Math.max(minScale, Math.min((w * 0.88) / spanX, (Math.max(80, h - top - bottom) * (top + bottom ? 0.96 : 0.88)) / spanY)));
+        view.current = { cx: (bb.minX + bb.maxX) / 2, cy: (bb.minY + bb.maxY) / 2 + (top - bottom) / 2 / scale, scale };
       }
       schedule();
     },
@@ -270,9 +283,9 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
         mode = 'pan';
       } else {
         mode = 'tool';
-        handlersRef.current?.onDown?.(s2w(p.x, p.y), e);
+        if (handlersRef.current?.onDown?.(s2w(p.x, p.y), e) === false) { mode = 'pan'; return; }
         if (e.pointerType !== 'mouse') {
-          loupe.current = p;
+          if (magnifyRef.current) loupe.current = p;
           schedule();
           if (handlersRef.current?.onLongPress) {
             holdAt = p;

@@ -7,7 +7,7 @@ import type { FireHazard } from '../engine/fire';
 import { DEFAULT_ROOM, roomPlan, watchRun, type WatchedRun } from '../scout/occupancy';
 import type { ScoutWorkerRequest } from '../scout/scout.worker';
 import { DotKey } from '../simulation/DotKey';
-import { countOut, drawFire, frameAt, heldColour, playbackSpeed } from '../simulation/visualiser';
+import { bodyRadius, countOut, drawBody, drawFire, frameAt, heldColour, playbackSpeed } from '../simulation/visualiser';
 import { useSettings } from '../settings';
 import { useApp } from '../store';
 import { beginTour } from '../library/TemplateGallery';
@@ -105,13 +105,11 @@ export function RoomTrial() {
     g2.beginPath(); g2.moveTo(dl.x, dl.y + 4); g2.lineTo(dr.x, dr.y + 4); g2.stroke();
     const f = frameAt(run?.trace ?? start, t);
     if (!f) return;
-    const r = Math.max(2.4, Math.min(7, 0.2 * scale));
     for (let i = 0; i < f.status.length; i++) {
       const st = f.status[i]!;
       if (st === 3) continue;
       const s = at({ x: f.pos[2 * i]!, y: f.pos[2 * i + 1]! });
-      g2.fillStyle = st === 4 ? DOTS.overcome : st === 0 ? DOTS.still : heldColour(f.held[i]!, DOTS.walking, DOTS.waiting);
-      g2.beginPath(); g2.arc(s.x, s.y, r, 0, Math.PI * 2); g2.fill();
+      drawBody(g2, s.x, s.y, bodyRadius(scale, start?.[0]?.kinds?.[i]), st === 4 ? DOTS.overcome : st === 0 ? DOTS.still : heldColour(f.held[i]!, DOTS.walking, DOTS.waiting), '#f4f6f9');
     }
   }, [run, start, ctx, w, d, door]);
 
@@ -136,7 +134,7 @@ export function RoomTrial() {
   const edit = () => {
     useApp.getState().reset();
     useApp.getState().setPlan(buildRoom(room, n, door, fire));
-    nav('/scan/setup');
+    nav('/scan/furnish');
   };
   return (
     <section className="trial" aria-labelledby="trial-h" data-testid="room-trial">
@@ -159,7 +157,7 @@ export function RoomTrial() {
           <label className="trial-fire"><span>Fire in the room</span><input type="checkbox" role="switch" className="switch" checked={fire} onChange={(e) => setFire(e.target.checked)} data-testid="trial-fire" /></label>
         </div>
         <div className="trial-go">
-          <button type="button" className="btn go" onClick={edit} data-testid="trial-edit">Edit this room in 3D</button>
+          <button type="button" className="btn go" onClick={edit} data-testid="trial-edit">Edit this room</button>
           <button type="button" className="btn" onClick={() => beginTour(nav)} data-testid="home-tour">Take the tour</button>
         </div>
       </div>

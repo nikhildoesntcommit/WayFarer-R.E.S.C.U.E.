@@ -14,7 +14,8 @@ import { DiagnosticsPage } from './diagnostics/DiagnosticsPage';
 import { ProjectPage } from './library/ProjectPage';
 import { ComparePage } from './compare/ComparePage';
 import { ScoutPage } from './scout/ScoutPage';
-import { RoomSetup } from './scan/RoomSetup';
+import { Furnish } from './scan/Furnish';
+import { FinalCheck } from './scan/FinalCheck';
 import { CornerScan } from './scan/corner/CornerScan';
 import { PlansPage } from './library/PlansPage';
 import { SciencePage } from './science/SciencePage';
@@ -29,7 +30,10 @@ export function AppRoutes() {
       <Route path="/scan/room" element={<RoomScan source="ar" key="ar" />} />
       <Route path="/scan/practice" element={<RoomScan source="practice" key="practice" />} />
       <Route path="/scan/camera" element={<CornerScan />} />
-      <Route path="/scan/setup" element={<RoomSetup />} />
+      <Route path="/scan/furnish" element={<Furnish />} />
+      <Route path="/scan/mark" element={<EditorRoute />} />
+      <Route path="/scan/check" element={<FinalCheck />} />
+      <Route path="/scan/setup" element={<Navigate to="/scan/furnish" replace />} />
       {/* every other way of scanning is now the one scan; links and bookmarks to them still arrive */}
       <Route path="/scan/*" element={<Navigate to="/scan" replace />} />
       <Route path="/field" element={<FieldPage />} />

@@ -3,7 +3,8 @@ import { COLOURS, label } from '../draw/render';
 import type { TraceFrame } from '../engine/agents';
 import { flameRadius, heatRadius, type FireHazard } from '../engine/fire';
 import type { Grid } from '../engine/grid';
-import { FIRE } from '../constants';
+import { CSM, FIRE } from '../constants';
+import { KINDS } from '../engine/sampling';
 
 const hexRgb = (hex: string): [number, number, number] => {
   const n = parseInt(hex.slice(1), 16);
@@ -143,19 +144,41 @@ export function drawFire(g: Gfx, grid: Grid | null, fires: FireHazard[], t: numb
   ctx.restore();
 }
 
-/** Draw one animation frame of the preview run: people as dots, those held up in brass, casualties as vermillion crosses. */
-export function drawTraceFrame(g: Gfx, frame: ShownFrame | undefined): void {
-  if (!frame) return;
+/** Under this a dot could not be seen: in a large building seen whole, people are drawn larger than they are. */
+const SMALLEST_BODY_PX = 1.5;
+const BODY_M = KINDS.map((k) => CSM.radius[k]);
+
+/**
+ * Half the width of a person on the screen, in pixels: the body the simulation moves (an adult is 0.4 m wide), at the
+ * scale of the plan, so that a person beside a 1 m door looks as they would there.
+ */
+export function bodyRadius(scale: number, kind = 0): number {
+  return Math.max(SMALLEST_BODY_PX, (BODY_M[kind] ?? BODY_M[0]!) * scale);
+}
+
+/** One person from above. Once they are large enough to touch, a pale edge keeps two people in a crowd apart. */
+export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, edge: string = COLOURS.paper): void {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  if (r < 4) return;
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+/** Everybody in one frame, seen from above: those held up in brass, casualties as vermillion crosses. `kinds` gives each their size. */
+export function drawPeople(g: Gfx, frame: ShownFrame, kinds?: Uint8Array): void {
   const { ctx } = g;
-  const n = frame.status.length;
-  const r = Math.max(1.5, Math.min(4, 0.22 * g.scale));
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < frame.status.length; i++) {
     const st = frame.status[i]!;
     if (st === 3) continue; // out
     const s = g.w2s({ x: frame.pos[2 * i]!, y: frame.pos[2 * i + 1]! });
+    const r = bodyRadius(g.scale, kinds?.[i]);
     if (st === 4) {
       ctx.strokeStyle = COLOURS.vermillion;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = Math.max(1.5, r / 4);
       ctx.beginPath();
       ctx.moveTo(s.x - r, s.y - r);
       ctx.lineTo(s.x + r, s.y + r);
@@ -164,11 +187,14 @@ export function drawTraceFrame(g: Gfx, frame: ShownFrame | undefined): void {
       ctx.stroke();
       continue;
     }
-    ctx.fillStyle = st === 0 ? COLOURS.inkFaint : st === 5 ? COLOURS.inkSoft : heldColour(frame.held[i]!, COLOURS.ink, COLOURS.brass);
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-    ctx.fill();
+    drawBody(ctx, s.x, s.y, r, st === 0 ? COLOURS.inkFaint : st === 5 ? COLOURS.inkSoft : heldColour(frame.held[i]!, COLOURS.ink, COLOURS.brass));
   }
+}
+
+/** One animation frame of the preview run, with its time. */
+export function drawTraceFrame(g: Gfx, frame: ShownFrame | undefined, kinds?: Uint8Array): void {
+  if (!frame) return;
+  drawPeople(g, frame, kinds);
   label(g, `${Math.round(frame.t)} s`, g.s2w(56, 18), { colour: COLOURS.ink, size: 12 });
 }
 
