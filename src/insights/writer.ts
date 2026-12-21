@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { forgetCrash, loadWriter, removeBrokenParts, removeWriter, unloadWriter, writerCrashed, writerDownloaded, writerSupported } from './write';
+import { forgetCrash, loadWriter, removeOldModels, removeWriter, unloadWriter, writerCrashed, writerDownloaded, writerSupported } from './write';
 
 /**
  * Where the on-device AI stands on this device. One download at a time, whichever screen or tab asked for it: the tab
@@ -41,7 +41,7 @@ export async function checkWriter(): Promise<void> {
   if (checked) return;
   checked = true;
   if (!(await writerSupported())) { useWriter.setState({ status: 'unsupported' }); return; }
-  await removeBrokenParts();
+  await removeOldModels();
   if (await writerCrashed()) { useWriter.setState({ status: 'crashed' }); return; }
   if (await writerDownloaded()) { useWriter.setState({ status: 'ready' }); return; }
   const answer = read();

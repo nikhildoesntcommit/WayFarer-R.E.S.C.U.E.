@@ -97,7 +97,7 @@ test('what the AI wrote is kept: opening the result again shows it without writi
 });
 
 /** The state a page leaves behind when the browser closes it with the model loaded. */
-const wentDown = (page: Page) => page.evaluate(() => localStorage.setItem('wayfarer.ai.running', '1'));
+const wentDown = (page: Page) => page.evaluate(() => localStorage.setItem('wayfarer.ai.running.2', '1'));
 
 test('when the page went down with the AI loaded, the AI is not started again unasked', async ({ page }) => {
   await standInWriter(page);
@@ -115,7 +115,7 @@ test('when the page went down with the AI loaded, the AI is not started again un
   // asked for, it runs, and a run that ends well leaves no mark
   await page.getByTestId('ai-try-again').click();
   await expect(page.locator('.ai-by')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('wayfarer.ai.running'))).toBeNull();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('wayfarer.ai.running.2'))).toBeNull();
   await page.reload();
   await expect(page.locator('.ai-by')).toBeVisible();
 });

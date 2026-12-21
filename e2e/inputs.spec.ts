@@ -52,10 +52,12 @@ test('S.C.O.U.T.: a typed count is one entry, and more people than fit are not s
   await expect(page.getByTestId('scout-safe-why')).toContainText(/room for 35/);
 });
 
-test('at 500 px every tool is in view, the next step does not cover the plan, and the map is in the bar', async ({ page }) => {
+test('at 500 px every tool is in view, and the next step does not cover the plan', async ({ page }) => {
   await page.setViewportSize({ width: 500, height: 860 });
   await page.goto('/');
-  await expect(page.locator('.tabbar').getByTestId('nav-map')).toBeVisible();
+  await expect(page.locator('.tabbar').getByTestId('nav-scout')).toBeVisible();
+  await expect(page.locator('.tabbar').getByTestId('nav-map')).toHaveCount(0); // it is opened from Home
+  await expect(page.getByRole('link', { name: /Disaster map/ }).first()).toBeAttached();
   await page.goto('/draw?new=1');
   const canvas = (await page.locator('.canvas-area').boundingBox())!;
   const next = (await page.getByTestId('next-fab').boundingBox())!;

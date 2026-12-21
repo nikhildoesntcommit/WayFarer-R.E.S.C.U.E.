@@ -16,7 +16,7 @@ proves it where one applies.
   measurements, and the PDF. The PDF holds the same things in the same order.
 - **One time and one worst case.** The time is the middle run; the worst case is passed in one run out of twenty. The spread,
   the uncertainty bands and the other percentiles are gone from the results, the what-if and the replay.
-- **Advice from an AI on the device** (Qwen 3.5, 0.8B). The app works out what matters in the building and the model writes it.
+- **Advice from an AI on the device** (Qwen 2.5, 0.5B). The app works out what matters in the building and the model writes it.
   A passage with a wrong figure, name or advice is left out, and no fixed text takes its place.
 - The app offers to install the AI when it is first opened. After "Later" the offer stays on the results.
 - Without the AI the results show measurements only: where the time goes, exits, queues, areas, kinds of people, smoke.
@@ -65,7 +65,8 @@ proves it where one applies.
   parts it has.
 - What the AI wrote is kept with the result, and is not written again when the result is opened again.
 - It says why an area is slow, and what wheelchair users meet on the way.
-- The model library downloads the AI again. The app's own download, used for a day, did not work in Safari.
+- **A smaller AI model, so that it runs on an iPhone.** Qwen 3.5 (0.8B) took up to 2.3 GB of graphics memory on the results page,
+  and an iPhone closed it. Qwen 2.5 (0.5B) takes up to 1 GB and is a 280 MB download. The larger one is removed from the device.
 - If the page goes down while the AI is running, the AI stays off until it is asked for, so the results page cannot go down
   again and again.
 
@@ -76,7 +77,7 @@ proves it where one applies.
 - The room on Home says when it cuts the number of people, and never shows one room beside the figures of another.
 - Both moving pictures have a key to the colours. While a run starts, the people stand in their places.
 - The Science page takes its example times from the simulator. Several had been left over from an older model.
-- At 500 px the map is in the bar at the bottom, every drawing tool is in view, and the next step does not cover the plan.
+- At 500 px every drawing tool is in view, and the next step does not cover the plan.
 - Labels on a plan keep clear of each other. Without WebGL the 3D view says so in plain words.
 - The practice scan describes the room it scans: L-shaped, 54 m², a door and two tables.
 - **S.C.O.U.T. is for an Arduino Uno only.** The Wi-Fi link to an ESP8266 board is gone, with its

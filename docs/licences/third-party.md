@@ -100,7 +100,7 @@ The estimator's weights are produced by this repository's own scripts from this 
 | Item | Where it is used | Source | Licence | Status |
 |---|---|---|---|---|
 | Evacuation-time estimator (src/ai/weights) | Quick estimate | Trained here (scripts/surrogate) on simulated rooms | Apache-2.0 (this project) | Own work |
-| Qwen3.5-0.8B (compiled for WebLLM) | Optional wording of the advice in the report; downloaded on request, never bundled | Alibaba Cloud, via the MLC model repository | Apache-2.0 as stated by its publisher | Licence to be re-confirmed before a public release |
+| Qwen2.5-0.5B-Instruct (compiled for WebLLM) | Optional wording of the advice in the report; downloaded on request, never bundled | Alibaba Cloud, via the MLC model repository | Apache-2.0 as stated by its publisher | Licence to be re-confirmed before a public release |
 
 ## Published methods implemented in the code
 

@@ -9,7 +9,7 @@ import { useApp } from '../store';
  * screen (a scan in progress, a simulation running, the editor on a phone) are shown without it.
  */
 
-type Item = { to: string; label: string; /** where room is short */ short?: string; icon: ReactNode; match: (p: string) => boolean };
+type Item = { to: string; label: string; icon: ReactNode; match: (p: string) => boolean };
 
 const I = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
@@ -41,7 +41,7 @@ const ITEMS: Item[] = [
   { to: '/science', label: 'Science', icon: <Icon name="science" />, match: (p) => p.startsWith('/science') },
 ];
 const SIDE_EXTRA: Item[] = [
-  { to: '/map', label: 'Disaster map', short: 'Map', icon: <Icon name="map" />, match: (p) => p.startsWith('/map') },
+  { to: '/map', label: 'Disaster map', icon: <Icon name="map" />, match: (p) => p.startsWith('/map') },
 ];
 const FOOT: Item[] = [
   { to: '/help', label: 'Help', icon: <Icon name="help" />, match: (p) => p.startsWith('/help') },
@@ -53,15 +53,15 @@ const IMMERSIVE = ['/scan/room', '/scan/practice', '/scan/camera', '/scan/setup'
 /** Screens where the plan needs every pixel: a narrow rail on a laptop, no tab bar on a phone. */
 const WORKSPACE = ['/mark', '/draw', '/results', '/whatif', '/report', '/compare', '/map'];
 
-function NavItem({ it, compact, tab }: { it: Item; compact?: boolean; tab?: boolean }) {
+function NavItem({ it, compact }: { it: Item; compact?: boolean }) {
   const { pathname } = useLocation();
   // the results of a flood, cyclone or earthquake belong to the map, not to a plan
   const ofMap = useApp((s) => !!s.result?.mapStats) && pathname.startsWith('/results');
   const on = ofMap ? it.to === '/map' : it.match(pathname);
   return (
-    <NavLink to={it.to} className={`nav-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} title={compact ? it.label : undefined} aria-label={tab && it.short ? it.label : undefined} data-testid={`nav-${it.to.replace(/\//g, '') || 'home'}`}>
+    <NavLink to={it.to} className={`nav-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} title={compact ? it.label : undefined} data-testid={`nav-${it.to.replace(/\//g, '') || 'home'}`}>
       {it.icon}
-      <span className="nav-label">{tab ? it.short ?? it.label : it.label}</span>
+      <span className="nav-label">{it.label}</span>
     </NavLink>
   );
 }
@@ -96,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
       <div className="shell-main">{children}</div>
       <nav className="tabbar" aria-label="Main">
-        {[...ITEMS.slice(0, 3), ...SIDE_EXTRA, ...ITEMS.slice(3)].map((it) => <NavItem key={it.to} it={it} tab />)}
+        {ITEMS.map((it) => <NavItem key={it.to} it={it} />)}
       </nav>
     </div>
   );

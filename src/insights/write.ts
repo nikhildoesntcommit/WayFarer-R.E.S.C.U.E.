@@ -1,6 +1,6 @@
 /**
- * The on-device language model writes the insights. It is an ordinary small model (Qwen 3.5, 0.8 billion parameters, a
- * download of about 450 MB), run in the browser; nothing about the building leaves the device.
+ * The on-device language model writes the insights. It is an ordinary small model (Qwen 2.5, 0.5 billion parameters, a
+ * download of about 280 MB), run in the browser; nothing about the building leaves the device.
  *
  * What it is and is not trusted with was settled by trying it (20 December 2026). Given the raw results, every model small
  * enough to run here copied the figures and drew false conclusions from them. Given one subject at a time with what follows
@@ -8,12 +8,13 @@
  * with its note before anything is shown. A passage that fails is tried again, and then left out: the page still has every
  * measurement, and nothing that reads like a filled-in form takes its place.
  *
- * Also tried on the same notes: Gemma 3 (1B) and Qwen 2.5 (1.5B) left many of them unanswered; Qwen 3.5 (2B) is three
- * times the download, slower, and added judgements of its own ("26 seconds, which is better than 30").
+ * It has to run on an iPhone, which decides the size. Qwen 3.5 (0.8B), used on 20 and 21 December 2026, wrote better but
+ * took up to 2.3 GB of graphics memory on the results page, and an iPhone closed it. This one takes up to 1 GB (both measured
+ * in WebKit on a Mac), and 19 of 23 of its passages on five of the examples said what their notes say.
  */
 import { noteText, type Note } from './notes';
 
-export const WRITER = { modelId: 'Qwen3.5-0.8B-q4f16_1-MLC', name: 'Qwen 3.5', maxTokens: 170, downloadMB: 450 } as const;
+export const WRITER = { modelId: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen 2.5', maxTokens: 170, downloadMB: 280, /** tokens: a note with its examples is under 1,000 */ context: 2048 } as const;
 /** Where the model library keeps the model. */
 const MODEL_CACHE = 'webllm/model';
 /** Where this app's own download of 20 and 21 December 2026 kept unfinished parts. */
@@ -65,6 +66,9 @@ export function figures(text: string): { n: string; unit: string; clause: string
 const exitsIn = (t: string): Set<string> => new Set(t.match(/\bExit [A-Z]\d?\b/g) ?? []);
 const NEGATIVE = /\b(?:no|not|nothing|never|without|cannot|nobody|none|neither)\b|n[’']t\b/gi;
 
+/** True as far as it goes, but general: the only fault that does not keep a passage off the page. */
+const NO_FIGURES = 'no figures';
+
 /** Null if the passage may be shown, else what is wrong with it. */
 export function problemWith(n: Note, text: string): string | null {
   const note = noteText(n);
@@ -86,8 +90,7 @@ export function problemWith(n: Note, text: string): string | null {
     const rival = [...exitsIn(g.sentence)].some((e) => known.has(e) && !mine.some((w) => w.test(e)));
     if (rival || !mine.some((w) => w.test(g.sentence))) return `${g.n} on its own`;
   }
-  // it is about this building: at least one of the figures, if there are any, and every exit the advice names
-  if (have.length && !got.length) return 'no figures';
+  // every exit the advice names
   for (const e of said) if (!known.has(e)) return e;
   for (const e of exitsIn(n.advice)) if (!said.has(e)) return `missing ${e}`;
   const said2 = new Set(words(t.toLowerCase())), had = new Set(words(`${note} ${n.heading}`.toLowerCase()));
@@ -107,6 +110,8 @@ export function problemWith(n: Note, text: string): string | null {
   const content = words(t).filter((w) => !FREE.has(w.toLowerCase()));
   const fresh = content.filter((w) => !stems.has(stem(w)));
   if (fresh.length > Math.max(3, 0.25 * content.length)) return `adds: ${fresh.join(' ')}`;
+  // it is about this building: at least one of the figures, if there are any. Last, because `writeUp` may let it pass
+  if (have.length && !got.length) return NO_FIGURES;
   return null;
 }
 
@@ -122,18 +127,20 @@ export function copied(note: string, text: string): number {
 
 /** The model's passage, or null when no try said what the note says. Of those that do, the one most in its own words. `seed` differs from building to building. */
 export async function writeUp(e: Engine, n: Note, seed = 1): Promise<string | null> {
-  let best: { text: string; copied: number } | null = null;
+  let best: { text: string; copied: number } | null = null, general: string | null = null;
   // more freedom than this made livelier sentences and wrong advice
   for (const [k, temperature] of [0.5, 0.5, 0.3, 0.1].entries()) {
-    if (k >= 2 && best) break;
-    const r = await e.chat.completions.create({ messages: messagesFor(n), max_tokens: WRITER.maxTokens, temperature, seed: seed + k, extra_body: { enable_thinking: false } });
+    if (k >= 2 && (best ?? general)) break;
+    const r = await e.chat.completions.create({ messages: messagesFor(n), max_tokens: WRITER.maxTokens, temperature, seed: seed + k });
     const text = (r.choices[0]?.message.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim();
-    if (problemWith(n, text)) continue;
+    const wrong = problemWith(n, text);
+    if (wrong === NO_FIGURES) general ??= tidy(text);
+    if (wrong) continue;
     const c = copied(noteText(n), text);
     if (!best || c < best.copied) best = { text: tidy(text), copied: c };
     if (best.copied < 0.7) break;
   }
-  return best?.text ?? null;
+  return best?.text ?? general;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -149,12 +156,12 @@ const stand = (): Stand | undefined => (import.meta.env.VITE_DISABLE_LLM === '1'
 let engine: Promise<Engine> | null = null;
 
 /**
- * The model needs about 1 GB of memory. A browser that cannot go on with it closes the page and opens it again, and the
+ * The model needs a good deal of memory. A browser that cannot go on with it closes the page and opens it again, and the
  * results page would start the model again, round and round. So a mark is left while the model is loaded. If it is still
  * there when the app opens, and no other tab is using the model, the page was closed under it, and the model is not
  * started again unasked.
  */
-const RUNNING = 'wayfarer.ai.running';
+const RUNNING = 'wayfarer.ai.running.2'; // 2: a crash of the larger model says nothing about this one
 let letGo: (() => void) | null = null;
 const mark = (on: boolean): void => { try { if (on) localStorage.setItem(RUNNING, '1'); else localStorage.removeItem(RUNNING); } catch { /* no storage, no model either */ } };
 function running(on: boolean): void {
@@ -196,17 +203,19 @@ export async function writerSupported(): Promise<boolean> {
 }
 
 /**
- * On 20 and 21 December 2026 the app downloaded the model with code of its own. In Safari the parts it stored could not be
- * read back, and the AI never started. They are told by having no address of their own (the library stores the answer of
- * the server, which has one). They are removed, and the library downloads them again.
+ * Frees the room taken by what is no longer used: the larger model of 20 and 21 December 2026 (450 MB), and parts stored
+ * by the download the app then had of its own, which Safari could not read back. Those have no address of their own;
+ * what the library stores is the answer of the server, which has one.
  */
-export async function removeBrokenParts(): Promise<void> {
+export async function removeOldModels(): Promise<void> {
   try {
     if (import.meta.env.VITE_DISABLE_LLM === '1') return;
     await caches.delete(PIECES_CACHE);
-    if (!(await caches.has(MODEL_CACHE))) return;
-    const cache = await caches.open(MODEL_CACHE);
-    for (const k of await cache.keys()) if (k.url.includes(WRITER.modelId) && !(await cache.match(k))?.url) await cache.delete(k);
+    for (const name of [MODEL_CACHE, 'webllm/config', 'webllm/wasm']) {
+      if (!(await caches.has(name))) continue;
+      const cache = await caches.open(name);
+      for (const k of await cache.keys()) if (k.url.includes('Qwen3.5') || (k.url.includes(WRITER.modelId) && !(await cache.match(k))?.url)) await cache.delete(k);
+    }
   } catch { /* the download is offered again if anything is missing */ }
 }
 
@@ -246,13 +255,13 @@ export function loadWriter(onProgress: (share: number) => void = () => undefined
     const s = stand();
     if (s) { const e = await s.load(onProgress); s.downloaded = true; return e; }
     const webllm = await import('@mlc-ai/web-llm');
-    return (await webllm.CreateMLCEngine(WRITER.modelId, { initProgressCallback: (p: { progress: number }) => onProgress(p.progress) })) as unknown as Engine;
+    return (await webllm.CreateMLCEngine(WRITER.modelId, { initProgressCallback: (p: { progress: number }) => onProgress(p.progress) }, { context_window_size: WRITER.context })) as unknown as Engine;
   })();
   engine.catch(() => { engine = null; running(false); });
   return engine;
 }
 
-/** Give the memory back: the model takes about 1 GB of it, and a simulation may be next. */
+/** Give the memory back: the model takes up to 1 GB of it, and a simulation may be next. */
 export async function unloadWriter(): Promise<void> {
   const e = engine;
   engine = null;

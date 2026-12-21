@@ -137,11 +137,11 @@ table.data th { font-variant-caps: normal; letter-spacing: 0; font-size: 0.8rem;
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 30px 0 10px; }
 .section-head h2 { margin: 0; font-size: 1.15rem; }
 .recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.recent-card { background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-sm); cursor: pointer; text-align: left; padding: 0; font: inherit; color: inherit; }
+.recent-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-sm); cursor: pointer; text-align: left; padding: 0; font: inherit; color: inherit; }
 .recent-card:hover { box-shadow: var(--shadow-md); }
 .recent-card .thumb { height: 110px; background: var(--paper); border-bottom: 1px solid var(--rule); display: grid; place-items: center; }
 .recent-card .thumb > * { max-width: 100%; max-height: 100%; }
-.recent-card .meta { padding: 10px 12px; }
+.recent-card .meta { display: block; padding: 10px 12px 12px; min-width: 0; }
 .recent-card .meta strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-card .meta span { color: var(--ink-faint); font-size: 0.8rem; }
 .empty { border: 1.5px dashed var(--rule); border-radius: 16px; padding: 22px; text-align: center; color: var(--ink-faint); background: rgba(255, 255, 255, 0.5); }

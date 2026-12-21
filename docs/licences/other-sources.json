@@ -22,7 +22,7 @@
       "note": "The estimator's weights are produced by this repository's own scripts from this repository's own simulator. The language model is not distributed with the application: it is fetched from its publisher only if the user asks for it.",
       "items": [
         { "item": "Evacuation-time estimator (src/ai/weights)", "use": "Quick estimate", "source": "Trained here (scripts/surrogate) on simulated rooms", "licence": "Apache-2.0 (this project)", "status": "Own work" },
-        { "item": "Qwen3.5-0.8B (compiled for WebLLM)", "use": "Optional wording of the advice in the report; downloaded on request, never bundled", "source": "Alibaba Cloud, via the MLC model repository", "licence": "Apache-2.0 as stated by its publisher", "status": "Licence to be re-confirmed before a public release" }
+        { "item": "Qwen2.5-0.5B-Instruct (compiled for WebLLM)", "use": "Optional wording of the advice in the report; downloaded on request, never bundled", "source": "Alibaba Cloud, via the MLC model repository", "licence": "Apache-2.0 as stated by its publisher", "status": "Licence to be re-confirmed before a public release" }
       ]
     },
     {
