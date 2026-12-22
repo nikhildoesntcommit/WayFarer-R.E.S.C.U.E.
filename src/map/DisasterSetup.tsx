@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { IndiaMap } from './IndiaMap';
 import { loadIndiaData, type IndiaData } from './data/loader';
 import { buildOverlay } from './overlay';
@@ -12,6 +12,7 @@ import { assessMagnitude, computeEarthquake } from '../engine/disaster/earthquak
 import { useApp } from '../store';
 import type { MapAnalysis, MapScenario } from '../types';
 import { uid } from '../draw/tools';
+import { roundPeople } from '../utils/people';
 
 type Kind = MapScenario['disasterKind'];
 type Step = 'kind' | 'origin' | 'result';
@@ -19,22 +20,22 @@ type Step = 'kind' | 'origin' | 'result';
 const KINDS: { id: Kind; title: string; text: string; icon: JSX.Element }[] = [
   {
     id: 'earthquake', title: 'Earthquake',
-    text: 'Tap the epicentre and choose a magnitude. A large earthquake ruptures a long fault, and the shaking is strongest along it.',
+    text: 'Choose where the ground breaks and how strongly. A large earthquake tears open a long fault, and it shakes hardest along it.',
     icon: <svg viewBox="0 0 56 40" aria-hidden="true"><path d="M2 20h10l4-12 6 24 6-20 5 14 4-6h17" /></svg>,
   },
   {
     id: 'flood', title: 'Flood',
-    text: 'Tap a point on a river and choose how much rain falls in 24 hours. The river rises, and water spreads only to connected low ground. Dry regions need extreme rain.',
+    text: 'Choose a point on a river and a day of rain. The river rises, and the water spreads over the low ground beside it.',
     icon: <svg viewBox="0 0 56 40" aria-hidden="true"><path d="M2 14q7-8 13 0t13 0 13 0 13 0M2 26q7-8 13 0t13 0 13 0 13 0" /></svg>,
   },
   {
     id: 'cyclone', title: 'Cyclone',
-    text: 'Tap the landfall point on the coast and choose a category. The storm moves, weakens over land, and its wind and surge close the roads.',
+    text: 'Choose where the storm reaches the coast and how strong it is. It weakens over land; its wind and the sea it pushes ahead close the roads.',
     icon: <svg viewBox="0 0 56 40" aria-hidden="true"><path d="M28 20m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M28 17c0-8 10-12 16-8M28 23c0 8-10 12-16 8M31 20c8 0 12 10 8 16M25 20c-8 0-12-10-8-16" /></svg>,
   },
 ];
 
-const fmt = (n: number) => Math.round(n).toLocaleString('en-IN');
+const fmt = roundPeople;
 
 /** Regional wizard: choose disaster -> origin and severity -> affected area and population. */
 export function DisasterSetup() {
@@ -148,125 +149,103 @@ export function DisasterSetup() {
     );
   }
 
+  const at = KINDS.find((k) => k.id === kind)!;
+  const changed = <T,>(f: (v: T) => void) => (v: T) => { f(v); setAnalysis(null); };
+  const problem = (level: string) => (level === 'not_credible' ? 'danger' : 'muted');
+
+  if (step === 'kind') return (
+    <div className="screen">
+      <header className="topbar"><Link to="/" className="btn small hide-wide">Home</Link><h2>Disaster map</h2></header>
+      <div className="scroll"><div className="page">
+      <p className="page-lead">See who has to leave when a disaster hits a region of India, and how long it takes them.</p>
+      <div className="disasters">
+        {KINDS.map((k) => (
+          <button key={k.id} className="card" data-testid={`kind-${k.id}`} onClick={() => { if (k.id !== kind) { setPin(null); setLatStr(''); setLonStr(''); setMoved(''); } setKind(k.id); setAnalysis(null); setMessage(''); setStep('origin'); }}>
+            {k.icon}
+            <span><strong>{k.title}</strong>{k.text}</span>
+          </button>
+        ))}
+      </div>
+      </div></div>
+    </div>
+  );
+
   return (
     <div className="screen">
       <header className="topbar">
-        <button className="btn small" onClick={() => (step === 'kind' ? leave() : setStep(step === 'result' ? 'origin' : 'kind'))}>Back</button>
-        <h2>Map: {step === 'kind' ? 'choose a disaster' : step === 'origin' ? `${KINDS.find((k) => k.id === kind)!.title}: origin and severity` : 'affected area'}</h2>
+        <button className="btn small" onClick={() => setStep(step === 'result' ? 'origin' : 'kind')}>Back</button>
+        <h2>{at.title}</h2>
       </header>
-
-      {step === 'kind' ? (
-        <div className="page">
-          <div className="wizard-cards">
-            {KINDS.map((k) => (
-              <button key={k.id} className="card" data-testid={`kind-${k.id}`} onClick={() => { if (k.id !== kind) { setPin(null); setLatStr(''); setLonStr(''); setMoved(''); } setKind(k.id); setAnalysis(null); setMessage(''); setStep('origin'); }}>
-                {k.icon}
-                <h2>{k.title}</h2>
-                <p>{k.text}</p>
-              </button>
-            ))}
-          </div>
-          {!data ? <p className="muted">Loading map data…</p> : null}
+      <div className="map-screen">
+        <div className="map-wrap">
+          {data ? (
+            <IndiaMap data={data} pin={pin} overlay={step === 'result' ? overlay : null} kind={kind} fitOverlay={step === 'result'} onPick={step === 'origin' ? place : undefined} onUnavailable={setMapError} />
+          ) : <p className="muted map-wait">Loading the map…</p>}
         </div>
-      ) : (
-        <>
-          <div className="panel" style={{ margin: 0, borderRadius: 0, borderLeft: 0, borderRight: 0 }}>
-            {step === 'origin' ? (
-              <>
-                <p style={{ margin: '2px 0 8px' }}>
-                  {mapError ? <span className="danger">{mapError} Enter the coordinates below instead.</span> : kind === 'flood' ? 'Tap a point on a river.' : kind === 'earthquake' ? 'Tap the epicentre.' : 'Tap the landfall point.'}
-                </p>
-                <div className="sev">
-                  <label className="field" style={{ margin: 0 }}>
-                    <span className="label">Latitude (°N)</span>
-                    <input value={latStr} inputMode="decimal" onChange={(e) => { setLatStr(e.target.value); setMessage(''); }} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Latitude" data-testid="lat" />
-                  </label>
-                  <label className="field" style={{ margin: 0 }}>
-                    <span className="label">Longitude (°E)</span>
-                    <input value={lonStr} inputMode="decimal" onChange={(e) => { setLonStr(e.target.value); setMessage(''); }} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Longitude" data-testid="lon" />
-                  </label>
-                  {kind === 'earthquake' ? (
-                    <label className="field" style={{ margin: 0 }}>
-                      <span className="label">Magnitude <span className="num">{magnitude.toFixed(1)}</span></span>
-                      <input type="range" min={MAP.earthquake.magnitudeMin} max={MAP.earthquake.magnitudeMax} step={0.1} value={magnitude} onChange={(e) => { setMagnitude(Number(e.target.value)); setAnalysis(null); }} aria-label="Magnitude" data-testid="magnitude" />
-                    </label>
-                  ) : null}
-                  {kind === 'earthquake' ? (
-                    <label className="field" style={{ margin: 0 }}>
-                      <span className="label">Fault direction <span className="num">{strike}°</span> from north</span>
-                      <input type="range" min={0} max={175} step={5} value={strike} onChange={(e) => { setStrike(Number(e.target.value)); setAnalysis(null); }} aria-label="Fault direction" data-testid="strike" />
-                    </label>
-                  ) : null}
-                  {kind === 'flood' ? (
-                    <label className="field" style={{ margin: 0 }}>
-                      <span className="label">Rain in 24 hours <span className="num">{rain}<span className="unit">mm</span></span></span>
-                      <input type="range" min={50} max={700} step={10} value={rain} onChange={(e) => { setRain(Number(e.target.value)); setAnalysis(null); }} aria-label="Rainfall in 24 hours" data-testid="rain" />
-                    </label>
-                  ) : null}
-                  {kind === 'cyclone' ? (
-                    <label className="field" style={{ margin: 0 }}>
-                      <span className="label">Category <span className="num">{category}</span>, sustained wind <span className="num">{vmax}<span className="unit">m/s</span></span></span>
-                      <input type="range" min={1} max={5} step={1} value={category} onChange={(e) => { setCategory(Number(e.target.value) as 1 | 2 | 3 | 4 | 5); setAnalysis(null); }} aria-label="Cyclone category" data-testid="category" />
-                    </label>
-                  ) : null}
-                  {kind === 'cyclone' ? (
-                    <>
-                      <label className="field" style={{ margin: 0 }}>
-                        <span className="label">Direction of travel <span className="num">{autoHeading ? (autoHeadingDeg !== null ? `${autoHeadingDeg}° (from the sea)` : 'from the sea') : `${heading}°`}</span></span>
-                        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <input type="checkbox" checked={autoHeading} onChange={(e) => { setAutoHeading(e.target.checked); setAnalysis(null); }} aria-label="Choose the direction automatically" data-testid="auto-heading" />
-                          <span className="muted">automatic</span>
-                          <input type="range" min={0} max={355} step={5} value={heading} disabled={autoHeading} onChange={(e) => { setHeading(Number(e.target.value)); setAnalysis(null); }} aria-label="Direction of travel in degrees" style={{ flex: 1 }} />
-                        </span>
-                      </label>
-                      <label className="field" style={{ margin: 0 }}>
-                        <span className="label">Speed <span className="num">{speed}<span className="unit">km/h</span></span></span>
-                        <input type="range" min={8} max={40} step={1} value={speed} onChange={(e) => { setSpeed(Number(e.target.value)); setAnalysis(null); }} aria-label="Storm speed" />
-                      </label>
-                      <label className="field" style={{ margin: 0 }}>
-                        <span className="label">Warning before landfall <span className="num">{lead}<span className="unit">h</span></span></span>
-                        <input type="range" min={3} max={48} step={1} value={lead} onChange={(e) => { setLead(Number(e.target.value)); setAnalysis(null); }} aria-label="Warning time before landfall" data-testid="lead" />
-                      </label>
-                    </>
-                  ) : null}
-                </div>
-                {spot && !spot.ok ? <p className="danger" role="alert" style={{ margin: '8px 0 0' }} data-testid="place-problem">{spot.reason}</p> : null}
-                {moved ? <p className="muted" role="status" style={{ margin: '8px 0 0' }} data-testid="place-moved">{moved}</p> : null}
-                {spot?.ok && spot.offLandKm > 0 ? <p className={reaches ? 'muted' : 'danger'} role={reaches ? undefined : 'alert'} style={{ margin: '8px 0 0' }} data-testid="place-off">{reaches ? `This epicentre is ${Math.round(spot.offLandKm)} km outside India. Only damage inside India is counted.` : `This epicentre is ${Math.round(spot.offLandKm)} km outside India, and at magnitude ${magnitude.toFixed(1)} the damaging shaking does not reach it. Raise the magnitude or move closer.`}</p> : null}
-                {kind === 'flood' && spot?.ok && rainCheck ? <p className={rainCheck.level === 'not_credible' ? 'danger' : 'muted'} role={rainCheck.level === 'not_credible' ? 'alert' : undefined} style={{ margin: '8px 0 0' }} data-testid="plausibility">{rainCheck.note}</p> : null}
-                {kind === 'earthquake' && quakeCheck ? <p className={quakeCheck.level === 'not_credible' ? 'danger' : 'muted'} role={quakeCheck.level === 'not_credible' ? 'alert' : undefined} style={{ margin: '8px 0 0' }} data-testid="plausibility">{quakeCheck.note}</p> : null}
-                {message ? <p className="danger" role="alert" style={{ margin: '8px 0 0' }}>{message}</p> : null}
-                <p style={{ margin: '8px 0 0' }}>
-                  <button className="btn primary" disabled={!pin || busy || !data || blocked} onClick={compute} data-testid="compute">{busy ? 'Computing…' : 'Compute affected area'}</button>
-                </p>
-              </>
-            ) : analysis ? (
-              <>
-                <p style={{ margin: '2px 0' }} data-testid="affected-summary">
-                  Affected area: <strong className="num">{fmt(analysis.areaKm2)}</strong> km². Affected population: <strong className="num" data-testid="affected-pop">{fmt(analysis.totalPopulation)}</strong> people.
-                  {analysis.settlements.length > 0 ? <> Major settlements: {analysis.settlements.map((s) => `${s.name} (${fmt(s.population)})`).join(', ')}.</> : null}
-                </p>
-                {analysis.notes && analysis.notes.length > 0 ? <p className="muted" style={{ margin: '0 0 6px', fontSize: '0.85rem' }}>{analysis.notes.join(' ')}</p> : null}
-                {analysis.facts && analysis.facts.length > 0 ? (
-                  <details style={{ margin: '0 0 6px' }}>
-                    <summary>How this {kind} was modelled</summary>
-                    <ul style={{ margin: '4px 0', paddingLeft: '1.2em', fontSize: '0.88rem' }} data-testid="model-facts">{analysis.facts.map((f) => <li key={f}>{f}</li>)}</ul>
-                  </details>
-                ) : null}
-                {overlay ? <div className="legend" aria-label="Legend"><span className="label">{overlay.legend.title}</span>{overlay.legend.items.map((i) => <span key={i.label}><i style={{ background: i.colour }} />{i.label}</span>)}</div> : null}
-                <p style={{ margin: '8px 0 0' }}>
-                  <button className="btn primary" onClick={() => nav('/map-simulate')} data-testid="begin-sim">Begin evacuation simulation</button>
-                </p>
-              </>
-            ) : null}
-          </div>
-          <div className="map-wrap">
-            {data ? (
-              <IndiaMap data={data} pin={pin} overlay={step === 'result' ? overlay : null} kind={kind} fitOverlay={step === 'result'} onPick={step === 'origin' ? place : undefined} onUnavailable={setMapError} />
-            ) : <p className="muted" style={{ padding: 16 }}>Loading map data…</p>}
-          </div>
-        </>
-      )}
+        <aside className="map-side">
+          {step === 'origin' ? (
+            <>
+              <h3>{kind === 'flood' ? 'Which river, and how much rain?' : kind === 'earthquake' ? 'Where, and how strong?' : 'Where does it reach the coast, and how strong is it?'}</h3>
+              <p className="muted">{mapError ? <span className="danger">{mapError} Enter the coordinates instead.</span> : kind === 'flood' ? 'Tap a point on a river, or type it.' : kind === 'earthquake' ? 'Tap the place on the map, or type it.' : 'Tap a point on the coast, or type it.'}</p>
+              <div className="pair">
+                <label className="field"><span className="label">Latitude, °N</span>
+                  <input value={latStr} inputMode="decimal" onChange={(e) => { setLatStr(e.target.value); setMessage(''); }} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Latitude" data-testid="lat" /></label>
+                <label className="field"><span className="label">Longitude, °E</span>
+                  <input value={lonStr} inputMode="decimal" onChange={(e) => { setLonStr(e.target.value); setMessage(''); }} onBlur={typed} onKeyDown={(e) => e.key === 'Enter' && typed()} aria-label="Longitude" data-testid="lon" /></label>
+              </div>
+              {spot && !spot.ok ? <p className="danger" role="alert" data-testid="place-problem">{spot.reason}</p> : null}
+              {moved ? <p className="muted" role="status" data-testid="place-moved">{moved}</p> : null}
+              {spot?.ok && spot.offLandKm > 0 ? <p className={reaches ? 'muted' : 'danger'} role={reaches ? undefined : 'alert'} data-testid="place-off">{reaches ? `This is ${Math.round(spot.offLandKm)} km outside India. Only the damage inside India is counted.` : `This is ${Math.round(spot.offLandKm)} km outside India, and at magnitude ${magnitude.toFixed(1)} the damaging shaking does not reach it. Raise the magnitude or move closer.`}</p> : null}
+              {kind === 'earthquake' ? (
+                <>
+                  <Slider label="Magnitude" value={magnitude.toFixed(1)} aria="Magnitude" testId="magnitude" min={MAP.earthquake.magnitudeMin} max={MAP.earthquake.magnitudeMax} step={0.1} at={magnitude} onChange={changed(setMagnitude)} />
+                  <Slider label="Direction of the fault" value={`${strike}° from north`} aria="Fault direction" testId="strike" min={0} max={175} step={5} at={strike} onChange={changed(setStrike)} />
+                  {quakeCheck ? <p className={problem(quakeCheck.level)} role={quakeCheck.level === 'not_credible' ? 'alert' : undefined} data-testid="plausibility">{quakeCheck.note}</p> : null}
+                </>
+              ) : null}
+              {kind === 'flood' ? (
+                <>
+                  <Slider label="Rain in 24 hours" value={`${rain} mm`} aria="Rainfall in 24 hours" testId="rain" min={50} max={700} step={10} at={rain} onChange={changed(setRain)} />
+                  {spot?.ok && rainCheck ? <p className={problem(rainCheck.level)} role={rainCheck.level === 'not_credible' ? 'alert' : undefined} data-testid="plausibility">{rainCheck.note}</p> : null}
+                </>
+              ) : null}
+              {kind === 'cyclone' ? (
+                <>
+                  <Slider label="Category" value={`${category}, winds of ${Math.round(vmax * 3.6)} km/h`} aria="Cyclone category" testId="category" min={1} max={5} step={1} at={category} onChange={changed((v: number) => setCategory(v as 1 | 2 | 3 | 4 | 5))} />
+                  <Slider label="Warning before it lands" value={`${lead} h`} aria="Warning time before landfall" testId="lead" min={3} max={48} step={1} at={lead} onChange={changed(setLead)} />
+                  <Slider label="Speed" value={`${speed} km/h`} aria="Storm speed" testId="speed" min={8} max={40} step={1} at={speed} onChange={changed(setSpeed)} />
+                  <label className="check"><input type="checkbox" checked={autoHeading} onChange={(e) => { setAutoHeading(e.target.checked); setAnalysis(null); }} data-testid="auto-heading" /> Comes straight in from the sea{autoHeading && autoHeadingDeg !== null ? `, heading ${autoHeadingDeg}°` : ''}</label>
+                  {autoHeading ? null : <Slider label="Heading" value={`${heading}°`} aria="Direction of travel in degrees" testId="heading" min={0} max={355} step={5} at={heading} onChange={changed(setHeading)} />}
+                </>
+              ) : null}
+              {message ? <p className="danger" role="alert">{message}</p> : null}
+              <button className="btn primary go big" disabled={!pin || busy || !data || blocked} onClick={compute} data-testid="compute">{busy ? 'Working it out…' : pin ? 'See the affected area' : 'Choose a place first'}</button>
+            </>
+          ) : analysis ? (
+            <>
+              <div data-testid="affected-summary">
+                <p className="side-lead">People living in the affected area</p>
+                <p className="side-big" data-testid="affected-pop">{fmt(analysis.totalPopulation)}</p>
+                <p className="muted">{fmt(analysis.areaKm2)} km²{analysis.travelPopulation !== undefined ? '. Most can stay; the simulation works out who has to leave.' : '.'}</p>
+              </div>
+              {analysis.settlements.length > 0 ? <p className="facts-head">Towns in it or partly in it</p> : null}
+              {analysis.settlements.length > 0 ? <dl className="facts">{analysis.settlements.slice(0, 6).map((t) => <div key={t.name}><dt>{t.name}</dt><dd>{fmt(t.population)}</dd></div>)}</dl> : null}
+              {analysis.notes?.length ? <p className="muted small">{analysis.notes.join(' ')}</p> : null}
+              {analysis.facts?.length ? (
+                <details><summary>How this {kind} is modelled</summary><ul className="small" data-testid="model-facts">{analysis.facts.map((f) => <li key={f}>{f}</li>)}</ul></details>
+              ) : null}
+              <button className="btn primary go big" onClick={() => nav('/map-simulate')} data-testid="begin-sim">Run the evacuation</button>
+            </>
+          ) : null}
+        </aside>
+      </div>
     </div>
+  );
+}
+
+function Slider({ label, value, aria, testId, min, max, step, at, onChange }: { label: string; value: string; aria: string; testId: string; min: number; max: number; step: number; at: number; onChange: (v: number) => void }) {
+  return (
+    <label className="field slider"><span className="slider-head"><span>{label}</span><strong>{value}</strong></span>
+      <input type="range" min={min} max={max} step={step} value={at} onChange={(e) => onChange(Number(e.target.value))} aria-label={aria} aria-valuetext={value} data-testid={testId} /></label>
   );
 }

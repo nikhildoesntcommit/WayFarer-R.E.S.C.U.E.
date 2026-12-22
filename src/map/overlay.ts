@@ -1,4 +1,5 @@
 import { MAP } from '../constants';
+import { COLOURS } from '../theme';
 import type { IndiaGrid, MapAnalysis } from '../types';
 import { chainSegments, contourSegments } from '../utils/contour';
 
@@ -8,9 +9,17 @@ export interface Overlay {
   legend: { title: string; items: { label: string; colour: string }[] };
 }
 
-export const EQ_COLOURS = ['#F4D9C8', '#EDB79C', '#E48C6F', '#D85F44', '#C8381C', '#8E2513'];
-export const WIND_COLOURS = ['#F4D9C8', '#E48C6F', '#C8381C', '#8E2513'];
-export const WATER_COLOURS = ['#BCD3E3', '#8DB4CE', '#5E93B6', '#3E6A8A'];
+/** Mixes two '#RRGGBB' colours; `t` = 0 gives the first. */
+function mix(a: string, b: string, t: number): string {
+  const c = (h: string, k: number) => parseInt(h.slice(1 + 2 * k, 3 + 2 * k), 16);
+  return `#${[0, 1, 2].map((k) => Math.round(c(a, k) + (c(b, k) - c(a, k)) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+/** Light to dark in one hue, `n` steps through the given colour: the darker, the worse. */
+function ramp(hue: string, n: number): string[] {
+  return Array.from({ length: n }, (_, k) => { const t = k / (n - 1); return t < 0.6 ? mix('#FFFFFF', hue, 0.22 + (0.78 * t) / 0.6) : mix(hue, '#1A0508', (0.62 * (t - 0.6)) / 0.4); });
+}
+/** Danger in the palette's own red (orange when it is colour-blind-safe), water in blue. */
+export const hazardColours = () => ({ quake: ramp(COLOURS.vermillion, 6), wind: ramp(COLOURS.vermillion, 4), water: ['#C5DBF7', '#86B4F0', '#3F7FE0', '#1D4FA3'] });
 export const FLOOD_DEPTH_LEVELS_M = [0.5, 1, 2, 4];
 
 function square(grid: IndiaGrid, i: number): GeoJSON.Position[] {
@@ -74,6 +83,7 @@ export function buildOverlay(a: MapAnalysis, grid: IndiaGrid): Overlay {
     return v !== undefined && Number.isFinite(v) ? v : 0;
   };
   const surge = new Set(a.surgeCellIndices);
+  const { quake, wind, water } = hazardColours();
   const cells: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
   let lines: GeoJSON.Feature<GeoJSON.LineString>[] = [];
   let legend: Overlay['legend'];
@@ -85,13 +95,13 @@ export function buildOverlay(a: MapAnalysis, grid: IndiaGrid): Overlay {
       cells.push({ type: 'Feature', properties: { band: Math.max(0, bandOf(v, levels) - 1), v, t: arrive(i) }, geometry: { type: 'Polygon', coordinates: [square(grid, i)] } });
     }
     if (a.fieldByCell) lines = contours(grid, a.fieldByCell, levels);
-    legend = { title: 'Peak ground acceleration (g)', items: levels.map((l, k) => ({ label: String(l), colour: EQ_COLOURS[k]! })) };
+    legend = { title: 'Shaking, as a share of gravity (g)', items: levels.map((l, k) => ({ label: String(l), colour: quake[k]! })) };
   } else if (kind === 'flood') {
     for (const i of a.affectedCellIndices) {
       const v = a.depthByCell?.[i] ?? 0;
       cells.push({ type: 'Feature', properties: { band: bandOf(v, FLOOD_DEPTH_LEVELS_M), v, t: arrive(i) }, geometry: { type: 'Polygon', coordinates: [square(grid, i)] } });
     }
-    legend = { title: 'Flood depth (m, indicative)', items: [{ label: '<0.5', colour: WATER_COLOURS[0]! }, ...FLOOD_DEPTH_LEVELS_M.slice(1).map((l, k) => ({ label: `≥${l}`, colour: WATER_COLOURS[k + 1]! }))] };
+    legend = { title: 'Water depth in metres', items: [{ label: 'under 1', colour: water[0]! }, ...FLOOD_DEPTH_LEVELS_M.slice(1).map((l, k) => ({ label: `${l} and more`, colour: water[k + 1]! }))] };
   } else {
     const levels = MAP.cyclone.windContoursMS;
     for (const i of a.affectedCellIndices) {
@@ -100,8 +110,8 @@ export function buildOverlay(a: MapAnalysis, grid: IndiaGrid): Overlay {
     }
     if (a.fieldByCell) lines = contours(grid, a.fieldByCell, levels);
     legend = {
-      title: 'Wind speed (m/s) and storm surge',
-      items: [...levels.map((l, k) => ({ label: String(l), colour: WIND_COLOURS[k]! })), { label: 'surge', colour: WATER_COLOURS[2]! }],
+      title: 'Wind in metres a second',
+      items: [...levels.map((l, k) => ({ label: String(l), colour: wind[k]! })), { label: 'storm surge', colour: water[2]! }],
     };
   }
   return { cells: { type: 'FeatureCollection', features: cells }, contours: { type: 'FeatureCollection', features: lines }, legend };

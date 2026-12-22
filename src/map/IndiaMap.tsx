@@ -1,11 +1,14 @@
-import { assetUrl } from '../utils/url';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
 import type { IndiaData } from './data/loader';
-import { EQ_COLOURS, WATER_COLOURS, WIND_COLOURS, type Overlay } from './overlay';
+import { assetUrl } from '../utils/url';
+import { COLOURS } from '../theme';
+import { hazardColours, type Overlay } from './overlay';
 
 const INDIA_BOUNDS: [[number, number], [number, number]] = [[67.5, 6.0], [98.0, 37.8]];
+/** everything that is not India, sea and neighbours alike */
+const OUTSIDE = '#DFE7F0', LAND = '#FBFCFD', BORDER = '#C9D1DC', RIVER = '#7FAEE6', ROAD = '#8E99A8';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 interface Props {
@@ -42,16 +45,20 @@ export function IndiaMap({ data, pin, overlay, kind, onPick, fitOverlay, onUnava
   const [ready, setReady] = useState(false);
   const trackRef = useRef(track);
   trackRef.current = track;
+  const pinRef = useRef(pin);
+  pinRef.current = pin;
+  const nameRef = useRef<() => void>(() => undefined);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
 
   useEffect(() => {
     if (!host.current) return;
     let m: maplibregl.Map;
+    const { quake, wind, water } = hazardColours();
     try {
       m = new maplibregl.Map({
         container: host.current,
-        style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#F4EBDC' } }] },
+        style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': OUTSIDE } }] },
         bounds: INDIA_BOUNDS,
         fitBoundsOptions: { padding: 12 },
         attributionControl: false,
@@ -83,43 +90,65 @@ export function IndiaMap({ data, pin, overlay, kind, onPick, fitOverlay, onUnava
       m.addSource('contours', { type: 'geojson', data: EMPTY });
       m.addSource('track', { type: 'geojson', data: EMPTY });
       m.addSource('eye', { type: 'geojson', data: EMPTY });
-      m.addLayer({ id: 'admin0-fill', type: 'fill', source: 'admin0', paint: { 'fill-color': '#EDE2CC' } });
-      m.addLayer({ id: 'admin1-line', type: 'line', source: 'admin1', paint: { 'line-color': '#D9CDB5', 'line-width': 0.8 } });
-      m.addLayer({ id: 'rivers', type: 'line', source: 'rivers', paint: { 'line-color': '#7A9BB5', 'line-width': 0.9, 'line-opacity': 0.8 } });
-      m.addLayer({ id: 'roads', type: 'line', source: 'roads', paint: { 'line-color': '#7A8694', 'line-width': 0.8 } });
+      m.addLayer({ id: 'admin0-fill', type: 'fill', source: 'admin0', paint: { 'fill-color': LAND } });
       m.addLayer({
         id: 'cells-fill', type: 'fill', source: 'cells',
         paint: {
-          'fill-opacity': 0.62,
+          // no outline round each cell: the area reads as one surface, not as a grid
+          'fill-antialias': false,
+          'fill-opacity': 0.9,
           'fill-color': [
             'case',
-            ['==', ['get', 'band'], 10], WATER_COLOURS[2]!,
+            ['==', ['get', 'band'], 10], water[2]!,
             ['match', ['get', 'kind'],
-              'earthquake', ['step', ['get', 'band'], EQ_COLOURS[0]!, 1, EQ_COLOURS[1]!, 2, EQ_COLOURS[2]!, 3, EQ_COLOURS[3]!, 4, EQ_COLOURS[4]!, 5, EQ_COLOURS[5]!],
-              'flood', ['step', ['get', 'band'], WATER_COLOURS[0]!, 1, WATER_COLOURS[0]!, 2, WATER_COLOURS[1]!, 3, WATER_COLOURS[2]!, 4, WATER_COLOURS[3]!],
-              ['step', ['get', 'band'], WIND_COLOURS[0]!, 1, WIND_COLOURS[1]!, 2, WIND_COLOURS[2]!, 3, WIND_COLOURS[3]!]],
+              'earthquake', ['step', ['get', 'band'], quake[0]!, 1, quake[1]!, 2, quake[2]!, 3, quake[3]!, 4, quake[4]!, 5, quake[5]!],
+              'flood', ['step', ['get', 'band'], water[0]!, 2, water[1]!, 3, water[2]!, 4, water[3]!],
+              ['step', ['get', 'band'], wind[0]!, 1, wind[1]!, 2, wind[2]!, 3, wind[3]!]],
           ],
         },
       });
-      m.addLayer({ id: 'contours', type: 'line', source: 'contours', paint: { 'line-color': '#C8381C', 'line-width': 1, 'line-opacity': 0.7 } });
-      m.addLayer({ id: 'eye-fill', type: 'fill', source: 'eye', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#C8381C', 'fill-opacity': 0.12 } });
-      m.addLayer({ id: 'eye-line', type: 'line', source: 'eye', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#C8381C', 'line-width': 1.5 } });
-      m.addLayer({ id: 'track-line', type: 'line', source: 'track', paint: { 'line-color': '#182230', 'line-width': 1.6, 'line-dasharray': [2, 2] } });
-      m.addLayer({ id: 'eye-dot', type: 'circle', source: 'eye', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#182230', 'circle-stroke-color': '#F4EBDC', 'circle-stroke-width': 2 } });
-      m.addLayer({ id: 'admin0-line', type: 'line', source: 'admin0', paint: { 'line-color': '#182230', 'line-width': 1.2 } });
-      m.addLayer({ id: 'towns', type: 'circle', source: 'towns', paint: { 'circle-radius': 2.2, 'circle-color': '#B8862A' } });
+      m.addLayer({ id: 'admin1-line', type: 'line', source: 'admin1', paint: { 'line-color': BORDER, 'line-width': 1 } });
+      m.addLayer({ id: 'rivers', type: 'line', source: 'rivers', paint: { 'line-color': RIVER, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 8, 2] } });
+      m.addLayer({ id: 'roads', type: 'line', source: 'roads', paint: { 'line-color': ROAD, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 8, 1.6] } });
+      m.addLayer({ id: 'contours', type: 'line', source: 'contours', paint: { 'line-color': COLOURS.vermillion, 'line-width': 1, 'line-opacity': 0.55 } });
+      m.addLayer({ id: 'eye-fill', type: 'fill', source: 'eye', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': COLOURS.vermillion, 'fill-opacity': 0.12 } });
+      m.addLayer({ id: 'eye-line', type: 'line', source: 'eye', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': COLOURS.vermillion, 'line-width': 1.5 } });
+      m.addLayer({ id: 'track-line', type: 'line', source: 'track', paint: { 'line-color': COLOURS.ink, 'line-width': 1.6, 'line-dasharray': [2, 2] } });
+      m.addLayer({ id: 'eye-dot', type: 'circle', source: 'eye', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': COLOURS.ink, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2 } });
+      m.addLayer({ id: 'admin0-line', type: 'line', source: 'admin0', paint: { 'line-color': COLOURS.ink, 'line-width': 1.2 } });
+      m.addLayer({ id: 'towns', type: 'circle', source: 'towns', paint: { 'circle-radius': 2.2, 'circle-color': COLOURS.inkSoft } });
       setReady(true);
     });
     m.on('click', (e) => onPickRef.current?.(e.lngLat.lat, e.lngLat.lng));
 
-    // town names as DOM labels: the offline style has no glyph server
-    const top = [...data.shelters].sort((a, b) => b.population - a.population).slice(0, 28);
-    labels.current = top.map((t) => {
-      const el = document.createElement('span');
-      el.className = 'map-town';
-      el.textContent = t.name;
-      return new maplibregl.Marker({ element: el, anchor: 'left', offset: [5, 0] }).setLngLat([t.lon, t.lat]).addTo(m);
-    });
+    // Town names as DOM labels, because the offline style has no glyph server. The larger towns first, and only where a
+    // name has room: they are chosen again whenever the map has moved.
+    const towns = [...data.shelters].sort((a, b) => b.population - a.population);
+    const name = () => {
+      labels.current.forEach((l) => l.remove());
+      labels.current = [];
+      const { clientWidth: W, clientHeight: H } = m.getContainer();
+      const taken: [number, number, number, number][] = [];
+      const p = pinRef.current ? m.project([pinRef.current.lon, pinRef.current.lat]) : null;
+      if (p) taken.push([p.x - 12, p.y - 12, p.x + 12, p.y + 12]);
+      const most = Math.round((W * H) / 26_000);
+      for (const t of towns) {
+        if (labels.current.length >= most) break;
+        const q = m.project([t.lon, t.lat]), w = 6.6 * t.name.length + 10;
+        if (q.x < 4 || q.y < 10 || q.x + w > W || q.y > H - 8) continue;
+        const box: [number, number, number, number] = [q.x - 4, q.y - 11, q.x + w, q.y + 11];
+        if (taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
+        taken.push(box);
+        const el = document.createElement('span');
+        el.className = 'map-town';
+        el.textContent = t.name;
+        labels.current.push(new maplibregl.Marker({ element: el, anchor: 'left', offset: [6, 0] }).setLngLat([t.lon, t.lat]).addTo(m));
+      }
+    };
+    m.on('moveend', name);
+    m.on('resize', name);
+    name();
+    nameRef.current = name;
     return () => {
       labels.current.forEach((l) => l.remove());
       labels.current = [];
@@ -137,6 +166,7 @@ export function IndiaMap({ data, pin, overlay, kind, onPick, fitOverlay, onUnava
   useEffect(() => {
     const m = map.current;
     if (!m) return;
+    nameRef.current();
     if (!pin) {
       marker.current?.remove();
       marker.current = null;
@@ -201,5 +231,21 @@ export function IndiaMap({ data, pin, overlay, kind, onPick, fitOverlay, onUnava
     );
   }, [eye, ready]);
 
-  return <div ref={host} className="india-map" data-testid="india-map" data-ready={ready ? '1' : '0'} />;
+  return (
+    <div className="map-box">
+      <div ref={host} className="india-map" data-testid="india-map" data-ready={ready ? '1' : '0'} />
+      {ready ? (
+        <div className="zoom-ctl" role="group" aria-label="Zoom">
+          <button type="button" className="btn small" onClick={() => map.current?.zoomIn()} aria-label="Zoom in">+</button>
+          <button type="button" className="btn small" onClick={() => map.current?.zoomOut()} aria-label="Zoom out">−</button>
+        </div>
+      ) : null}
+      {overlay ? (
+        <div className="map-key" aria-label="Legend">
+          <span>{overlay.legend.title}</span>
+          <ul>{overlay.legend.items.map((i) => <li key={i.label}><i style={{ background: i.colour }} />{i.label}</li>)}</ul>
+        </div>
+      ) : null}
+    </div>
+  );
 }

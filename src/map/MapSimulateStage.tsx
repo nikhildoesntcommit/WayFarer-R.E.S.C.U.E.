@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { IndiaMap } from './IndiaMap';
 import { loadIndiaData, type IndiaData } from './data/loader';
 import { buildOverlay } from './overlay';
-import { generateFindings } from '../ai/findings';
-import { Num } from '../components/Modal';
 import { MAP, MONTE_CARLO } from '../constants';
 import { analyseScenario } from '../engine/disaster/analyse';
 import { galeRadiusKm } from '../engine/disaster/cyclone';
@@ -20,10 +18,10 @@ import { Finishing } from '../simulation/Finishing';
 const REPLAY_MS = 10_000;
 
 function clockText(kind: MapAnalysis['scenario']['disasterKind'], s: number): string {
-  if (kind === 'earthquake') return `${Math.round(s)} s after the rupture`;
+  if (kind === 'earthquake') return `${Math.round(s)} s`;
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  return `${h} h ${String(m).padStart(2, '0')} min after the alert`;
+  return `${h} h ${String(m).padStart(2, '0')} min`;
 }
 
 /**
@@ -120,7 +118,7 @@ export function MapSimulateStage() {
     if (!result || !replayDone) return;
     const { scenario } = useApp.getState();
     if (!scenario) return;
-    useApp.getState().setResult(result, generateFindings(result, null, scenario));
+    useApp.getState().setResult(result);
     // a short beat so the final extent is seen before the page changes
     const id = window.setTimeout(() => nav('/results'), 900);
     return () => window.clearTimeout(id);
@@ -160,22 +158,26 @@ export function MapSimulateStage() {
         {!replayDone ? <button className="btn small" onClick={() => { skip.current = true; }} data-testid="skip-replay">Skip replay</button> : null}
         <button className="btn small" onClick={() => nav('/map')}>Cancel</button>
       </header>
-      <div className="panel" style={{ margin: 0, borderRadius: 0, borderLeft: 0, borderRight: 0 }}>
-        <p style={{ margin: '0 0 4px' }} aria-live="polite" data-testid="replay-status">
-          <span className="step-tag">{replayDone ? 'Done' : 'Step 1'}</span>{' '}
-          {kind ? (replayDone ? `The ${kind} has run its course.` : `The ${kind} unfolds`) : 'Loading…'}
-          {kind && analysis ? <> <strong className="num" data-testid="replay-clock">{clockText(kind, shown)}</strong>{landfallS !== null && shown >= landfallS && !replayDone ? ', landfall' : ''}</> : null}
-        </p>
-        <p style={{ margin: 0 }}>
-          <span className="step-tag">{result ? 'Done' : 'Step 2'}</span> Evacuation trials{' '}
-          <span className="num">{progress?.completed ?? 0}/{MONTE_CARLO.defaultRuns}</span>
-          {progress && Number.isFinite(progress.p50) ? <>, {progress.p95 >= 0.99 * MAP.evac.maxTimeS ? 'not everybody is out within 72 h' : <>usual time <Num v={progress.p50 / 3600} unit="h" digits={1} />, worst case <Num v={progress.p95 / 3600} unit="h" digits={1} /></>}</> : null}
-        </p>
-        <div className="bar" role="progressbar" aria-label="Evacuation trials" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ marginTop: 6 }}><span style={{ width: `${pct}%` }} /></div>
-      </div>
-      <div className="map-wrap">
-        {data && overlay ? <IndiaMap data={data} pin={analysis ? { lat: analysis.scenario.originLat, lon: analysis.scenario.originLon } : null} overlay={overlay} kind={kind} fitOverlay clockS={clock} track={track} eye={eye} /> : <p className="muted" style={{ padding: 16 }}>Loading map data…</p>}
-        {replayDone && !result ? <Finishing done={progress?.completed ?? 0} most={MONTE_CARLO.defaultRuns} /> : null}
+      <div className="map-screen">
+        <div className="map-wrap">
+          {data && overlay ? <IndiaMap data={data} pin={analysis ? { lat: analysis.scenario.originLat, lon: analysis.scenario.originLon } : null} overlay={overlay} kind={kind} fitOverlay clockS={clock} track={track} eye={eye} /> : <p className="muted map-wait">Loading the map…</p>}
+          {replayDone && !result ? <Finishing done={progress?.completed ?? 0} most={MONTE_CARLO.defaultRuns} /> : null}
+        </div>
+        <aside className="map-side">
+          <div aria-live="polite" data-testid="replay-status">
+            <p className="side-lead">{kind ? (replayDone ? `The ${kind} has run its course` : landfallS !== null && shown >= landfallS ? 'The cyclone is over land' : `The ${kind} unfolds`) : 'Loading'}</p>
+            {kind && analysis ? <p className="side-big" data-testid="replay-clock">{clockText(kind, shown)}</p> : null}
+            {kind ? <p className="muted">{kind === 'earthquake' ? 'after the rupture' : 'after the alert'}</p> : null}
+          </div>
+          <div>
+            <p className="side-lead">People getting away, simulated <span className="num">{progress?.completed ?? 0}</span> of {MONTE_CARLO.defaultRuns} times</p>
+            <div className="bar" role="progressbar" aria-label="Evacuation runs" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${pct}%` }} /></div>
+          </div>
+          {progress && Number.isFinite(progress.p50) ? (
+            progress.p95 >= 0.99 * MAP.evac.maxTimeS ? <p>Not everybody is out within 72 hours.</p>
+              : <dl className="facts"><div><dt>95 of 100 safe after</dt><dd>{(progress.p50 / 3600).toFixed(1)} h</dd></div><div><dt>Worst case</dt><dd>{(progress.p95 / 3600).toFixed(1)} h</dd></div></dl>
+          ) : null}
+        </aside>
       </div>
     </div>
   );
