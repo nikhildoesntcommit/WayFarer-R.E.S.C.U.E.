@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun } from '../agents';
 import { absorb, addRun, finalizeTally, metaOf, newTally, plannedRuns, runMonteCarloSync, runTrial } from '../pipeline';
-import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, PLAIN, twoRoomPlan } from './cases';
-import { makeRoomPlan } from './helpers';
+import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, PLAIN, twoRoomPlan } from '../vv/measure';
+import { makeRoomPlan } from '../vv/rooms';
 
 describe('V4 movement model: verification', () => {
   it('one person walks 40 m at their free speed (within 2%); stairs halve it (within 2%)', () => {
@@ -48,7 +48,7 @@ describe('V4 movement model: verification', () => {
     for (let k = 1; k < fd.length; k++) if (fd[k]!.density >= 1) expect(fd[k]!.speed).toBeLessThan(fd[k - 1]!.speed + 0.05);
   });
 
-  it('VV-03: at the default step and cell the answer has converged (paired over seeds, under 3 %), and a longer step breaks down', async () => {
+  it('VV-03: at the default step and cell the answer has converged (paired over seeds, under 3 %), and a step four times as long shows an error', async () => {
     const { pairedChange, runSetting } = await import('../vv/numerics');
     const ref = runSetting(0.1, 0.25, 8);
     for (const other of [runSetting(0.05, 0.25, 8), runSetting(0.1, 0.125, 8)]) {
@@ -57,10 +57,16 @@ describe('V4 movement model: verification', () => {
       expect(Math.abs(m.rel), `mean, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
       expect(Math.abs(l.rel), `last out, step ${other.dtS} cell ${other.cell}`).toBeLessThan(0.03);
     }
-    // documented in VALIDATION.md section 4: at 0.2 s some seeds leave a few people stuck for minutes, and at 0.4 s the mean
-    // goes wrong as well, so a step longer than the default must not be used
-    expect(pairedChange(runSetting(0.2, 0.25, 8).last, ref.last).rel).toBeGreaterThan(0.5);
-    expect(pairedChange(runSetting(0.4, 0.25, 8).mean, ref.mean).rel).toBeGreaterThan(0.1);
+    // Twice the default step gives the same answer too. Until 22 December 2026 the last person came out more than 50 % later
+    // at 0.2 s: a person in a queue decided every third step, so a long step let some jump past the corner of a wall and
+    // stand in the doorway from then on.
+    const twice = runSetting(0.2, 0.25, 8);
+    expect(Math.abs(pairedChange(twice.mean, ref.mean).rel), 'mean, step 0.2').toBeLessThan(0.03);
+    expect(Math.abs(pairedChange(twice.last, ref.last).rel), 'last out, step 0.2').toBeLessThan(0.03);
+    // and the check can fail: at 0.4 s the error is well outside the tolerance
+    const four = runSetting(0.4, 0.25, 8);
+    expect(pairedChange(four.mean, ref.mean).rel).toBeGreaterThan(0.05);
+    expect(pairedChange(four.last, ref.last).rel).toBeGreaterThan(0.05);
   }, 120_000);
 
   it('an interior door limits the flow too, and a wall with no door lets nobody through', () => {

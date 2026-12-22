@@ -38,6 +38,8 @@ const STATUS_TEXT: Record<VvRow['status'], string> = {
 
 /** docs/vv/matrix.md */
 export function matrixDocument(runs: VvRun[]): string {
+  const unknown = VV_MATRIX.filter((r) => r.case && !VV_CASES.some((c) => c.id === r.case));
+  if (unknown.length) throw new Error(`no such case: ${unknown.map((r) => r.case).join(', ')}`);
   const L: string[] = [];
   L.push('# Verification and validation test matrix', '');
   L.push('Written by `npm run validate` from `src/engine/vv/matrix.ts`. Do not edit by hand.', '');

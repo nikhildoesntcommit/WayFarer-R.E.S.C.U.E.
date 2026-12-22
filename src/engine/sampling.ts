@@ -1,7 +1,7 @@
 /** Who is in the building in one trial: where each person stands, how fast they walk, when they start, which exit they favour. */
 import { CSM, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, ROUTE, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
 import type { GroupMix } from '../types';
-import { dexp } from '../utils/dmath';
+import { dcos, dexp, dsin, D_PI } from '../utils/dmath';
 import { deriveSeed, SeededRandom } from '../utils/seeds';
 import { fieldAt } from './fields';
 import { moveBlocked } from './geometry';
@@ -113,6 +113,47 @@ function companionSpot(ctx: SimContext, areaCells: Set<number>, lx: number, ly: 
   return { x: lx, y: ly };
 }
 
+/**
+ * Nobody starts inside somebody else. The places above are drawn independently, so in a full room some overlap; whoever
+ * does moves to the nearest free spot of the same people area with nothing solid in between. If the area is too full to
+ * have one, they stay and the movement model eases them apart. No random draw is used, so paired runs stay paired.
+ */
+const RING_DIRS = Array.from({ length: 12 }, (_, q) => [dcos((q * D_PI) / 6), dsin((q * D_PI) / 6)] as const);
+const RINGS = [0.3, 0.45, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.5];
+function spreadOut(out: AgentSample, ctx: SimContext, cells: Set<number>[]): void {
+  const { grid } = ctx;
+  const B = 2 * CSM.radius.wheelchair;
+  const width = Math.ceil((grid.cols * grid.metresPerCell) / B) + 2;
+  const key = (x: number, y: number): number => (Math.floor((y - grid.originY) / B) + 1) * width + Math.floor((x - grid.originX) / B) + 1;
+  const placed = new Map<number, number[]>();
+  const free = (x: number, y: number, r: number): boolean => {
+    const k = key(x, y);
+    for (const dk of [-width - 1, -width, -width + 1, -1, 0, 1, width - 1, width, width + 1])
+      for (const j of placed.get(k + dk) ?? []) {
+        const b = out[j]!;
+        if ((b.x - x) ** 2 + (b.y - y) ** 2 < (r + b.radius!) ** 2) return false;
+      }
+    return true;
+  };
+  out.forEach((a, i) => {
+    const r = a.radius ?? CSM.radius.adult;
+    const area = cells[a.clusterIdx];
+    if (area && area.size > 0 && !free(a.x, a.y, r)) {
+      search: for (const d of RINGS) for (let q = 0; q < RING_DIRS.length; q++) {
+        const [ux, uy] = RING_DIRS[(q + 5 * i) % RING_DIRS.length]!; // each person looks round a different way first
+        const x = a.x + d * ux, y = a.y + d * uy;
+        const c = cellOfPoint(grid, x, y);
+        if (!c || !area.has(c.row * grid.cols + c.col) || moveBlocked(grid.solid, a.x, a.y, x, y) || !free(x, y, r)) continue;
+        a.x = x; a.y = y;
+        break search;
+      }
+    }
+    const k = key(a.x, a.y);
+    const list = placed.get(k);
+    if (list) list.push(i); else placed.set(k, [i]);
+  });
+}
+
 const clampU = (v: number, lo: number = UNCERTAINTY.clampLo, hi: number = UNCERTAINTY.clampHi): number => Math.min(hi, Math.max(lo, v));
 
 export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOptions = {}): AgentSample {
@@ -199,5 +240,6 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
     }
     if (cl.cells.length > 0 && opts.noGroups !== true) formGroups(out, clusterStart, rng, opts.noPreMovement === true, ctx, new Set(cl.cells));
   });
+  spreadOut(out, ctx, ctx.clusters.map((cl) => new Set(cl.cells)));
   return out;
 }

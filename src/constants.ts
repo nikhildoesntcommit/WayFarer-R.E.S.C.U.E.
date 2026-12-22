@@ -21,20 +21,21 @@ export const WALKING_SPEED = {
 
 /**
  * Reaction time, in two parts: the room's and the person's (engine/reaction.ts). People in one room hear the same alarm
- * and see one another get up, so the room starts as one; only the second or so each person takes differs. The
+ * and see one another get up, so the room starts as one; only the few seconds each person takes differ. The
  * pre-evacuation database of Lovreglio, Kuligowski, Gwynne & Boyce (2019) records school drills by classroom for this
  * reason: "the students belonging to the same classroom evacuate as a single group".
  *
- * How long a room takes grows with its size, because word has farther to travel: a small room is on its feet in two or
- * three seconds, a hall takes several more. The scale is the project owner's judgement (ASSUMED, 20 December 2026) and
- * quicker than the drills in that database, whose school case means are 8 to 40 s.
+ * Calibrated to that database, whose sixteen school cases have means of 8 to 40 s: an ordinary classroom (49 m²) sets
+ * off about 17 s after a typical alarm and about 10 s after it in a practised drill. A larger room takes longer, because
+ * word has farther to travel; how much longer is ASSUMED. (Before 21 December 2026 a classroom took 3.5 s, quicker than
+ * any recorded drill, so every small-room result was too short and the start hardly counted.)
  */
 export const PRE_MOVEMENT = {
-  /** median delay of a room on the `typical` setting: roomBaseS + roomPerMetreS x the side of a square of its floor area. ASSUMED */
-  roomBaseS: 1,
-  roomPerMetreS: 0.25,
-  /** each person's own delay after their room starts to move: lognormal. ASSUMED */
-  personMedian: 0.8,
+  /** median delay of a room on the `typical` setting: roomBaseS + roomPerMetreS x the side of a square of its floor area */
+  roomBaseS: 6,
+  roomPerMetreS: 1.2,
+  /** each person's own delay after their room starts to move (standing up, getting round a desk): lognormal. ASSUMED */
+  personMedian: 2,
   personSigma: 0.5,
   /** whoever is right beside a fire or another danger sets off this much sooner than the rest of the room, falling to nothing `hazardReachM` away. ASSUMED */
   hazardLeadS: 1.5,
@@ -57,7 +58,6 @@ export const MONTE_CARLO = {
   maxWorkers: 8,
   workerBatch: 10, // trials a worker finishes before handing them back (what is lost at most if it dies)
   workerRetries: 2, // replacements started for a worker that dies before the run is given up
-  searchRuns: 100,
   bootstrapIterations: 1000,
   progressEvery: 20, // runs between progress messages
 } as const;
@@ -104,7 +104,7 @@ export const CROWD = {
    */
   losUpper: [0.31, 0.43, 0.72, 1.08, 2.17],
   crushMinS: 10, // s: somebody counts as having been in a crush once they have spent this long above the crush density
-  crushDensity: 4.0, // persons/m²: sustained density above this is reported as a crush risk. ASSUMED warning level (literature quotes 4 to 6)
+  crushDensity: 4.7, // persons/m²: sustained density above this is reported as a crush risk. The most the UK Guide to Safety at Sports Grounds allows in a standing area (47 people per 10 m²)
   dangerMinDensity: 1.0, // persons/m²: pressure and counter-flow are only evaluated inside a crowd
   pressureRadiusM: 1.0, // m: neighbourhood over which the velocity variance is taken
   pressureWarning: 0.02, // 1/s²: crowd pressure (density times velocity variance) above which Helbing et al. (2007) observed crowd turbulence. UNCONFIRMED
@@ -132,12 +132,12 @@ export const ROUTE = {
   enRouteWeight: 0.5, // people walking toward an exit count this much (each) as if already waiting in its queue
   // ENG-06: routes refreshed with the crowd as it stands, so people go round a jammed inner door
   congestionAware: true,
-  congestionRefreshS: 10, // s between refreshes of the routing fields
-  congestionBlockM: 1, // m: density is measured over squares of about this size
-  congestionMemory: 0.5, // weight of the previous measurement (smoothing against flip-flopping)
+  congestionRefreshS: 5, // s between refreshes of the routing fields
+  congestionBlockM: 2, // m: density is measured over squares of about this size (over 1 m squares the noise of single people made a steady crowd weave)
+  congestionMemory: 0.85, // weight of the previous measurement (smoothing against flip-flopping)
   congestionMinFactor: 0.15, // the slowest a crowd makes a route look, as a share of free walking speed
   congestionScheme: 'multi2' as 'first' | 'multi1' | 'multi2', // solver for the refreshed fields (cheaper than the static ones; ENG-05 measures each)
-  congestionMinDensity: 1.5, // people/m²: below this a crowd is moving, not jammed, and routes ignore it (Fruin level E starts at 1.08)
+  congestionMinDensity: 1.25, // people/m²: below this a crowd is moving, not jammed, and routes ignore it (Fruin level E starts at 1.08)
   congestionExitZoneS: 5, // s of walking from a final exit inside which crowding is left to the exit-queue estimate
   congestionRebuildChange: 0.1, // the fields are remade only when some square's speed factor has moved by more than this
 } as const;
@@ -148,7 +148,6 @@ export const SIM = {
   maxTimeS: 1200, // s: the SHORTEST time limit a run is given; the limit itself is chosen per plan (engine `timeLimitFor`), V3 used this for every plan
   maxTimeCapS: 4 * 3600, // s: the longest time limit chosen automatically
   timeLimitFactor: 2, // the automatic limit is this many times a generous hand estimate of the clearance time
-  minSpeedMS: 0.05, // m/s, soft floor prevents numerical deadlock (spec §6.5)
   fireAvoidBandM: 4, // m beyond the fire front within which routes are penalised (heat, smoke, panic)
   fireMinSpeedFactor: 0.2, // effective speed factor for routing right at the fire front (1 at the edge of the band)
   fireTickS: 1, // s, how often the routing fields are recomputed while a fire grows
@@ -157,13 +156,9 @@ export const SIM = {
   wallThicknessM: 0.2, // m, drawn wall thickness
   perimeterMarginM: 1.0, // m, margin added around the walls when the perimeter is derived
   casualtyBinM: Math.SQRT2, // m, side of a "2 m²" casualty-clustering region
-  diagonalCost: Math.SQRT2,
-  separationM: 0.45, // m, minimum centre-to-centre spacing (body width, Fruin). 0 reproduces the literal point-agent model of the spec.
   traceIntervalS: 0.5, // s, animation frame spacing for the preview run
   maxTraceFrames: 800, // when the preview reaches this many frames every second one is dropped and the spacing doubles, so the whole run is always covered
   fireMaxEpochs: 40, // routing-field recomputations allowed per growing fire
-  doorEndToleranceCells: 0.25, // fraction of a cell the door opening may overhang the door ends
-  doorBandCells: 1.0, // cells either side of a wall centre-line that a door clears
 } as const;
 
 /** Floor-to-ceiling height. Used by the smoke model and the 3-D view when a plan records none. */
@@ -193,7 +188,7 @@ export const FIRE = {
   firstFlameM: 0.15, // m, ASSUMED: flames smaller than this across do not yet catch the person beside them
   minClearanceM: 0.5, // m, nobody steps closer than this to something burning
   darknessSpeedMS: 0.3, // m/s, the slowest walk in thick smoke (Purser 2003)
-  cueDelayS: 5, // ASSUMED: s; a room that can see the fire or its smoke never takes longer than this to start, before the person's own delay
+  cueDelayS: 5, // ASSUMED: s; a room that can see the fire, its smoke or another danger never takes longer than this to start, before the person's own delay
   stepS: 0.5, // s, resolution of the front-tracking tables
   maxSmokeTimeS: 900, // s, smoke is followed for at most this long
 } as const;
@@ -214,6 +209,7 @@ export const CSM = {
   neighbourRangeM: 0.1, // D
   wallStrength: 5.0,
   wallRangeM: 0.05, // JuPedSim uses 0.02 at dt = 0.01 s; widened for the 0.1 s step used here
+  wallTouchM: 0.03, // m beyond the wall clearance at which a person counts as standing against a wall and walks along it
   aheadWidthFactor: 0.75, // CALIBRATED: a person counts as 'ahead' when their centre is within this share of the two body radii of one's path
   cutoffM: 2.0, // m, people farther than this neither steer nor slow anyone
   repulsionCutoffM: 0.7, // m beyond contact at which the steering term is ignored (exp(-7) < 0.001)
@@ -227,8 +223,8 @@ export const CSM = {
   queueSpeedFraction: 0.35, // walking slower than this share of one's free speed near an exit counts as queueing
   clearanceFullM: 0.3, // m from a wall at which the route field stops preferring more clearance
   clearanceMinFactor: 0.55, // route-speed factor right at a wall
-  crawlSpeedMS: 0.3, // m/s: below this, inside a crowd, a person re-decides every `crawlSteps` steps
-  crawlSteps: 3,
+  crawlSpeedMS: 0.3, // m/s: below this, inside a crowd, a person re-decides every `crawlDecideS`
+  crawlDecideS: 0.3, // s, whatever the time step (counted in steps, a long step let a person jump past the corner of a wall)
   squeezeBelowM: 0.22, // m from a wall: closer than this on both sides is a gap a person has to sidle through
   squeezeFactor: 0.3, // speed in such a gap, as a share of free speed (ASSUMED)
   // a person who has not got `heldMoveM` from where they were for `heldAfterS`, with at most two people near, steps
@@ -236,6 +232,7 @@ export const CSM = {
   heldAfterS: 5,
   giveWayAfterS: 8, // ASSUMED, s: somebody who has got no nearer their exit for this long, face to face with a person heading for another exit, may turn round and go with them
   giveWayGapM: 0.6, // m: only where there is something solid this close on both sides, so that the two cannot simply walk round each other
+  streamM: 1.2, // m: the people around somebody whose direction counts when they are caught in a crowd going the other way
   giveWayMax: 2, // a person gives way like this at most this often
   heldMoveM: 0.3,
   exitAimM: 0.75, // m from the target door within which a person walks straight at the opening
@@ -287,7 +284,7 @@ export type SpeedZoneKind = keyof typeof SPEED_ZONES;
  */
 export const SANITY = {
   impossibleDensity: 5.4, // persons/m²: Weidmann's jam density, nobody can move
-  crushDensity: 4.0, // persons/m²: Fruin level of service F
+  crushDensity: 4.0, // persons/m²: a floor filled like this before anyone moves is worth a second look (standing room in a lift)
   fireNearExitM: 4, // m, a fire this close to an exit takes the exit out
   singleExitPeople: 50, // most codes want a second way out above roughly this many people
   travelDistanceM: 30, // m, a typical code limit on travel distance (codes range from about 20 to 45 m)
@@ -313,26 +310,22 @@ export const ANALYSIS = {
   equityGapRel: 0.2,
   resilienceAttention: 1.5, // losing one opening multiplies the doors-only time by at least this: attention
   singleExitPeople: 50, // a single exit is pointed out above this many people (most codes ask for a second way out near here; the pack value replaces it)
-  crushPeopleAttention: 1, // mean people per trial held above the crush density: worth a look
-  // Serious only when a large part of the crowd is held there: every queue at a door is dense for a while in this
-  // model (its queue densities are not yet calibrated, ENG-04), so a dense queue alone is not graded as danger.
+  crushPeopleAttention: 1, // mean people per trial held above the crush density: worth a look, if they are also...
+  crushShareAttention: 0.05, // ...this share of the crowd
+  // Serious only when a large part of the crowd is held there: every queue at a door is dense for a while, so a dense
+  // queue alone is not graded as danger.
   crushPeopleSerious: 10,
   crushShareSerious: 0.5,
   widenFactor: 1.5, // "Try this" widens an opening by this factor
 } as const;
 
-export const FINDINGS = {
-  overloadUtilisation: 0.7,
-  underusedUtilisation: 0.4,
-  criticalUtilisation: 0.9,
-  queueCriticalS: 120,
-  queueWarningS: 60,
-  casualtyClusterCount: 3,
-  widenFactor: 1.5, // "Try this" widens a bottleneck exit by this factor
-  roadBottleneckShare: 0.6,
-  shelterOverloadRatio: 1.5,
-  shelterUnderusedRatio: 0.4,
-  floodTimingEscapeShare: 0.9,
+/** The what-if runs behind "What would change it" on the results page: fewer trials than the result itself, the same ones each time. */
+export const EXPERIMENTS = {
+  runs: 40,
+  /** above this many people */
+  largeCrowd: 250,
+  runsLarge: 20,
+  fewerShare: 0.25,
 } as const;
 
 export const MAP = {
@@ -345,12 +338,13 @@ export const MAP = {
     damageThresholdPGA: 0.1, // g, above this is "damaging"
     pgaThresholdsG: [0.05, 0.1, 0.2, 0.4, 0.8, 1.6],
     // Simplified GMPE: log10(PGA_g) = a + b*M - c*log10(Rh + d*exp(e*M))
-    // DEVIATION (see docs/design-decisions.md): the specified set a=-0.5, b=0.3, c=1.1, d=10, e=0.5 can never reach the 0.1 g damage
+    // DEVIATION (see docs/design-decisions.md): the set first specified a=-0.5, b=0.3, c=1.1, d=10, e=0.5 can never reach the 0.1 g damage
     // threshold (its peak is 0.082 g, at M8.5 directly above the source), so no earthquake would affect anyone. d and e
     // follow Campbell (1981)'s near-source saturation h = 0.0606*exp(0.7M) km; a, b, c were fitted by hand to
     // M7 ≈ 0.35 g at 10 km and ≈ 0.1 g at ~55 km, M8 ≈ 0.5 g at 10 km. Indicative only, not a calibrated Indian GMPE.
     pgaCoefficients: { a: -1.424, b: 0.318, c: 1.0, d: 0.0606, e: 0.7 },
     specLiteralCoefficients: { a: -0.5, b: 0.3, c: 1.1, d: 10, e: 0.5 },
+    unsafePgaG: 0.2, // g, about intensity VII: from here ordinary buildings are damaged, so people make for ground shaken less
     roadBlockPgaG: 0.2, // g, below this a road is never blocked
     roadBlockPgaFullG: 1.0, // g, at/above this the blocking probability reaches roadBlockMaxProb
     roadBlockMaxProb: 0.6,
@@ -358,31 +352,32 @@ export const MAP = {
     strikeDegDefault: 135, // fault direction (deg from north) when none is given; the Himalayan arc runs roughly NW-SE
   },
   flood: {
-    defaultRiseRateMperHr: 0.05,
-    // ASSUMED: the water surface falls evenly away from the river and reaches the top of the bank this far from it, so a
-    // flood thins out over flat land instead of stopping at a fixed distance
-    reachKm: 40,
+    // m per km the water surface falls away from the river while it spreads. ASSUMED, the slope of a large alluvial plain
+    // (the Ganga itself falls about 0.06 to 0.1 m per km across Bihar); a higher river therefore also reaches farther
+    lateralFallMPerKm: 0.1,
     alongRiverKm: 30, // ASSUMED: the river overflows along this much of its course up- and downstream of the chosen point
     snapKm: 25, // a tap this close to a mapped river is moved onto it
     originSearchKm: 2, // river cells must lie within this distance of the tapped origin
-    riverSnapKm: 0.5, // ...and within this distance of a river polyline
-    coastSeedKm: 1, // coastal seed cells lie within this distance of the sea boundary
+    unsafeDepthM: 0.3, // m: from about this depth a car floats and a person on foot can be swept away
   },
   cyclone: {
-    categoryVmaxMS: [33, 43, 50, 58, 70], // IMD categories 1-5 max sustained wind
+    categoryVmaxMS: [33, 43, 50, 58, 70], // Saffir-Simpson categories 1-5: the least sustained wind of each
     rmaxKmDefault: 40,
     snapKm: 40, // a tap this close to the coast is moved onto it
     hollandBDefault: 1.5,
     damagingWindMS: 25,
     windContoursMS: [25, 35, 50, 60],
-    surgeMaxElevM: 5, // (V1) cells below this near coast get surge
-    surgeRadiusFactor: 2.0, // (V1) multiple of Rmax
+    unsafeWindMS: 50, // m/s: ordinary houses come apart (Saffir-Simpson category 3); in less wind a sound building in the same town is shelter enough
     // ---- V2: moving storm ----
     translationKmhDefault: 20, // IMD: Bay of Bengal and Arabian Sea cyclones typically move 10-25 km/h
     leadHoursDefault: 24, // warning time between the alert and landfall (IMD issues a cyclone alert about 48 h and a warning about 24 h ahead; V2 used 12 h)
     galeWindMS: 20, // m/s: travel is unsafe from here (IMD gale >= 17.5 m/s; 20 m/s allows for gusts)
     decay: { vb: 13.7, alphaPerHour: 0.095, landfallReduction: 0.9 }, // Kaplan & DeMaria (1995), V_b = 26.7 kt
     surgePeakM: [1.4, 2.1, 3.2, 4.7, 6.0], // peak coastal surge by category: mid-points of the Saffir-Simpson ranges
+    // m: people do not live at sea level. The elevation grid is about 18 km coarse and puts whole coastal cities at 0 m, so
+    // the ground they live on is taken as at least the first of these. It also smears the hills behind a shore over the
+    // shore itself (the beach at Puri stands at 60 m in it), so in a cell on the sea it is taken as at most the second. ASSUMED
+    inhabitedGroundM: [1.5, 3],
     surgeDecayMPerKm: 0.35, // inland attenuation; Odisha 1999 (~7 m surge, reached 15-20 km inland)
   },
   earthRadiusKm: 6371.0088,
@@ -392,22 +387,33 @@ export const MAP = {
     maxAccessKm: 50, // a population cell farther than this from any road node is unreachable
     accessSpeedKmh: 15, // cell centre -> first road node
     roadSpeedKmh: 35, // congested evacuation speed on a national highway
-    roadCapacityPerHour: 60_000, // persons/h through one skeleton edge: it stands for a corridor of ~10 parallel roads (≈ 2000 veh/h x 3 persons/veh each)
+    // persons/h one way through one skeleton edge. The map has only the main road of each corridor, so an edge stands for
+    // about six parallel lanes out (the highway and the district roads beside it) at 1,700 vehicles an hour and six people
+    // to a vehicle, buses and trucks included. ASSUMED
+    roadCapacityPerHour: 60_000,
     shelterIntakeMinPerHour: 60_000, // persons/h a shelter can admit, at least (the gate is never slower than the road that feeds it)...
     shelterIntakeCapacityFractionPerHour: 0.25, // ...or this fraction of its nominal capacity per hour, whichever is larger
   },
   evac: {
     farShelterS: 4 * 3600, // s of driving: people whose nearest free shelter place is farther than this are reported (ASSUMED)
-    preMovementMedianS: 1800, // s, warning-to-departure at regional scale (the building value of 41 s is not applicable)
-    preMovementSigma: 0.7,
+    // Warning to departure. A household hears, checks, packs and gathers. Evacuation planners in the United States load
+    // the roads over 3, 6 or 9 hours (quick, medium and slow response curves of the Army Corps of Engineers' hurricane
+    // studies); a median of 4 h with this spread puts nearly everybody on the road within about 10 h, the slow curve.
+    // With less warning than that people leave sooner: the median is never more than `departShareOfWarning` of it (ASSUMED).
+    preMovementMedianS: 4 * 3600,
+    preMovementSigma: 0.6,
+    departShareOfWarning: 0.25,
+    // people whose homes are lost but whose town still stands go to a school or another sound building there: this long on the
+    // way. ASSUMED. (For Fani in 2019 Odisha opened about 9,000 such shelters.)
+    localMoveS: 1800,
     nodeJitterSigma: 0.25, // per-node, per-trial multiplicative departure noise
     trialJitterSigma: 0.2, // per-trial warning-efficacy noise shared by all nodes
     maxTimeS: 72 * 3600, // s, safety cap
-    cyclonLandfallEtaS: 6 * 3600, // s, time from alert to landfall (wind > 35 m/s and surge close roads from then)
-    cycloneRoadClosingWindMS: 35,
+    // A regional time is when this share of the people who get out are out. The very last of a million is an accident of the
+    // tail of the departure curve and says nothing about the region.
+    doneShare: 0.95,
     eventBudgetPerTrial: 60_000, // cohort-edge events per trial; the number of cohorts per node adapts to stay below it
     maxCohortsPerNode: 8,
-    maxShelterRangeKm: 600,
     alternateRangeKm: 120, // a shelter is only proposed as an alternative to an overloaded one if it is this close
   },
 } as const;
@@ -428,8 +434,8 @@ export const CONTOUR = {
 
 export const APP = {
   name: 'WayFarer R.E.S.C.U.E.',
-  version: '4.5.0',
-  modelVersion: 'wayfarer-engine-4.1 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
+  version: '5.0.0',
+  modelVersion: 'wayfarer-engine-5.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
   /** The exhibition the project was made for: shown in Help (Exhibition details). */
   exhibition: {
     name: 'CBSE Science Exhibition 2026',

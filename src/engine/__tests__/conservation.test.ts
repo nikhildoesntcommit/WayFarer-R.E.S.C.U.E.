@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun } from '../agents';
 import { runMonteCarloSync } from '../pipeline';
-import { makeRoomPlan, type RoomSpec, type Side } from './helpers';
+import { makeRoomPlan, type RoomSpec, type Side } from '../vv/rooms';
 
 function randomSpec(rng: SeededRandom): RoomSpec {
   const w = 8 + rng.int(18);

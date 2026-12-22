@@ -4,7 +4,7 @@ import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun } from '../agents';
 import { fillRooms, fireDoseRate, flameRadius, heatRadius, heatRelease, plumeFlow, radiantDose, radiantFlux, smokeFrontTable, smokeSpeedShare, speedInSmoke } from '../fire';
 import type { Plan } from '../../types';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 
 const fireAt = (x: number, y: number, t = 0): Plan['hazards'][number] => ({ id: 'f', kind: 'fire_origin', polygonWorld: [{ x, y }], activeAtSeconds: t });
 const at = (room: ReturnType<typeof fillRooms>[number], z: number): number => room.heightM.findIndex((h) => h < z);

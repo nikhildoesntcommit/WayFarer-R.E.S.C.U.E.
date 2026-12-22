@@ -3,7 +3,7 @@ import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun } from '../agents';
 import { buildHazardRuntime } from '../hazards';
 import { rasterize } from '../grid';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 import { deriveGeometry } from '../../draw/tools';
 import type { Plan } from '../../types';
 

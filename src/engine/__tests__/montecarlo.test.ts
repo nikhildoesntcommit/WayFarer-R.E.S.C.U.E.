@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { doorCapacity } from '../doors';
 import { buildSimContext } from '../agents';
 import { runMonteCarloSync } from '../pipeline';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 
 describe('Monte Carlo pipeline', () => {
   it('20 people through one 1.2 m door: P50 ≈ walking time + 20/1.17 s (±5%)', () => {

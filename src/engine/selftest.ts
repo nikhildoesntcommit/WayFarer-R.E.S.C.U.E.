@@ -1,7 +1,6 @@
 /**
  * Self-test and benchmark cases (ENG-13, ENG-16). The same small set of plans is run:
- *  - in the unit tests, against results recorded in golden.json;
- *  - in every browser engine by the browser tests, through the Diagnostics page, against the same golden.json;
+ *  - by `npm run golden:check`, against results recorded in golden.json;
  *  - on a user's own device from the Diagnostics page ("Check this device"), which is how a phone we have never seen
  *    can be shown to compute exactly what every other device computes.
  * A fingerprint is a hash of the raw bits of the results, so agreement means bit-for-bit agreement.

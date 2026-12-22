@@ -5,6 +5,7 @@
  * door, a narrow passage between two walls or the point where two streams merge. This replaces "the densest cell".
  */
 import type { Grid } from '../engine/grid';
+import { spacesOf } from '../engine/spaces';
 import type { WorldPoint } from '../types';
 import type { SpaceGraph } from './spaces';
 
@@ -140,7 +141,11 @@ export function findBottlenecks(
 export function peopleInQueue(b: Bottleneck, grid: Grid, frames: { t: number; pos: Float32Array; status: Uint8Array }[], minS = 5): number {
   if (frames.length < 2) return 0;
   const inPatch = new Uint8Array(grid.rows * grid.cols);
-  for (const c of b.cells) inPatch[c] = 1;
+  // At a door only the side the queue stands on counts: the slow stretch goes on through the doorway, and people of other
+  // rooms walk through it on the far side (found 22 December 2026: 59 people "in the queue" of a class of 31).
+  const { spaceOf } = spacesOf(grid);
+  const side = b.doorId ? spaceOf[b.cells[0]!]! : -1;
+  for (const c of b.cells) if (side < 0 || spaceOf[c] === side) inPatch[c] = 1;
   const N = frames[0]!.status.length;
   const seconds = new Float32Array(N);
   for (let k = 1; k < frames.length; k++) {

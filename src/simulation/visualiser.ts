@@ -65,7 +65,7 @@ export function heldColour(held: number, walking: string, waiting: string): stri
   return ramp[Math.round(Math.min(1, Math.max(0, held)) * SHADES)]!;
 }
 
-/** The state of a trial at any moment: positions between two recorded frames, so that people move smoothly. */
+/** The state of a trial at any moment: positions on a smooth curve through the recorded frames. */
 export function frameAt(trace: readonly TraceFrame[] | null | undefined, t: number): ShownFrame | undefined {
   if (!trace || trace.length === 0) return undefined;
   let lo = 0;
@@ -77,9 +77,18 @@ export function frameAt(trace: readonly TraceFrame[] | null | undefined, t: numb
   const w = b && t > a.t ? Math.min(1, (t - a.t) / Math.max(1e-6, b.t - a.t)) : 0;
   const from = shades[lo]!, to = shades[b ? lo + 1 : lo]!;
   const held = Float32Array.from(from, (v, i) => (v + (to[i]! - v) * w) / HELD.fadeFrames);
-  if (!b || w === 0) return { ...a, held };
+  if (!b) return { ...a, held };
   const pos = new Float32Array(a.pos.length);
-  for (let i = 0; i < pos.length; i++) pos[i] = a.pos[i]! + (b.pos[i]! - a.pos[i]!) * w;
+  // a smooth curve through the recorded half-seconds (a quadratic B-spline), so nobody turns with a jerk at each of them;
+  // it runs within a few centimetres of what was recorded
+  const k = w < 0.5 ? lo : lo + 1;
+  const u = w < 0.5 ? w + 0.5 : w - 0.5;
+  const mid = trace[k]!, before = trace[k - 1] ?? mid, after = trace[k + 1] ?? mid;
+  const even = mid.t - before.t === after.t - mid.t;
+  for (let i = 0; i < pos.length; i++) {
+    const p = before.pos[i]!, q = mid.pos[i]!, r = after.pos[i]!;
+    pos[i] = even ? 0.5 * ((1 - u) * (1 - u) * p + (1 + 2 * u - 2 * u * u) * q + u * u * r) : a.pos[i]! + (b.pos[i]! - a.pos[i]!) * w;
+  }
   return { t, pos, status: a.status, held };
 }
 
@@ -192,10 +201,10 @@ export function drawPeople(g: Gfx, frame: ShownFrame, kinds?: Uint8Array): void 
 }
 
 /** One animation frame of the preview run, with its time. */
-export function drawTraceFrame(g: Gfx, frame: ShownFrame | undefined, kinds?: Uint8Array): void {
+export function drawTraceFrame(g: Gfx, frame: ShownFrame | undefined, kinds?: Uint8Array, clock = true): void {
   if (!frame) return;
   drawPeople(g, frame, kinds);
-  label(g, `${Math.round(frame.t)} s`, g.s2w(56, 18), { colour: COLOURS.ink, size: 12 });
+  if (clock) label(g, `${Math.round(frame.t)} s`, g.s2w(56, 18), { colour: COLOURS.ink, size: 12 });
 }
 
 export function countOut(frame: TraceFrame | undefined): { out: number; dead: number; total: number } {

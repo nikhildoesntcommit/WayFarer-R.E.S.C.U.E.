@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { SIM } from '../../constants';
 import { analyseBuilding } from '../../analysis/analyse';
-import { notesFor, noteText } from '../../insights/notes';
+import { cardText, notesFor } from '../../insights/notes';
 import { measuresOf } from '../../results/measures';
-import { generateFindings } from '../../ai/findings';
 import type { Hazard, Plan } from '../../types';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun } from '../agents';
 import { replayTrial, runMonteCarloSync, runTrial } from '../pipeline';
-import { PLAIN } from './cases';
-import { makeRoomPlan } from './helpers';
+import { PLAIN } from '../vv/measure';
+import { makeRoomPlan } from '../vv/rooms';
 
 const zone = (x0: number, y0: number, x1: number, y1: number, extra: Partial<Hazard>): Hazard => ({
   id: 'z', kind: 'no_go_zone', activeAtSeconds: 0, polygonWorld: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], ...extra,
@@ -135,9 +134,9 @@ describe('ANL-05 no internal identifier ever reaches a sentence', () => {
     // the identifiers the editor really generates look like this
     plan = { ...plan, doors: plan.doors.map((d, i) => ({ ...d, id: `door-x7f3a${i}` })), clusters: plan.clusters.map((c) => ({ ...c, id: 'area-9k2m4q', label: 'Hall' })) };
     const result = runMonteCarloSync(plan, 12, 4).result;
-    const findings = generateFindings(result, plan, null);
+    const findings = analyseBuilding(plan, result).findings;
     const notes = notesFor(plan, result, measuresOf(plan, result, analyseBuilding(plan, result)));
-    const text = [...notes.map(noteText), ...findings.flatMap((f) => [f.message, f.recommendation])].join('\n');
+    const text = [...notes.map((n) => cardText(n.card)), ...findings.flatMap((f) => [f.message, f.recommendation])].join('\n');
     expect(text).not.toMatch(/\b(door|exit|area|hotspot|wall|haz|slow|plan|zone)-[a-z0-9]{4,}/i);
     expect(text).toMatch(/Exit [AB]/);
   });

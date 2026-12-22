@@ -198,7 +198,7 @@ export interface ScanInfo {
   reconstruction?: number;
   /**
    * Where the walls stand against what was measured: 'inner', the measured outline is the inside face of the walls
-   * (from version 4.5.0). Absent: the walls are centred on it, as earlier versions drew them.
+   * (from version 5.0.0). Absent: the walls are centred on it, as earlier versions drew them.
    */
   measuredFace?: 'inner';
 }
@@ -472,6 +472,12 @@ export interface MapAnalysis {
   evacShareByCell?: Float32Array | null;
   /** People who evacuate (the footprint population weighted by the shares). */
   evacPopulation?: number;
+  /** of those, the people whose own place is not safe and who have to travel out of it */
+  travelPopulation?: number;
+  /** 1 where nobody can stay: people have to reach a road outside these cells. The rest of the footprint is damaged, but a sound building there is shelter. */
+  unsafeByCell?: Uint8Array | null;
+  /** seconds from the warning to the danger, when there is a warning; undefined for an earthquake */
+  warningS?: number;
 }
 
 export interface MapSimStats {
@@ -480,8 +486,16 @@ export interface MapSimStats {
   unreachablePopulation: number;
   /** everybody who has to leave: those with a road out (`totalPeople`) and those without one (`unreachablePopulation`) */
   mustLeave?: number;
+  /** people whose every road out is blocked by the earthquake in a trial, mean per run */
+  cutOff?: number;
   /** people still inside when the simulation stops at 72 hours, per run */
   unfinished?: number;
+  /** of those who leave home, how many only go to a sound building in the same place */
+  localPeople?: number;
+  /** ...and how many of them get there, mean per run */
+  localSafe?: number;
+  /** people on safe ground from which every road to a shelter is shut: they stay in what buildings there are */
+  noRoadToShelter?: number;
   /** people who get out and find every shelter they can reach full */
   plannedOverflow?: number;
   /** people whose nearest free shelter place is more than `farShelterS` of driving away */

@@ -1,7 +1,7 @@
 /**
  * VV-01. Every test of the published verification suites, mapped to an automated case in this repository or marked with
- * the reason it has none yet. docs/vv/matrix.md is written from this list by `npm run validate`, and a unit test checks
- * that every case named here exists, so the document cannot claim a test that is not run.
+ * the reason it has none yet. docs/vv/matrix.md is written from this list by `npm run validate`, which
+ * stops if a case named here does not exist, so the document cannot claim a test that is not run.
  *
  * Sources read for this list (texts retrieved 16 November 2026):
  *  - NIST Technical Note 1822 (Ronchi, Kuligowski, Reneke, Peacock, Nilsson, 2013), section 3.1: 17 verification tests.

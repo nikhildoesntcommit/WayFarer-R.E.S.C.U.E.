@@ -394,14 +394,15 @@ export function analyseBuilding(
   const maxOf = (m?: Float32Array): number => { let v = 0; if (m) for (let i = 0; i < m.length; i++) if (m[i]! > v) v = m[i]!; return v; };
   const pressureS = maxOf(result.maps?.pressureS);
   const crushSerious = crush >= ANALYSIS.crushPeopleSerious && crush >= ANALYSIS.crushShareSerious * total;
-  if (crush >= ANALYSIS.crushPeopleAttention) {
+  const crushNotable = crush >= Math.max(ANALYSIS.crushPeopleAttention, ANALYSIS.crushShareAttention * total);
+  if (crushNotable) {
     const worst = bottlenecks[0];
     add({
       id: 'crowd_danger', severity: crushSerious ? 'warning' : 'note', category: 'bottleneck',
-      message: `About ${people(crush)} per trial spend ${CROWD.crushMinS} s or more packed tighter than ${CROWD.crushDensity} people per square metre${worst ? `, mostly in the queue at ${worst.label}` : ''}. At that density people cannot move of their own accord.`,
+      message: `About ${people(crush)} per trial spend ${CROWD.crushMinS} s or more packed tighter than ${CROWD.crushDensity} people per square metre${worst ? `, mostly in the queue at ${worst.label}` : ''}. That is more than a standing area at a sports ground is allowed to hold, and people there can barely move.`,
       recommendation: 'Shorten that queue (the finding above), or release areas in turn so that fewer people arrive at the opening at once.',
       summary: 'Density was measured from the floor each person has to themselves. Long spells of very high density are where crowd injuries happen.',
-      basis: `Voronoi density sampled once a second, mean of ${runs} trials. The ${CROWD.crushDensity} people per m² level is a general warning level, not a code value, and the densities this model reaches in door queues are not yet calibrated against experiments; it is graded serious only when ${pct(ANALYSIS.crushShareSerious)} or more of the crowd is held there.`,
+      basis: `Voronoi density sampled once a second, mean of ${runs} trials. The ${CROWD.crushDensity} people per m² level is the limit the UK Guide to Safety at Sports Grounds sets for standing areas; the densities this model reaches in door queues are not calibrated against experiments. It is graded serious only when ${pct(ANALYSIS.crushShareSerious)} or more of the crowd is held there.`,
       rows: [
         { label: 'People held at crush density', value: `${n1(crush)} per trial` },
         { label: 'Highest density (mean of trials)', value: `${n1(result.peakDensity ?? 0)} people per m²` },
@@ -489,8 +490,8 @@ export function analyseBuilding(
     },
     {
       id: 'crowd-danger', title: 'Crowd danger',
-      state: crushSerious ? 'serious' : crush >= ANALYSIS.crushPeopleAttention ? 'attention' : 'ok',
-      headline: crush >= ANALYSIS.crushPeopleAttention ? `${people(crush)} held at crush density` : 'No sustained crush density',
+      state: crushSerious ? 'serious' : crushNotable ? 'attention' : 'ok',
+      headline: crushNotable ? `${people(crush)} held at crush density` : 'No sustained crush density',
       basis: `People who spend ${CROWD.crushMinS} s or more above ${CROWD.crushDensity} people per m², mean per trial. Peak density ${n1(result.peakDensity ?? 0)} per m².`,
     },
     {

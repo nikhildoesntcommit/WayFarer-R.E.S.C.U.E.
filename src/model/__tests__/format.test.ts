@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildDemoPlan } from '../../demo/demoPlan';
-import { makeRoomPlan } from '../../engine/__tests__/helpers';
-import { twoRoomPlan } from '../../engine/__tests__/cases';
+import { makeRoomPlan } from '../../engine/vv/rooms';
+import { twoRoomPlan } from '../../engine/vv/measure';
 import { rasterize } from '../../engine/grid';
 import { runMonteCarloSync } from '../../engine/pipeline';
 import { validatePlan } from '../../marking/validation';

@@ -113,10 +113,13 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         if (seen < startT[i]!) startT[i] = seen;
       }
       // the people right beside a danger notice it a moment before the rest of the room
-      const start = startT[i]!;
       for (const h of hazards.seen) {
-        const lead = h.lead[cell[i]!]!;
-        if (lead > 0 && start > h.activeAt) startT[i] = Math.min(startT[i]!, Math.max(h.activeAt + PRE_MOVEMENT.leastS, start - lead));
+        const room = Math.max(0, a.preMovementDelay - ctx.plan.alarmTimeSeconds - own);
+        const c0 = cell[i]!;
+        if (!h.inRoom[c0]) continue;
+        // a room with the danger in it does not wait for the alarm either
+        const cued = Math.min(startT[i]!, h.activeAt + Math.min(FIRE.cueDelayS, room) + own);
+        startT[i] = cued > h.activeAt ? Math.min(cued, Math.max(h.activeAt + PRE_MOVEMENT.leastS, cued - h.lead[c0]!)) : cued;
       }
     }
     free[i] = a.freeSpeed;
@@ -203,6 +206,10 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const nbD = new Float64Array(256);
   const nbL = new Float64Array(256);
   const nbJ = new Int32Array(256);
+  const crawlSteps = Math.max(1, Math.floor(CSM.crawlDecideS / dt + 1e-9));
+  const touchX = new Float64Array(8);
+  const exitsAround = new Int32Array(E);
+  const touchY = new Float64Array(8);
   // where each person was when they last got somewhere (moved `heldMoveM` net), and when
   const heldX = new Float64Array(N).fill(NaN);
   const heldY = new Float64Array(N);
@@ -289,7 +296,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   // Density is measured over squares of about a metre and smoothed over time; it slows the routing speed of the floor by
   // the speed-density relation, and the fields are remade. People then head round a jammed inner door instead of
   // walking into it, and exits behind a crowd look further away. Exit changes still go through the hysteresis below.
-  const congestion = ROUTE.congestionAware && !opts.staticRouting && !opts.noCongestionRouting && (E > 1 || doorLines.some((l) => !l.isExit));
+  const congestion = ROUTE.congestionAware && !opts.staticRouting && !opts.noCongestionRouting;
   const congestionEvery = Math.max(1, Math.round(ROUTE.congestionRefreshS / dt));
   const bk = Math.max(1, Math.round(ROUTE.congestionBlockM / m));
   const bRows = Math.ceil(rows / bk);
@@ -374,21 +381,21 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const waiting = new Float64Array(E);
   let lastTick = -Infinity;
   for (let i = 0; i < N; i++) nextThink[i] = startT[i]! + ((i * 0.6180339887) % 1) * ROUTE.thinkIntervalS;
+  /** The time (s) person i expects to need by exit e: the walk, or the queue there if that takes longer. */
+  const expected = (i: number, e: number): number => {
+    const tt = fieldAt(fieldsOf(i)[e]!, grid, cell[i]!);
+    if (!Number.isFinite(tt)) return Infinity;
+    // judged at one's own pace: to a child or an older person a far exit is farther than it is to an adult. And the
+    // people already at an exit go on leaving while this person walks over, so a queue costs only what is left of it.
+    // (Until 20 December 2026 the walk was taken at the adult's speed and the queue as it stood, and slow walkers were
+    // drawn across the building to an exit that could not pay them back: a wider door could make the last person later.)
+    const walk = tt * agents[i]!.perceive[e]! * (WEIDMANN.v0 / free[i]!);
+    return tt <= ROUTE.viewTimeS ? Math.max(walk, queueEst[e]!) : walk;
+  };
   const considerSwitch = (i: number): number => {
     const cur = exitIdx[i]!;
-    const c = cell[i]!;
-    if (!(fieldAt(fieldsOf(i)[cur]!, grid, c) > ROUTE.commitTimeS)) return cur;
-    const per = agents[i]!.perceive;
-    const cost = (e: number): number => {
-      const tt = fieldAt(fieldsOf(i)[e]!, grid, c);
-      if (!Number.isFinite(tt)) return Infinity;
-      // judged at one's own pace: to a child or an older person a far exit is farther than it is to an adult. And the
-      // people already at an exit go on leaving while this person walks over, so a queue costs only what is left of it.
-      // (Until 20 December 2026 the walk was taken at the adult's speed and the queue as it stood, and slow walkers were
-      // drawn across the building to an exit that could not pay them back: a wider door could make the last person later.)
-      const walk = tt * per[e]! * (WEIDMANN.v0 / free[i]!);
-      return tt <= ROUTE.viewTimeS ? Math.max(walk, queueEst[e]!) : walk;
-    };
+    if (!(fieldAt(fieldsOf(i)[cur]!, grid, cell[i]!) > ROUTE.commitTimeS)) return cur;
+    const cost = (e: number): number => expected(i, e);
     const here = cost(cur);
     let best = cur;
     let bestV = here;
@@ -733,12 +740,18 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       const d0y = dirY;
 
       // -- neighbours: steer away, count density, remember them for the spacing rule --
+      // Whoever is walking the same way only steers a person to one side of their route, never back along it (Xu et al.
+      // 2019, section 3.2). With the full push, eight times the pull of the exit at contact, people in a queue turned
+      // round and paced to and fro (found 22 December 2026: in a full classroom half of all steps were wasted like that).
+      // Two cases keep the full push, because there somebody does step back: a person coming the other way, and a gap with
+      // no room for two, such as between rows of seats, where one has to let the other go first.
       const bx = Math.min(nbx - 1, Math.max(0, Math.floor((px - grid.originX) / CUT) + 1));
       const by = Math.min(nby - 1, Math.max(0, Math.floor((py - grid.originY) / CUT) + 1));
       let nAll = 0;
       let cnt = 0;
       let repX = 0;
       let repY = 0;
+      let narrow = -1; // no room here for two to pass: looked up when somebody is close enough for it to matter
       let pushX = 0;
       let pushY = 0;
       for (let oy = -1; oy <= 1; oy++)
@@ -764,10 +777,16 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
               if (d > 1e-6) { ux = ddx / d; uy = ddy / d; }
               else { const a = i * 2.399963; ux = dcos(a); uy = dsin(a); }
               const w = CSM.neighbourStrength * fastExp(-Math.max(gap, -0.2) / CSM.neighbourRangeM);
-              repX -= w * ux;
-              repY -= w * uy;
+              const oncoming = ex[j]! * d0x + ey[j]! * d0y < -0.3;
+              if (narrow < 0) narrow = squeezed(px, py) ? 1 : 0;
+              if (oncoming || narrow === 1) { repX -= w * ux; repY -= w * uy; }
+              else {
+                const side = w * (uy * d0x - ux * d0y); // the part of the push across the route
+                repX += side * d0y;
+                repY -= side * d0x;
+              }
               // two people face to face would both stop: each steers to their own left and they pass
-              if (ex[j]! * d0x + ey[j]! * d0y < -0.3 && ux * d0x + uy * d0y > 0.5) {
+              if (oncoming && ux * d0x + uy * d0y > 0.5) {
                 repX += w * CSM.headOnBias * -d0y;
                 repY += w * CSM.headOnBias * d0x;
               }
@@ -802,6 +821,23 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
             break;
           }
         }
+        // The same on open floor, in a crowd: somebody who gets nowhere for as long because nearly everyone around them
+        // is heading the other way turns round and goes with them, if that takes no longer than they have been held up.
+        // Without it a handful of people pushed against a stream of hundreds until it had passed (found 22 December 2026:
+        // over three minutes in the stadium stand). Somebody leaving a long queue for a quiet exit keeps going.
+        else if (nAll > 4 && left > ROUTE.commitTimeS && t - nearestAt[i]! > CSM.giveWayAfterS && gaveWay[i]! < CSM.giveWayMax) {
+          exitsAround.fill(0);
+          for (let k = 0; k < cnt; k++) if (nbD[k]! < CSM.streamM) { const ej = exitIdx[nbJ[k]!]!; if (ej >= 0) exitsAround[ej] = exitsAround[ej]! + 1; }
+          let most = -1;
+          for (let k = 0; k < E; k++) if (k !== e && !epoch.blockedExits.has(ctx.exitIds[k]!) && (most < 0 || exitsAround[k]! > exitsAround[most]!)) most = k;
+          if (most >= 0 && exitsAround[most]! >= 4 && exitsAround[most]! >= 2 * exitsAround[e]! && expected(i, most) - expected(i, e) <= t - nearestAt[i]!) {
+            exitIdx[i] = most;
+            gaveWay[i] = gaveWay[i]! + 1;
+            nextThink[i] = Infinity; // and does not turn back into the same crowd
+            nearest[i] = Infinity;
+            nearestAt[i] = t;
+          }
+        }
       }
 
       // -- walls: steer away from the faces that are close --
@@ -811,6 +847,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       let wallAheadV = Infinity;
       let wRepX = 0;
       let wRepY = 0;
+      let nTouch = 0; // walls this person stands against
       for (let k = k0; k < k1; k++) {
         const q = 4 * solid.items[k]!;
         const x0 = SE[q]!;
@@ -829,16 +866,31 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         const w = CSM.wallStrength * fastExp(-Math.max(dw - rw, -0.1) / CSM.wallRangeM);
         wRepX -= w * ux;
         wRepY -= w * uy;
+        if (dw < rw + CSM.wallTouchM && dw > 1e-6 && nTouch < 8) { touchX[nTouch] = ux; touchY[nTouch++] = uy; }
       }
       // Wedged for a while (a gap narrower than a body, a tight corner): sidle on along the route, slowly, without being
       // pushed around by the walls. Walls still cannot be crossed.
       if (stall[i]! > CSM.stallWiggleAfterS && nAll < 4) squeezeUntil[i] = t + 3;
       const squeeze = t < squeezeUntil[i]!;
-      if (!squeeze) { repX += wRepX; repY += wRepY; }
+      if (!squeeze) {
+        if (narrow === 1) { repX += wRepX; repY += wRepY; }
+        else {
+          // a wall, too, only turns a person along it
+          const side = wRepY * d0x - wRepX * d0y;
+          repX -= side * d0y;
+          repY += side * d0x;
+        }
+      }
 
       // -- heading: route direction plus steering, turned towards gradually --
       let tx = d0x + repX;
       let ty = d0y + repY;
+      // Somebody against a wall walks along it: the neighbour on their other side cannot turn them into it. Without this
+      // two people could hold each other beside a door until something else moved them (found 22 December 2026).
+      for (let k = 0; k < nTouch; k++) {
+        const into = tx * touchX[k]! + ty * touchY[k]!;
+        if (into > 0) { tx -= into * touchX[k]!; ty -= into * touchY[k]!; }
+      }
       let tl = hyp(tx, ty);
       if (tl < 1e-6) { tx = d0x; ty = d0y; tl = 1; }
       tx /= tl;
@@ -1035,7 +1087,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       const isSlow = stepLen < CSM.queueSpeedFraction * free[i]! * dti && T[ci]! <= ROUTE.viewTimeS;
       slow[i] = isSlow ? 1 : 0;
       // crawling and not at a door (where every step counts for the capacity): next decision in 0.3 s
-      nextStep[i] = step + (!nearDoor && nAll >= 6 && stepLen < CSM.crawlSpeedMS * dti ? CSM.crawlSteps : 1);
+      nextStep[i] = step + (!nearDoor && nAll >= 6 && stepLen < CSM.crawlSpeedMS * dti ? crawlSteps : 1);
       if (moved && moveBlocked(solid, px, py, x[i]!, y[i]!)) wallViolations++; // independent of the slide logic above: must stay 0
     }
 

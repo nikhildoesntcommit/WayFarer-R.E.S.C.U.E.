@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun, type SimOptions } from '../agents';
 import { epochIndexAt } from '../hazards';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 import type { Plan } from '../../types';
 
 interface Summary { p95: number; meanTime: number; casualties: number; remaining: number; share: Record<string, number> }

@@ -3,8 +3,7 @@
  * suite (NIST Technical Note 1822, the IMO guidelines MSC.1/Circ.1533 annex 3, the RiMEA guideline 4.1.2 annex), runs
  * the real simulator and returns what was MEASURED together with what the test expects.
  *
- * The same list drives three things, so they cannot drift apart:
- *   - the unit tests (src/engine/__tests__/vv.test.ts) assert every case's outcome;
+ * The same list drives two things, so they cannot drift apart:
  *   - `npm run validate` writes the measured values to VALIDATION.md;
  *   - docs/vv/matrix.md (src/engine/vv/matrix.ts) maps every published test to a case here, or says why it has none.
  *
@@ -21,7 +20,7 @@ import { roomReactionS, spaceAreas } from '../reaction';
 import { simulateRun } from '../run';
 import { sampleAgents } from '../sampling';
 import type { RunResult, SimOptions, TraceFrame } from '../simTypes';
-import { fundamentalDiagram } from '../__tests__/cases';
+import { fundamentalDiagram } from './measure';
 import { HALF_WALL, outlineWalls, PLAIN, rectWalls, rotator, vvPlan, type Seg } from './build';
 
 export interface VvOutcome {
@@ -40,11 +39,11 @@ export interface VvCase {
   /** analytical = compared with a hand calculation or an assignment; emergent = behaviour that has to come out of the model. */
   kind: 'analytical' | 'emergent';
   setup: string;
-  /** Seconds-scale cases run in the ordinary unit tests; slow ones only in the validation run and the nightly suite. */
+  /** Seconds-scale cases run in the ordinary unit tests; slow ones only in the validation run. */
   slow?: boolean;
   /**
-   * Set when the model is known not to meet the test's expectation. The case is still run and reported; the unit test
-   * then asserts that it still fails in the documented way, so that a fix (or a regression) is noticed either way.
+   * Set when the model is known not to meet the test's expectation. The case is still run and reported, and its
+   * figures are locked, so that a fix (or a regression) is noticed either way.
    */
   knownDeviation?: string;
   run: () => VvOutcome;
@@ -678,7 +677,7 @@ export const VV_CASES: VvCase[] = [
     title: 'A large crowd round a corner takes between the shortest and the longest straight route',
     kind: 'emergent',
     slow: true,
-    knownDeviation: 'The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model. Congestion-aware routing (ENG-06) did not remove it: the measurement here is with it on. Calibration against the published corner experiments (ENG-04 with VV-11) is the next step.',
+    knownDeviation: 'The crowd takes about 6 % longer round the corner than along the longer straight corridor, where it should take a little less. People move out to the free side of the corner once the inside is full, but not quite as evenly as real crowds do. Until version 5 the routing that does this was switched off for plans with one exit and no inner doors, this one among them, and the difference was a third. Published as a limit of the model.',
     setup: '500 people start in a 30 m by 6 m area and walk a 6 m wide corridor: straight for 34 m, round a right-angle corner (34 m along the inside, 46 m along the outside), straight for 46 m. (The start area is longer than in the published figure so that people do not start overlapping.)',
     run: () => {
       const s = crowdCorner('short');

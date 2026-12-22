@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents } from '../agents';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 
 const plan = () => makeRoomPlan({
   w: 20, h: 12, exits: [{ side: 'bottom', width: 1.2 }, { side: 'top', width: 1.2 }],

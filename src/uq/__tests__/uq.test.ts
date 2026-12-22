@@ -75,8 +75,8 @@ describe('convergence control (UQ-01)', () => {
   });
 
   it('a run stops at the first checkpoint where the 95th percentile has settled and says so', () => {
-    // a long room, whose time is set by the walk: little spread, so it settles early
-    const long = () => room(60, 2, 40);
+    // a long room, whose time is set by the walk because everybody sets off at once: little spread, so it settles early
+    const long = () => ({ ...room(60, 2, 40), response: 'immediate' as const });
     const big = runConvergedSync(long(), 200, 11, { noDensity: true }).result;
     expect(big.convergence!.converged).toBe(true);
     expect(big.runs).toBeLessThan(200);

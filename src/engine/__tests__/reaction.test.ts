@@ -7,20 +7,20 @@ import { runMonteCarloSync } from '../pipeline';
 import { kindCounts } from '../sampling';
 import { deriveGeometry } from '../../draw/tools';
 import type { Plan } from '../../types';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 
 const small = (people: number, response?: 'immediate' | 'drilled' | 'typical' | 'slow') =>
   ({ ...makeRoomPlan({ w: 4, h: 4, exits: [{ side: 'right', width: 0.9 }], clusters: [{ rect: [0.5, 0.5, 3.5, 3.5], people }] }), response });
 
 describe('a small room', () => {
-  it('two people are out in seconds, not minutes: the walk is a few seconds and the rest is their reaction', () => {
+  it('two people who already know are out in seconds; after a typical alarm nearly all of the time is the start, as in recorded drills', () => {
     const now = runMonteCarloSync(small(2, 'immediate'), 60, 3).result;
     expect(now.p95).toBeLessThan(15);
     const typical = runMonteCarloSync(small(2), 60, 3).result;
-    expect(typical.p50).toBeLessThan(12);
-    expect(typical.p95).toBeLessThan(20);
-    expect(typical.timeSplit!.react).toBeGreaterThan(2);
-    expect(typical.timeSplit!.react).toBeLessThan(3.5);
+    expect(typical.p50).toBeLessThan(25);
+    expect(typical.p95).toBeLessThan(40);
+    expect(typical.timeSplit!.react).toBeGreaterThan(9);
+    expect(typical.timeSplit!.react).toBeLessThan(18);
     expect(typical.timeSplit!.free).toBeLessThan(5);
   });
 });
@@ -55,9 +55,16 @@ describe('reaction', () => {
     expect(RESPONSE_PRESETS.drilled.factor).toBeLessThan(RESPONSE_PRESETS.typical.factor);
   });
 
+  it('a classroom sets off when recorded school drills do: case means of 8 to 40 s (Lovreglio et al. 2019)', () => {
+    const own = PRE_MOVEMENT.personMedian * Math.exp(PRE_MOVEMENT.personSigma ** 2 / 2);
+    expect(roomReactionS('drilled', 49) + own).toBeGreaterThan(8);
+    expect(roomReactionS('drilled', 49) + own).toBeLessThan(13);
+    expect(roomReactionS('typical', 49) + own).toBeGreaterThan(14);
+    expect(roomReactionS('typical', 49) + own).toBeLessThan(22);
+  });
+
   it('a larger room takes longer to start, though not in proportion to its size', () => {
-    expect(roomReactionS('typical', 12)).toBeLessThan(2);
-    expect(roomReactionS('typical', 400)).toBe(6);
+    expect(roomReactionS('typical', 400)).toBeCloseTo(PRE_MOVEMENT.roomBaseS + 20 * PRE_MOVEMENT.roomPerMetreS, 9);
     const start = (w: number, h: number) => {
       const ctx = buildSimContext(makeRoomPlan({ w, h, exits: [{ side: 'right', width: 1.2 }], clusters: [{ rect: [1, 1, w - 1, h - 1], people: 20 }] }));
       let sum = 0;
@@ -65,13 +72,13 @@ describe('reaction', () => {
       return sum / 2000;
     };
     const small = start(4, 4), hall = start(30, 20);
-    expect(small).toBeGreaterThan(2);
-    expect(small).toBeLessThan(3.5);
-    expect(hall).toBeGreaterThan(small + 3);
-    expect(hall).toBeLessThan(12);
+    expect(small).toBeGreaterThan(9);
+    expect(small).toBeLessThan(18);
+    expect(hall).toBeGreaterThan(small + 10);
+    expect(hall).toBeLessThan(3.5 * small); // 38 times the floor
   });
 
-  it('people beside a danger set off a second or so before the far side of the room, and nobody sets off later for it', () => {
+  it('a room with the danger in it does not wait for the alarm, and those beside it set off a second or so before the rest', () => {
     const room = { w: 20, h: 8, exits: [{ side: 'right' as const, width: 1.2 }], clusters: [{ rect: [1, 1, 19, 7] as [number, number, number, number], people: 60 }] };
     const starts = (hazards: Plan['hazards']) => {
       const plan = { ...makeRoomPlan(room), hazards };
@@ -87,9 +94,10 @@ describe('reaction', () => {
     ]) {
       const now = starts(hazards);
       const gain = (near: boolean) => { const g = now.map((a, i) => ({ x: a.x, g: calm[i]!.t - a.t })).filter((a) => (near ? a.x < 5 : a.x > 12)); return g.reduce((s, a) => s + a.g, 0) / g.length; };
-      expect(gain(true)).toBeGreaterThan(0.7);
-      expect(gain(true)).toBeLessThan(2);
-      expect(Math.abs(gain(false))).toBeLessThan(0.3);
+      expect(now.every((a, i) => a.t <= calm[i]!.t + 0.5)).toBe(true);
+      expect(gain(false)).toBeGreaterThan(5); // they see it, and need not wait for word of it
+      expect(gain(true) - gain(false)).toBeGreaterThan(0.4);
+      expect(gain(true) - gain(false)).toBeLessThan(2);
     }
   });
 });

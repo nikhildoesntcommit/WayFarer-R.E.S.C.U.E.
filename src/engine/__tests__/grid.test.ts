@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyPlan } from '../../draw/tools';
 import { rasterize } from '../grid';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 
 describe('rasterize', () => {
   it('a bare 10 m × 10 m perimeter at 0.5 m/cell is a 20×20 grid, all walkable', () => {

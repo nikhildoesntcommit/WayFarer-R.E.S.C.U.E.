@@ -1,7 +1,7 @@
 /**
  * Verification cases for the building engine (V4). Each function sets up a small, checkable situation, runs the real
- * simulator and returns what was MEASURED. The unit tests assert on these numbers and `npm run validate` writes them to
- * VALIDATION.md, so the document can never claim something the code does not do.
+ * simulator and returns what was MEASURED. `npm run validate` writes the numbers to VALIDATION.md, so the
+ * document can never claim something the code does not do.
  * Several cases follow the idea of the RiMEA guideline's test cases (free walking speed, flow through a door, turning a
  * corner, exit allocation); this is not a claim of RiMEA conformance.
  */
@@ -11,8 +11,9 @@ import { deriveExits } from '../../utils/exits';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext, sampleAgents, simulateRun, type SimOptions } from '../agents';
 import { doorCapacity } from '../doors';
+import { replayTrial } from '../pipeline';
 import { weidmannSpeed } from '../speed';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from './rooms';
 
 export const PLAIN: SimOptions = { noPreMovement: true, noGroups: true, noParamUncertainty: true };
 
@@ -126,4 +127,33 @@ export function timing(people: number): { people: number; setupMs: number; trial
   const t1 = performance.now();
   const r = simulateRun(ctx, sampleAgents(ctx, new SeededRandom(1)), {});
   return { people, setupMs: t1 - t0, trialMs: performance.now() - t1, lastS: r.lastCompletion, remaining: r.remaining };
+}
+
+/**
+ * Pacing to and fro: how often people turn right round. Counted from the recorded half-seconds of one evacuation: two
+ * steps in a row, each longer than 5 cm, more than a right angle apart. People in a queue shuffle and stop; they do not pace.
+ */
+export function pacing(room: 'classroom' | 'hall'): { turnsPer10s: number; people: number } {
+  const plan = room === 'classroom'
+    ? makeRoomPlan({ w: 7, h: 7, exits: [{ side: 'right', width: 0.9 }], clusters: [{ rect: [0.5, 0.5, 6, 6.5], people: 31 }] })
+    : makeRoomPlan({ w: 20, h: 15, exits: [{ side: 'right', width: 2 }], clusters: [{ rect: [1, 1, 18, 14], people: 200 }] });
+  let turns = 0;
+  let walkedS = 0;
+  let people = 0;
+  for (let trial = 0; trial < 5; trial++) {
+    const { trace } = replayTrial(plan, 42, trial);
+    people = trace[0]!.status.length;
+    for (let k = 1; k < trace.length; k++) {
+      const c = trace[k]!, b = trace[k - 1]!, a = trace[k - 2];
+      for (let i = 0; i < people; i++) {
+        if (c.status[i] !== 1 && c.status[i] !== 2) continue;
+        walkedS += c.t - b.t;
+        if (!a) continue;
+        const x1 = b.pos[2 * i]! - a.pos[2 * i]!, y1 = b.pos[2 * i + 1]! - a.pos[2 * i + 1]!;
+        const x2 = c.pos[2 * i]! - b.pos[2 * i]!, y2 = c.pos[2 * i + 1]! - b.pos[2 * i + 1]!;
+        if (Math.hypot(x1, y1) > 0.05 && Math.hypot(x2, y2) > 0.05 && x1 * x2 + y1 * y2 < 0) turns++;
+      }
+    }
+  }
+  return { turnsPer10s: (10 * turns) / walkedS, people };
 }

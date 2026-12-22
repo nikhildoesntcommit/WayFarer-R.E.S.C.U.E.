@@ -5,8 +5,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { VV_CASES } from '../src/engine/vv/cases';
 import { APP, CSM, PRE_MOVEMENT, RESPONSE_PRESETS, SIM } from '../src/constants';
-import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow } from '../src/engine/__tests__/cases';
-import { convergenceLadders, trialConvergence } from '../src/engine/vv/numerics';
+import { cornerTurn, doorFlow, freeWalk, fundamentalDiagram, interiorDoorFlow, pacing } from '../src/engine/vv/measure';
+import { convergenceLadders, runSetting, trialConvergence } from '../src/engine/vv/numerics';
 import { componentSection, matrixDocument, runAllCases } from '../src/engine/vv/report';
 import { measureRouting, routingCases } from '../src/engine/vv/routing';
 
@@ -17,7 +17,7 @@ const fig = (key: string, v: number): number => { FIG[key] = v; return v; };
 const L: string[] = [];
 L.push(`# What was measured: ${APP.modelVersion}`, '');
 L.push('This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;');
-L.push('nothing here is copied from a paper or estimated. The same cases are asserted in `src/engine/__tests__/validation.test.ts`.', '');
+L.push('nothing here is copied from a paper or estimated. `npm run validate` runs every case again and writes this file; `npm run check` fails if a figure has moved.', '');
 L.push('**What this is not.** These are checks of the model against itself, against hand calculations and against published');
 L.push('reference values. The model has **not** been compared with a filmed evacuation of a real building, and no figure here');
 L.push('is a claim about any real building. Several cases follow the idea of the RiMEA guideline test cases; that is not a claim of RiMEA conformance.', '');
@@ -53,6 +53,17 @@ for (const p of fundamentalDiagram()) {
 }
 L.push('', 'Reading: the model is close to Weidmann at low density and differs at higher density. Published speed-density curves differ from one another by a similar amount, so this is recorded, not tuned away.', '');
 
+{
+  const c = pacing('classroom');
+  const h = pacing('hall');
+  fig('pacing.classroom', c.turnsPer10s);
+  fig('pacing.hall', h.turnsPer10s);
+  L.push('### Pacing to and fro', '');
+  L.push(`How often a person turns right round while walking or queueing: **${f(c.turnsPer10s)}** times in 10 s in a classroom of ${c.people} with one door, **${f(h.turnsPer10s)}** in a hall of ${h.people}.`);
+  L.push('The model pushes people apart, and with that push applied in every direction a queue paced to and fro (3.6 and 1.2 times in 10 s). Somebody walking the same way now only steers a person to one side of their route,');
+  L.push('the correction published for this model by Xu, Chraibi, Tordeux and Zhang (2019, section 3.2). People do still step back for somebody coming the other way, and where there is no room for two.', '');
+}
+
 L.push('## 4. Numerical convergence: time step, grid, trials and seeds (VV-03)', '');
 {
   const SEEDS = 16;
@@ -67,10 +78,10 @@ L.push('## 4. Numerical convergence: time step, grid, trials and seeds (VV-03)',
     lad.values.forEach((v, k) => L.push(`| ${v} | ${f(lad.mean[k]!, 1)} | ${f(lad.last[k]!, 1)} |`));
     L.push('', `Default against the finest: mean time ${pc(lad.defaultVsFinest.mean)}, last person out ${pc(lad.defaultVsFinest.last)}. Observed order of convergence: mean ${ord(lad.order.mean)}, last out ${ord(lad.order.last)}.`, '');
   }
-  const blowUp = step.last[0]! > 1.2 * step.last[1]!;
-  L.push(blowUp
-    ? `Reading: at the default step (${SIM.dtS} s) and the default cell (${SIM.defaultMetresPerCell} m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. At ${step.values[0]} s the model breaks down (the last person is out after ${f(step.last[0]!, 0)} s instead of about ${f(step.last[1]!, 0)} s): the collision-free model needs a step no longer than ${SIM.dtS} s, and the app offers no other.`
-    : `Reading: at the default step (${SIM.dtS} s) and the default cell (${SIM.defaultMetresPerCell} m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance.`, '');
+  const four = runSetting(0.4, SIM.defaultMetresPerCell, SEEDS), avg = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+  const long = { mean: avg(four.mean), last: avg(four.last) };
+  fig('step.0.4.mean', long.mean); fig('step.0.4.last', long.last);
+  L.push(`Reading: at the default step (${SIM.dtS} s) and the default cell (${SIM.defaultMetresPerCell} m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. So does a step twice as long. At 0.4 s, four times the default, the last person is out after ${f(long.last, 1)} s instead of ${f(step.last[1]!, 1)} s, so the error grows with the step as it should.`, '');
   const tc = trialConvergence();
   L.push('Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.', '');
   L.push('| Trials | 95th percentile (s) | Half-width of its interval (s) |', '|---|---|---|');

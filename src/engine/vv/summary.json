@@ -1,6 +1,6 @@
 {
  "note": "Written by npm run validate (scripts/validate.ts) from the same run as VALIDATION.md. Do not edit by hand.",
- "figures": 140,
+ "figures": 144,
  "routing": {
   "cases": 20,
   "worstErrorPct": 0.83,
@@ -13,7 +13,7 @@
    "kind": "analytical",
    "met": true,
    "expected": "44.0 s from the 10th to the 50th person (40 / 0.91 persons/s), within 2 %",
-   "measured": "44.0 s (0.1 % off)"
+   "measured": "44.1 s (0.3 % off)"
   },
   {
    "id": "served-queue",
@@ -21,7 +21,7 @@
    "kind": "analytical",
    "met": true,
    "expected": "10th to 40th person: 33.0 s when fed faster than the door serves, 65.9 s when fed more slowly; each within 2 %",
-   "measured": "33.1 s (0.4 % off) and 66.6 s (1.0 % off)"
+   "measured": "33.1 s (0.3 % off) and 67.2 s (1.9 % off)"
   },
   {
    "id": "corridor-speed",
@@ -45,7 +45,7 @@
    "kind": "analytical",
    "met": true,
    "expected": "distance below 0.036 (the 1-in-1,000 limit for 3000 draws); nobody later than the cut; about 1 % exactly at the cut",
-   "measured": "drilled: distance 0.015, latest 2 s (cut 2 s), 1.2 % at the cut; typical: distance 0.015, latest 4 s (cut 4 s), 1.2 % at the cut; slow: distance 0.015, latest 20 s (cut 20 s), 1.2 % at the cut; person: distance 0.021, latest 3 s (cut 3 s), 0.8 % at the cut"
+   "measured": "drilled: distance 0.015, latest 11 s (cut 11 s), 1.2 % at the cut; typical: distance 0.015, latest 21 s (cut 21 s), 1.2 % at the cut; slow: distance 0.015, latest 105 s (cut 105 s), 1.2 % at the cut; person: distance 0.021, latest 6 s (cut 6 s), 0.8 % at the cut"
   },
   {
    "id": "demographics",
@@ -61,7 +61,7 @@
    "kind": "analytical",
    "met": true,
    "expected": "all 20 pass the corner; no step crosses a wall",
-   "measured": "20 out, 0 left inside, 0 wall crossings, last out at 26.7 s"
+   "measured": "20 out, 0 left inside, 0 wall crossings, last out at 24.7 s"
   },
   {
    "id": "exit-flow-limit",
@@ -69,7 +69,7 @@
    "kind": "analytical",
    "met": true,
    "expected": "never above 1.33 persons/s; with the door limit on, not above the door's capacity of 0.91 persons/s",
-   "measured": "0.91 persons/s over the whole period, 1.00 in the busiest 5 s (door limit on). With the limit off the movement model alone gives 1.91 persons/s, which is why the limit is kept on"
+   "measured": "0.91 persons/s over the whole period, 1.00 in the busiest 5 s (door limit on). With the limit off the movement model alone gives 2.10 persons/s, which is why the limit is kept on"
   },
   {
    "id": "exit-allocation",
@@ -93,7 +93,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "about twice as long with two exits (accepted here: 1.7 to 2.3 times)",
-   "measured": "294 s with four exits, 584 s with two: 1.99 times"
+   "measured": "292 s with four exits, 595 s with two: 2.04 times"
   },
   {
    "id": "two-exit-choice",
@@ -101,7 +101,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "the nearer exit is preferred and a queue forms there; some people use the farther exit instead",
-   "measured": "66 % by the nearer exit (mean wait there 357 s), 34 % by the farther; all 1000 out in 735 s"
+   "measured": "56 % by the nearer exit (mean wait there 301 s), 44 % by the farther; all 1000 out in 621 s"
   },
   {
    "id": "bottleneck-width",
@@ -109,7 +109,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "flow rises with width",
-   "measured": "0.8 m: 0.79 persons/s (0.99 per metre); 1.0 m: 1.11 persons/s (1.11 per metre); 1.2 m: 1.56 persons/s (1.30 per metre)"
+   "measured": "0.8 m: 0.78 persons/s (0.98 per metre); 1.0 m: 1.14 persons/s (1.14 per metre); 1.2 m: 1.54 persons/s (1.28 per metre)"
   },
   {
    "id": "bottleneck-length",
@@ -117,7 +117,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "the room empties later through the long passage",
-   "measured": "room empty at 115.0 s through the doorway (1.31 persons/s), 131.5 s through the corridor (1.11 persons/s)"
+   "measured": "room empty at 109.5 s through the doorway (1.35 persons/s), 131.0 s through the corridor (1.14 persons/s)"
   },
   {
    "id": "bottleneck-series",
@@ -125,7 +125,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "everyone gets through; the second passage cannot pass more than the first delivers",
-   "measured": "first passage 1.35 persons/s, second 1.18 persons/s; at most 35 people in the middle room at once; all out at 146 s"
+   "measured": "first passage 1.32 persons/s, second 1.29 persons/s; at most 21 people in the middle room at once; all out at 140 s"
   },
   {
    "id": "crowd-corner",
@@ -133,8 +133,8 @@
    "kind": "emergent",
    "met": false,
    "expected": "the corner result lies between the two straight results",
-   "measured": "109.1 s straight (34 m), 159.8 s round the corner, 120.1 s straight (46 m)",
-   "knownDeviation": "The crowd takes much longer round the corner than along either straight corridor. Everyone follows the shortest route, which hugs the inside of the corner, so the crowd uses a fraction of the corridor width there. Published as a limit of the current model. Congestion-aware routing (ENG-06) did not remove it: the measurement here is with it on. Calibration against the published corner experiments (ENG-04 with VV-11) is the next step."
+   "measured": "105.5 s straight (34 m), 135.3 s round the corner, 127.4 s straight (46 m)",
+   "knownDeviation": "The crowd takes about 6 % longer round the corner than along the longer straight corridor, where it should take a little less. People move out to the free side of the corner once the inside is full, but not quite as evenly as real crowds do. Until version 5 the routing that does this was switched off for plans with one exit and no inner doors, this one among them, and the difference was a third. Published as a limit of the model."
   },
   {
    "id": "flow-density",
@@ -142,7 +142,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "speed falls as density rises; the flow at the highest density is below the flow at a moderate density",
-   "measured": "flow peaks at 1.37 persons/m/s at 1.5 persons/m² and is 0.71 at 3.5 persons/m²; speeds 1.20 m/s at 1.0, 0.92 m/s at 1.5, 0.58 m/s at 2.0, 0.40 m/s at 2.5, 0.31 m/s at 3.0, 0.20 m/s at 3.5"
+   "measured": "flow peaks at 1.35 persons/m/s at 1.5 persons/m² and is 0.68 at 3.5 persons/m²; speeds 1.23 m/s at 1.0, 0.90 m/s at 1.5, 0.59 m/s at 2.0, 0.43 m/s at 2.5, 0.32 m/s at 3.0, 0.19 m/s at 3.5"
   }
  ]
 }

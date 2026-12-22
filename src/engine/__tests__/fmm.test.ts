@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fastMarching, fastMarchingFlat } from '../fmm';
 import { rasterize } from '../grid';
-import { makeRoomPlan } from './helpers';
+import { makeRoomPlan } from '../vv/rooms';
 
 const V = 1.34;
 
