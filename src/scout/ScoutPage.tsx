@@ -8,6 +8,7 @@ import { floorLimit, mostThatFit, peopleIn, roomPlan, standingArea, withPeople }
 import { useWidth } from '../results/useWidth';
 import { useLiveModel } from './useLiveModel';
 import { SCOUT_COMMANDS } from './protocol';
+import { ScoutSetup, openSetup } from './ScoutSetup';
 import { MANUAL_MAX, hasWebSerial } from './sources';
 import { useScout, type SavedDrill } from './store';
 
@@ -176,7 +177,7 @@ export function ScoutPage() {
         {!s.link ? (
           <section className="panel" aria-label="Connect">
             <h3>Connect S.C.O.U.T.</h3>
-            <p className="small">The sensor in the doorway counts who goes in and out. This page simulates that many people leaving.</p>
+            <p className="small">The sensor in the doorway counts who goes in and out. This page simulates that many people leaving. <a href="#scout-setup" onClick={openSetup}>Wiring and Arduino code</a></p>
             <div className="scout-connect">
               <div>
                 <button className="btn primary" disabled={!hasWebSerial()} onClick={() => s.connect('usb')} data-testid="scout-usb">Connect by USB cable</button>
@@ -311,7 +312,9 @@ export function ScoutPage() {
           ) : null}
         </section>
 
-        <details className="panel"><summary>How it counts</summary><p>An ultrasonic sensor looks across the doorway at waist height. Each person who passes makes the distance drop and then return, and the Arduino counts them once the doorway is clear. The button on the device sets whether people are counted in or out. The wiring and the Arduino sketch are in the project under firmware/scout-uno.</p></details>
+        <ScoutSetup />
+
+        <details className="panel"><summary>How it counts</summary><p>An ultrasonic sensor looks across the doorway at waist height. Each person who passes makes the distance drop and then return, and the Arduino counts them once the doorway is clear. The button on the device sets whether people are counted in or out.</p></details>
       </main>
     </div>
   );

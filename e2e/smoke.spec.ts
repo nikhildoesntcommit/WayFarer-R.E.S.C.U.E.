@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /** Does the built app open, everywhere it should, on the host it is made for? Addresses are relative to the base URL. */
@@ -32,6 +33,17 @@ for (const path of ['results', 'scan', 'settings', 'science', 'project/none']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('S.C.O.U.T.: the setup guide hands over the Arduino code of the repository', async ({ page }) => {
+  // as somebody who has read the notice of the first visit and passed on the tour
+  await page.addInitScript(() => { localStorage.setItem('wayfarer.intendedUse.v', '1'); localStorage.setItem('wayfarer.tour.v1', '{"status":"skipped","step":"open"}'); });
+  await page.goto('scout');
+  await page.getByTestId('install-later').click(); // the question about the AI
+  await page.getByText('Wiring and Arduino code').first().click();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('scout-code-save').click()]);
+  expect(file.suggestedFilename()).toBe('scout-uno.ino');
+  expect(readFileSync(await file.path(), 'utf8')).toBe(readFileSync('firmware/scout-uno/scout-uno.ino', 'utf8'));
+});
 
 test('reload without a network, at the start and at a deep link', async ({ page, context }) => {
   await page.goto('./');

@@ -488,3 +488,29 @@ label.inline { display: inline-flex; align-items: center; gap: 4px; margin-left:
 .view3d-tools { position: absolute; top: 8px; left: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; background: var(--paper); border: var(--hairline); border-radius: var(--radius); padding: 3px 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); max-width: calc(100% - 16px); }
 .canvas-area .view3d-tools { max-width: calc(100% - 140px); }
 .view3d-tools label.inline { font-size: 0.8rem; }
+
+/* S.C.O.U.T.: building the counter */
+.scout-setup h4 { margin: 18px 0 6px; }
+.scout-setup ol, .scout-setup ul { margin: 6px 0; padding-left: 1.4em; display: grid; gap: 4px; }
+.scout-setup .segmented { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.scout-wiring-box { overflow-x: auto; background: var(--surface); border: var(--hairline); border-radius: var(--radius); padding: 10px; }
+.scout-wiring { display: block; width: 100%; min-width: 720px; max-width: 980px; margin: 0 auto; height: auto; font: 13px var(--font-mono); fill: var(--ink); }
+.scout-wiring .strong { font: 700 14px var(--font-sans); }
+.scout-wiring .part { fill: var(--paper); stroke: var(--ink-soft); stroke-width: 1.5; }
+.scout-wiring .part.usb { fill: var(--rule); }
+.scout-wiring .part.small { fill: var(--surface); }
+.scout-wiring .wire { fill: none; stroke: #1f6feb; stroke-width: 2.5; }
+.scout-wiring .wire.v5 { stroke: var(--vermillion); }
+.scout-wiring .wire.gnd { stroke: var(--ink); }
+.scout-wiring .wire.rail { stroke-width: 4; }
+.scout-wiring .wire-dot { fill: var(--ink); }
+.scout-wiring .wire-dot.v5 { fill: var(--vermillion); }
+.scout-wiring .wire-pin { fill: var(--brass); }
+.scout-wiring-box + p { margin-top: 8px; }
+.scout-swipe { display: none; }
+@media (max-width: 760px) { .scout-swipe { display: block; } }
+.scout-pins { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px 24px; align-items: start; margin-top: 8px; }
+.scout-pins th, .scout-pins td { text-align: left; padding: 3px 8px 3px 0; }
+.scout-pins tbody th { font-weight: 500; font-family: var(--font-mono); white-space: nowrap; }
+.scout-code { max-height: 340px; overflow: auto; margin: 10px 0 0; padding: 12px; background: var(--surface); border: var(--hairline); border-radius: var(--radius); font: 12.5px/1.5 var(--font-mono); }
+.scout-lcd { display: inline-block; margin: 6px 0; padding: 10px 14px; border-radius: 6px; background: #1d4ed8; color: #fff; font: 600 18px/1.4 var(--font-mono); }

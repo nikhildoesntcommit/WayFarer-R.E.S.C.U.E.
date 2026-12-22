@@ -1,6 +1,6 @@
 /*
   WayFarer S.C.O.U.T. (Arduino Uno version) — Sensor for Counting Occupants Using Transit
-  Counts people walking in and out of a doorway, shows the count on a 16x2 LCD, and sends every crossing to the
+  Counts people walking in and out of a doorway, shows the number inside on a 16x2 LCD, and sends every crossing to the
   WayFarer R.E.S.C.U.E. app over the USB cable (Chrome or Edge: Home > S.C.O.U.T. live count > Connect by USB cable).
 
   Board: Arduino Uno (Tools > Board > Arduino AVR Boards > Arduino Uno). Serial: 115200 baud.
@@ -11,7 +11,7 @@
                  The I2C version needs the library "LiquidCrystal I2C" by Frank de Brabander (Library Manager).
     TWO_SENSORS  1 with two HC-SR04s side by side in the doorway: walking in blocks A then B, out blocks B then A.
                  0 with one HC-SR04: every person who passes is counted, and the button on pin 8 switches
-                 between counting IN and counting OUT (the LCD shows which).
+                 between counting IN and counting OUT (the LCD shows OUT).
 
   Messages (one JSON object per line):
     {"scout":1,"id":"SCOUT-UNO","ev":"in","seq":3,"ms":5120,"occ":2,"in":3,"out":1,"cap":30}
@@ -75,8 +75,10 @@ int medianOf(int* v, int n) {
   return v[n / 2];
 }
 
+void showLines(const char* second);
+
 void calibrate() {
-  lcd.clear(); lcd.print("Calibrating..."); lcd.setCursor(0, 1); lcd.print("Keep door clear");
+  showLines("Keep door clear");
   const int N = 21;
   int a[N], b[N], na = 0, nb = 0;
   for (int i = 0; i < N; i++) {
@@ -110,20 +112,20 @@ void sendLine(const char* ev, bool distances) {
   Serial.println('}');
 }
 
+// Line 1 is always the name. Line 2 is given in full (16 characters), so that nothing of the last text is left behind.
+void showLines(const char* second) {
+  char line[17];
+  snprintf(line, sizeof line, "%-16s", second);
+  lcd.setCursor(0, 0); lcd.print(F("WayFarer SCOUT  "));
+  lcd.setCursor(0, 1); lcd.print(line);
+}
+
 void showLcd() {
-  // line 1: "Inside: 12/30   " ; line 2: "In 15 Out 3  OK" (or FULL, or the one-sensor mode)
-  lcd.clear();
-  lcd.setCursor(0, 0);
-  lcd.print(F("Inside: ")); lcd.print(occ); lcd.print('/'); lcd.print(cap);
-  lcd.setCursor(0, 1);
-  lcd.print(F("In ")); lcd.print(nIn); lcd.print(F(" Out ")); lcd.print(nOut);
-  lcd.setCursor(12, 1);
-#if TWO_SENSORS
-  lcd.print(occ >= cap ? F("FULL") : F("  OK"));
-#else
-  lcd.print(countOut ? F(" OUT") : F("  IN"));
-#endif
+  // "People: 12      ", with OUT at the end while the button is set to count people out, or FULL at the limit
   bool full = occ >= cap;
+  char line[17];
+  snprintf(line, sizeof line, "People: %-4d%4s", occ, countOut ? "OUT" : full ? "FULL" : "");
+  showLines(line);
   digitalWrite(LED_OK, full ? LOW : HIGH);
   digitalWrite(LED_FULL, full ? HIGH : LOW);
 }
@@ -176,7 +178,7 @@ void setup() {
 #else
   lcd.begin(16, 2);
 #endif
-  lcd.print(F("WayFarer SCOUT"));
+  showLines("Starting...");
   delay(800);
   calibrate();
   showLcd();

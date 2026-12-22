@@ -2,7 +2,7 @@
 
 The Uno version counts people through a doorway with HC-SR04 ultrasonic sensors, shows the count on a 16x2 LCD,
 and sends every crossing to the WayFarer app over the USB cable (Chrome or Edge on the laptop:
-Home > S.C.O.U.T. live count > Connect by USB cable).
+Home > S.C.O.U.T. live count > Connect by USB cable). The S.C.O.U.T. page has a short version of this guide, with a drawing.
 
 On a battery (a USB power bank in the USB socket, or a 9 V battery to the round power jack), away from the laptop,
 the count is on the LCD: open the S.C.O.U.T. page in the app and type it in with **Type the count**. That works in
@@ -78,7 +78,7 @@ Turn the potentiometer until the letters appear.
 
 Fix both sensors at about waist height (90 to 100 cm) on one side of the doorway, pointing straight across it,
 about 10 to 15 cm apart: sensor A on the corridor side, sensor B on the room side. Keep the doorway empty
-for the 2 seconds after power-on while it calibrates (the LCD says so), or press Re-calibrate in the app.
+for the 2 seconds after power-on while it calibrates (the LCD says so), or press Measure the door again in the app.
 
 ## Uploading
 
@@ -91,8 +91,9 @@ for the 2 seconds after power-on while it calibrates (the LCD says so), or press
 ## What the LCD shows
 
 ```
-Inside: 12/30
-In 15 Out 3   OK
+WayFarer SCOUT
+People: 12
 ```
-`FULL` replaces `OK` when the room reaches its safe number (the app sends it with "Send capacity to device"),
-and the buzzer beeps three times. In one-sensor mode the corner shows `IN` or `OUT` instead.
+The second line is the number of people in the room. `FULL` stands at its end when the room reaches its safe number (the
+app sends it with "Send capacity to the device"), and the buzzer beeps three times. With one sensor, `OUT` stands there
+while the button is set to count people out.

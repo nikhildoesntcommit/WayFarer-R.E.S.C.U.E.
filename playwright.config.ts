@@ -16,7 +16,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: [['list']],
-  use: { baseURL: URL, trace: 'retain-on-failure' },
+  use: { baseURL: URL, trace: 'retain-on-failure', actionTimeout: 15_000 },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium' } }],
   webServer: process.env.SMOKE_URL ? undefined : {
     command: 'npx --yes wrangler@4.177.0 pages dev dist --port 8788 --ip 127.0.0.1',
