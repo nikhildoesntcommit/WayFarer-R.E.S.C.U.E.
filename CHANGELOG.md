@@ -8,6 +8,11 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [6.0.2] — 2026-12-22
+
+### Fixed
+- Help and the reports named version 6.0.0 in 6.0.1. The number now comes from one place.
+
 ## [6.0.1] — 2026-12-22
 
 ### Fixed
@@ -358,6 +363,7 @@ The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-202
 The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
 The earlier upload of the same version is kept under the tag `v3-upload`.
 
+[6.0.2]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.1...v6.0.2
 [6.0.1]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v5.0.0...v6.0.0
 [5.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.4.0...v5.0.0

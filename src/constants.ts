@@ -1,3 +1,4 @@
+import { version } from '../package.json';
 // Every model parameter lives here, with its source. No magic numbers elsewhere in the codebase.
 
 export const WEIDMANN = {
@@ -481,7 +482,7 @@ export const CONTOUR = {
 
 export const APP = {
   name: 'WayFarer R.E.S.C.U.E.',
-  version: '6.0.0',
+  version,
   modelVersion: 'wayfarer-engine-6.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / people act on what they know and have seen)',
   /** The exhibition the project was made for: shown in Help (Exhibition details). */
   exhibition: {
