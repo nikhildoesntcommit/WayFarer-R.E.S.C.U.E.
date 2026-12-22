@@ -3,11 +3,11 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'test-results', 'playwright-report', 'scripts', 'ios', 'android', '.ios-build'] },
+  { ignores: ['dist', 'node_modules', 'test-results', 'scripts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts'],
+    files: ['src/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
@@ -19,7 +19,7 @@ export default tseslint.config(
     // QA-09: the engine is a library. It may use the shared constants, types and utilities and the pure plan-building
     // code, and nothing from the interface. (The regional engine still reads the map loader's types; that goes in REG-01.)
     files: ['src/engine/**/*.ts', 'src/utils/**/*.ts', 'src/model/**/*.ts', 'src/analysis/**/*.ts', 'src/uq/**/*.ts'],
-    ignores: ['src/engine/disaster/**', 'src/**/__tests__/**'],
+    ignores: ['src/engine/disaster/**'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [{

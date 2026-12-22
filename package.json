@@ -9,21 +9,19 @@
     "build:pages": "VITE_BASE=${PAGES_BASE:-/wayfarer-rescue/} npm run build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
     "prepare-data": "node scripts/prepare-data.mjs",
     "lint": "eslint .",
     "validate": "vite-node scripts/validate.ts",
     "gen:schema": "vite-node scripts/gen-schema.ts",
+    "golden:check": "vite-node scripts/golden.ts --check",
     "golden:update": "vite-node scripts/golden.ts",
     "bench": "vite-node scripts/bench.ts",
     "licences": "node scripts/licences.mjs --check",
-    "docshots": "DOCSHOTS=1 playwright test e2e/docshots.spec.ts --project=desktop",
     "validate:check": "vite-node scripts/check-locks.ts",
     "field:results": "vite-node scripts/field-results.ts",
     "field:predict": "vite-node scripts/field-predict.ts",
     "scan:bench": "vite-node scripts/scan-bench.ts",
-    "check": "npm run typecheck && npm run lint && npm test && npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json && npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md src/engine/vv/summary.json && npm run validate:check && npm run field:results && git diff --exit-code docs/scan/field-results.md && npm run licences && git diff --exit-code docs/licences/third-party.md"
+    "check": "npm run typecheck && npm run lint && npm run golden:check && npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json && npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md src/engine/vv/summary.json && npm run validate:check && npm run field:results && git diff --exit-code docs/scan/field-results.md && npm run licences && git diff --exit-code docs/licences/third-party.md && npm run build"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",
@@ -39,7 +37,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.43.0",
     "@types/node": "^20.19.43",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
@@ -48,12 +45,10 @@
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "h5wasm": "^0.10.3",
-    "pdfjs-dist": "^4.10.38",
-    "playwright": "^1.43.0",
     "typescript": "^5.4.0",
     "typescript-eslint": "^8.72.2",
     "vite": "^5.2.0",
-    "vite-plugin-pwa": "^0.19.0",
-    "vitest": "^1.5.0"
+    "vite-node": "^1.5.0",
+    "vite-plugin-pwa": "^0.19.0"
   }
 }

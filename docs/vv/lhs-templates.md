@@ -1,6 +1,6 @@
 # Latin-hypercube sampling on the templates (UQ-02)
 
-Measured on 29 November 2026 with `scripts/uq-lhs-templates.ts` on the development machine. For each template, the
+Measured on 29 November 2026 on the development machine. For each template, the
 mean time to get out, estimated from 40 trials, was worked out for 60 different seeds, once with the per-trial inputs
 drawn by Latin-hypercube sampling (as the app does) and once drawn independently. The ratio of the two variances is the
 share of trials the hypercube needs for the same precision: 0.70 means the same precision from 30 % fewer trials, the

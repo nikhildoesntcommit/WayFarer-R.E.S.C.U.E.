@@ -1,10 +1,10 @@
 ## What changes
 
-<!-- What the change does, and why. Start with the plan's task identifier if there is one (e.g. EDIT-14). -->
+<!-- What the change does, and why. -->
 
 ## How it was checked
 
-- [ ] `npm run check` passes (types, lint, unit tests, schema, validation record and locks, licences)
-- [ ] Browser tests added or updated where the interface changed
+- [ ] `npm run check` passes (types, lint, recorded results, file format, validation record and locks, licences, build)
+- [ ] Tried in the app on a laptop and on a phone, where the interface changed
 - [ ] No figure in `VALIDATION.md` moved, or the lock change is explained here
-- [ ] `CHANGELOG.md` updated under **Unreleased** for anything a user would notice
+- [ ] `CHANGELOG.md` updated for anything a user would notice

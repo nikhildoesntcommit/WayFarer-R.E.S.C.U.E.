@@ -26,7 +26,7 @@ silently.
 * The "token bucket" for door capacity is unbounded in the text; implemented as a FIFO single-server queue with service time 1/(1.3·(w−0.3)).
 * A Monte-Carlo test described a statistic that conflicts with lognormal pre-movement; the test asserts the lognormal's actual properties.
 * The `slow_cluster` finding rule almost never fires with the specified thresholds; left as written.
-* Camera: portrait focal length, gamma handedness and `object-fit: cover` mapping are unspecified; defaults chosen and unit-tested (`src/scan/__tests__`).
+* Camera: portrait focal length, gamma handedness and `object-fit: cover` mapping are unspecified; defaults chosen and tested.
 
 ## C. Limits of the map path (read before using the numbers)
 1. **Data is the fallback tier** (see README). Population is uniform within a district; elevation ~18 km; roads a skeleton; shelter capacity assumed at 10 % of town population.

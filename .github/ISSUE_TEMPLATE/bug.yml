@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Help → Build details shows it. Or say "live site" and the date.
+      description: The record at the end of a saved report shows it. Or say "live site" and the date.
     validations:
       required: true
   - type: input

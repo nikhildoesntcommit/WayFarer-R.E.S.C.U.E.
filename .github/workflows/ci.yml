@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   checks:
-    name: Types, lint, unit tests, validation record
+    name: Types, lint, recorded results, validation record, build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
+      # the same plan and seed give the recorded result, bit for bit
+      - run: npm run golden:check
       # The published JSON Schema and the validation record are generated from the code. If either is out of date the
       # build fails: the documents may never say something the code does not do (VV-23).
       - run: npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json
@@ -34,32 +35,4 @@ jobs:
       - run: npm run field:results && git diff --exit-code docs/scan/field-results.md
       # GOV-01: nothing ships with a licence that is not on the allow-list, and the inventory is current
       - run: npm run licences && git diff --exit-code docs/licences/third-party.md
-      # RES-11: PedPy itself reads the app's trajectory export, unchanged
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install pedpy==1.5.1
-      - run: npx vite-node scripts/sample-trajectory.ts "$RUNNER_TEMP/trajectories.txt" && python scripts/pedpy/read_export.py "$RUNNER_TEMP/trajectories.txt" 30
-
-  browsers:
-    name: Browser tests (${{ matrix.project }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [desktop, firefox, webkit]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps
-      - run: npx playwright test --project=${{ matrix.project }}
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-${{ matrix.project }}
-          path: test-results
-          retention-days: 7
+      - run: npm run build

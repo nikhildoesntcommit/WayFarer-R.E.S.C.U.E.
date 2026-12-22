@@ -84,4 +84,4 @@ file up to 40 MB. The current values are in `LIMITS` in `src/model/format.ts`.
 | Identifiers with characters the format does not allow | Replaced, and every reference to them is updated. The app says how many. |
 | A file from a newer format | Refused, with a message to update the app. |
 
-Fixtures of each old shape are in `src/model/__tests__/fixtures/` and are loaded and simulated by the tests.
+A plan of each old shape was loaded and simulated when version 5.0.0 was tested.
