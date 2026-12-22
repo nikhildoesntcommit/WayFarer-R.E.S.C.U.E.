@@ -34,13 +34,12 @@ const openApp = async ({ request }: { request: Request }): Promise<Response> => 
 
 export default defineConfig({
   base: BASE,
-  define: { __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false, // src/update.ts registers it
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.ico', 'wayfarer.svg', 'wayfarer-180.png'],
       manifest: {
         name: 'WayFarer R.E.S.C.U.E.',
         short_name: 'WayFarer',
@@ -51,9 +50,9 @@ export default defineConfig({
         start_url: BASE,
         scope: BASE,
         icons: [
-          { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'wayfarer-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'wayfarer-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'wayfarer-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
