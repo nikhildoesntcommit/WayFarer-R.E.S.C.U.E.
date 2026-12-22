@@ -8,6 +8,20 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [7.0.3] — 2026-12-22
+
+Results are the same as in 7.0.2.
+
+### Added
+- A setup guide on the S.C.O.U.T. page: parts, a map of the wiring for both kinds of LCD, the Arduino code to copy or download,
+  and how to place the sensor.
+- The app is also at https://wayfarer-rescue.pages.dev, on Cloudflare Pages. The GitHub Pages address stays. Plans are kept
+  by the browser for each address separately: to move them, make a backup in Settings and open it at the other address.
+
+### Changed
+- The S.C.O.U.T. LCD shows `WayFarer SCOUT` on the first line and the number of people in the room on the second.
+- One build setting, `BASE_PATH`, says which path the app is served from. It replaces `VITE_BASE`.
+
 ## [7.0.2] — 2026-12-22
 
 Buildings without a fire, a closed zone or a door that is locked during the evacuation give the same results as before. With
