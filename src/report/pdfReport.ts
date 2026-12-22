@@ -207,8 +207,8 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   const made = `${now.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
   const kind = plan ? 'Evacuation report' : 'Regional evacuation report';
   const doc = new PdfDoc(fonts, {
-    title: `${title}: ${kind}`, subject: `${kind} made with ${APP.name} ${APP.version}`, lang: 'en-IN', creator: `${APP.name} ${APP.version}`, now,
-    header: `${title}, ${kind.toLowerCase()}`, footer: `${APP.name} ${APP.version}, ${made}${fingerprint ? `, plan ${fingerprint}` : ''}`,
+    title: `${title}: ${kind}`, subject: `${kind} made with ${APP.name}`, lang: 'en-IN', creator: APP.name, now,
+    header: `${title}, ${kind.toLowerCase()}`, footer: `${APP.name}, ${made}${fingerprint ? `, plan ${fingerprint}` : ''}`,
   });
 
   // ---- the answer ----
@@ -345,7 +345,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   if (plan) doc.para('“Verify a report” under Plans compares a saved data file of this report with these checksums.');
   const man = result.manifest;
   doc.table([{ title: 'Item', share: 3 }, { title: 'Value', share: 6 }], [
-    ['App', plan ? `${APP.name} ${APP.version}, ${APP.modelVersion}` : `${APP.name} ${APP.version}, regional model`], ['Seed', String(input.seed)], ['Runs', String(result.runs)],
+    ['App', `${APP.name}, ${plan ? APP.modelVersion.replace(/^[^(]*\(|\)$/g, '') : 'regional model'}`], ['Seed', String(input.seed)], ['Runs', String(result.runs)],
     ...(fingerprint ? [['Plan fingerprint', fingerprint]] : []),
     ...(integrity ? [['Plan checksum', integrity.planChecksum], ['Figures checksum', integrity.summaryChecksum]] : []),
     ...(man ? [['Constants', man.constantsHash], ['Computed on', man.device]] : []),

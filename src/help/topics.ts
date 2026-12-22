@@ -6,7 +6,7 @@
  * Tool hints (on the bar under the plan) say how to use a tool; these say what it is for.
  */
 
-export type HelpTab = 'project' | 'guide' | 'tests' | 'exhibition';
+export type HelpTab = 'project' | 'guide' | 'exhibition';
 
 /** The sections of the Help page a topic can point to: the tab it is on and the id of its heading. */
 export const HELP_SECTIONS = {
@@ -22,9 +22,7 @@ export const HELP_SECTIONS = {
   trouble: { tab: 'guide', title: 'If something goes wrong' },
   how: { tab: 'project', title: 'How it works' },
   sources: { tab: 'project', title: 'Sources for natural disaster simulations' },
-  data: { tab: 'project', title: 'Limits of the data' },
   privacy: { tab: 'project', title: 'Privacy' },
-  tests: { tab: 'tests', title: 'Real-world tests' },
   exhibition: { tab: 'exhibition', title: 'Exhibition details' },
 } as const satisfies Record<string, { tab: HelpTab; title: string }>;
 

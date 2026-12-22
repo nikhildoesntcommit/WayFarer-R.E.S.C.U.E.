@@ -54,7 +54,7 @@ export function SciencePage() {
             <Equation id="reaction" />
             <p>The delays follow a lognormal distribution: most rooms are quick, a few are slow, and none can react before the bell.</p>
             <ReactionFigure n={1} />
-            <p>The two numbers in the formula are fitted to sixteen school drills, ten evacuations of cinemas and theatres and four of department stores (Lovreglio and others, 2019). An ordinary classroom sets off after about 16 seconds and a school hall after about 30. Nobody has measured very small rooms. People who are asleep are different: hotel guests took about a minute and a half to come out, however small the room. The bell test in Help shows how your school compares.</p>
+            <p>The two numbers in the formula are fitted to sixteen school drills, ten evacuations of cinemas and theatres and four of department stores (Lovreglio and others, 2019). An ordinary classroom sets off after about 16 seconds and a school hall after about 30. Nobody has measured very small rooms. People who are asleep are different: hotel guests took about a minute and a half to come out, however small the room.</p>
           </Part>
 
           <Part id="routes">

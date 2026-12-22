@@ -107,7 +107,7 @@ function DeviceChecks() {
 export function diagnosticsBundle(entries: LogEntry[]): string {
   const nav = typeof navigator !== 'undefined' ? navigator : undefined;
   return JSON.stringify({
-    app: APP.name, version: APP.version, engine: APP.modelVersion, built: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : 'dev',
+    app: APP.name, version: APP.version, engine: APP.modelVersion,
     when: new Date().toISOString(),
     device: { userAgent: nav?.userAgent, cores: nav?.hardwareConcurrency, memoryGB: (nav as unknown as { deviceMemory?: number } | undefined)?.deviceMemory, language: nav?.language },
     screen: typeof window !== 'undefined' ? { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio } : undefined,

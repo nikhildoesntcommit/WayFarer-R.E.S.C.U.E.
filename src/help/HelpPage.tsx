@@ -5,13 +5,11 @@ import { APP, CROWD, MONTE_CARLO } from '../constants';
 import { INTENDED_USE } from '../intendedUse';
 import { CAMERA_PRIVACY } from '../scan/CameraPrivacy';
 import { beginTour } from '../library/TemplateGallery';
-import { RealTests } from './RealTests';
 import { HELP_SECTIONS, HELP_TOPICS, sectionAnchor, type HelpSection, type HelpTab } from './topics';
 
 const TABS: { id: HelpTab; label: string }[] = [
   { id: 'project', label: 'About' },
   { id: 'guide', label: 'Guide' },
-  { id: 'tests', label: 'Real tests' },
   { id: 'exhibition', label: 'Exhibition' },
 ];
 
@@ -79,27 +77,16 @@ function About() {
         {SOURCES.map((s) => <div key={s.group}><dt>{s.group}</dt>{s.items.map((x) => <dd key={x}>{x}</dd>)}</div>)}
       </dl>
 
-      <h2 id={sectionAnchor('data')}>Limits of the data</h2>
-      <ul>
-        <li>On the map, people are spread evenly over each district, the ground height is known about every 18 km, and only major roads are used.</li>
-        <li>Earthquake shaking takes no account of the soil, so a city on soft ground far away, like Ahmedabad in 2001, shakes too little.</li>
-        <li>How many people stay at home against advice is one figure for each kind of disaster. It differs from place to place.</li>
-        <li>Towns of 50,000 or more act as shelters, each holding a tenth of its population. That share is assumed.</li>
-        <li>How soon people leave after a warning is taken from two events, a cyclone and a flash flood. After an earthquake it is assumed.</li>
-        <li>Walking speeds and reaction times are published averages. Your school may differ; the real-world tests show by how much.</li>
-      </ul>
-
       <h2 id={sectionAnchor('privacy')}>Privacy</h2>
       <div data-testid="help-privacy">
         <p>There are no accounts, no tracking and no advertising. Plans and results stay in this browser. {CAMERA_PRIVACY}</p>
-        <p>After loading, the app goes online only if you install the AI. That downloads about {WRITER.downloadMB} MB: the model from Hugging Face and a small file that runs it from GitHub. Those two services see the request, but nothing about your plans. The AI then runs on your device. Install or remove it in <Link to="/settings">Settings</Link>.</p>
+        <p>After loading, the app goes online only if you install the AI. That downloads about {WRITER.downloadMB} MB: the model from Hugging Face and a small file that runs it from GitHub. Those two services see the request, but nothing about your plans. The AI then runs on your device. Install or remove it in <Link to="/settings">Settings</Link>. The Learn more button on Home opens Wikipedia in a new tab.</p>
       </div>
 
       <h2>{INTENDED_USE.title}</h2>
       <div className="callout" data-testid="help-intended-use">
         {INTENDED_USE.paragraphs.map((p) => <p key={p}>{p}</p>)}
       </div>
-      <p className="small muted">Version {APP.version}, built {__BUILD_DATE__}</p>
     </div>
   );
 }
@@ -222,7 +209,7 @@ export function HelpBody({ focus }: { focus?: HelpSection }) {
           </button>
         ))}
       </div>
-      {tab === 'project' ? <About /> : tab === 'guide' ? <Guide /> : tab === 'tests' ? <RealTests /> : <Exhibition />}
+      {tab === 'project' ? <About /> : tab === 'guide' ? <Guide /> : <Exhibition />}
     </div>
   );
 }
