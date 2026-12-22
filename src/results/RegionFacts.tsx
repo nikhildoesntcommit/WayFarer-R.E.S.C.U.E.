@@ -69,7 +69,8 @@ export function WhatBecomes({ result }: { result: SimulationResult }) {
   const near = ms.localSafe ?? 0, road = Math.max(0, result.evacuated / runs - near);
   const all: [string, string, number, string?][] = [
     ['road', 'Reach safety by road', road, 'good'], ['near', 'Find a sound building near home', near, 'good2'],
-    ['caught', 'Still in danger when it arrives', result.casualties / runs, 'bad'], ['cut', 'Cut off, every road blocked', ms.cutOff ?? 0, 'bad'],
+    ['stayed', 'Stay at home although it is not safe', ms.stayed ?? 0, 'bad'],
+    ['caught', 'Set off too late, and are caught', result.casualties / runs, 'bad'], ['cut', 'Cut off, every road blocked', ms.cutOff ?? 0, 'bad'],
     ['noroad', 'No open road from the start', ms.unreachablePopulation, 'bad'], ['late', 'Still on the road after 72 hours', ms.unfinished ?? 0, 'bad'],
   ];
   const rows = all.filter(([, , v]) => v >= 1).map(([id, name, v, tone]): Bar => ({ id, name, value: n(v), share: leave > 0 ? v / leave : 0, tone }));
@@ -88,7 +89,7 @@ export function Shelters({ result }: { result: SimulationResult }) {
   const most = 7, shown = all ? used : used.slice(0, most);
   const max = Math.max(...used.map((s) => s.capacity));
   return (
-    <Fact title="Shelters" testId="m-shelters" note={`${used.length} towns take people in. Each bar is the room there is, filled as far as it is needed.`}>
+    <Fact title="Shelters" testId="m-shelters" note={`${used.length === 1 ? 'One town takes' : `${used.length} towns take`} people in. Each bar is the room there is, filled as far as it is needed.`}>
       <ul className="b-rows">
         {shown.map((s) => {
           const share = s.load / Math.max(1, s.capacity);

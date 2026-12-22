@@ -48,7 +48,7 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
   const { tried, done } = changes;
   const notes = useMemo(() => (!result || !done ? [] : measures && plan ? notesFor(plan, result, measures, tried) : isMap ? regionNotes(result, scenario, tried) : []), [measures, plan, result, scenario, isMap, tried, done]);
   const ai = useInsights(key, notes, done);
-  const files = useReportFiles({ measures, passages: ai.passages.filter((p) => !p.draft), analysis, tried });
+  const files = useReportFiles({ measures, passages: ai.passages, analysis, tried });
 
   if (!result) return <div className="page"><p className="muted">Loading…</p></div>;
   // what the page has tried, and whatever else the analysis suggests (a new exit, say)
@@ -133,6 +133,7 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
   function regionFacts(r: NonNullable<typeof result>, warning?: number): HeroFact[] {
     const ms = r.mapStats!, leave = ms.mustLeave ?? total + ms.unreachablePopulation, caught = r.casualties / runs;
     const facts: HeroFact[] = [{ text: `${roundPeople(r.evacuated / runs)} of the ${roundPeople(leave)} people who have to leave home reach safety.` }];
+    if ((ms.stayed ?? 0) >= 1) facts.push({ text: `${roundPeople(ms.stayed!)} people stay at home although it is not safe, as many do in a real warning.`, tone: 'bad' });
     if (caught >= 1) facts.push({ text: `${roundPeople(caught)} people are still in the danger area when it arrives.`, tone: 'bad' });
     else if (warning) facts.push({ text: `Nobody is still in the danger area when it arrives, ${hours(warning)} after the warning.`, tone: 'good' });
     if ((ms.cutOff ?? 0) >= 1) facts.push({ text: `${roundPeople(ms.cutOff!)} people are cut off, because every road they could use is blocked.`, tone: 'bad' });

@@ -20,8 +20,12 @@ const SOURCES: { group: string; items: string[] }[] = [
     'Holland (1980), An analytic model of the wind and pressure profiles in hurricanes, Monthly Weather Review 108',
     'Willoughby and Rahn (2004), Parametric representation of the primary hurricane vortex, Monthly Weather Review 132',
     'Kaplan and DeMaria (1995), A simple empirical model for predicting the decay of tropical cyclone winds after landfall, Journal of Applied Meteorology 34',
+    'India Meteorological Department and INCOIS, storm surge zones of the Indian coast',
+    'Post-cyclone rapid needs assessment, Puri (2019), for the share of people who leave',
   ] },
   { group: 'Earthquake', items: [
+    'Raghukanth and Iyengar (2007), Estimation of seismic spectral acceleration in Peninsular India, Journal of Earth System Science 116',
+    'Akkar and Bommer (2010), Empirical equations for the prediction of PGA, PGV and spectral accelerations, Seismological Research Letters 81',
     'Wells and Coppersmith (1994), New empirical relationships among magnitude, rupture length, rupture width, rupture area, and surface displacement, Bulletin of the Seismological Society of America 84',
     'Worden et al. (2012), Probabilistic relationships between ground-motion parameters and Modified Mercalli Intensity in California, Bulletin of the Seismological Society of America 102',
   ] },
@@ -29,6 +33,7 @@ const SOURCES: { group: string; items: string[] }[] = [
     'Soil Conservation Service curve number method for runoff',
     'Barnes, Lehman and Mulla (2014), Priority-Flood, Computers and Geosciences 62',
     'Leopold and Maddock (1953), The hydraulic geometry of stream channels, USGS Professional Paper 252',
+    'Wu, Huang, Chen and Zhang (2026), flash flood of July 2025 at Liulimiao, Beijing, for how soon people leave',
   ] },
   { group: 'Population', items: ['Census of India 2011, district totals'] },
 ];
@@ -49,12 +54,12 @@ function About() {
           You give WayFarer a floor plan and tell it how many people are inside. It puts that many people on the floor and rings the alarm.
         </p>
         <p>
-          At first nobody moves, because people take a few seconds to notice and get up. Then each person heads for an exit, usually the one they can reach soonest.
+          At first nobody moves, because people have to notice and get up. In a small room that takes a few seconds, in a hall about half a minute. Then each person heads for an exit they know, often the door they came in by.
           They go round tables and around each other. Children and older people walk more slowly than other adults. Only so many people fit through a door at once, so when a crowd
           gets there together, a queue forms.
         </p>
         <p>
-          If you add a fire, smoke spreads from room to room. People slow down when they cannot see well, and anyone who breathes too much smoke collapses.
+          Nobody knows that an exit is blocked until they reach it or are told. If you add a fire, smoke spreads from room to room and leaves through open doors. People slow down when they cannot see well, and anyone who breathes too much smoke collapses.
         </p>
         <p>
           No two evacuations go the same way, so the app repeats yours up to {MONTE_CARLO.defaultRuns} times. Each time people start in different spots, walk a little faster or slower, and take more or less time
@@ -64,7 +69,7 @@ function About() {
           Then you can change something. Make a door wider and the same people leave again, so you can see how many seconds the door saved.
         </p>
         <p>
-          The map of India works the same way on a bigger scale. The app works out which area a flood, cyclone or earthquake hits and who cannot stay at home there. Those people move to a sound building nearby if there is one, or drive along the main roads to shelters in other towns before the water, the wind or the next shock reaches them.
+          The map of India works the same way on a bigger scale. The app works out which area a flood, cyclone or earthquake hits and who cannot stay at home there. Not all of them leave, because in real disasters many stay. The others move to a sound building nearby if there is one, or drive along the main roads to shelters in other towns before the water, the wind or the next shock comes.
         </p>
         <p>For the mathematics, read <Link to="/science">Science</Link>.</p>
       </div>
@@ -77,7 +82,10 @@ function About() {
       <h2 id={sectionAnchor('data')}>Limits of the data</h2>
       <ul>
         <li>On the map, people are spread evenly over each district, the ground height is known about every 18 km, and only major roads are used.</li>
+        <li>Earthquake shaking takes no account of the soil, so a city on soft ground far away, like Ahmedabad in 2001, shakes too little.</li>
+        <li>How many people stay at home against advice is one figure for each kind of disaster. It differs from place to place.</li>
         <li>Towns of 50,000 or more act as shelters, each holding a tenth of its population. That share is assumed.</li>
+        <li>How soon people leave after a warning is taken from two events, a cyclone and a flash flood. After an earthquake it is assumed.</li>
         <li>Walking speeds and reaction times are published averages. Your school may differ; the real-world tests show by how much.</li>
       </ul>
 
@@ -138,6 +146,7 @@ function Guide() {
         <dt>Area</dt><dd>Draw where people are and say how many. Whole room fills a room in one tap.</dd>
         <dt>Hotspot</dt><dd>A point where people gather, such as a stall or a stage.</dd>
         <dt>Fire</dt><dd>Tap where it starts.</dd>
+        <dt>How well they know the exits</dt><dd>Under More: visitors mostly leave the way they came in, and people who have practised use every exit. Open a door to say that people normally come in by it.</dd>
         <dt>Reaction</dt><dd>Under More: how quickly people start to leave. In a small building this matters more than the doors.</dd>
       </dl>
 

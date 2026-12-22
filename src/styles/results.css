@@ -128,9 +128,6 @@
 .ai p { margin: 0; line-height: 1.55; text-wrap: pretty; max-width: 72ch; }
 .ai-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; }
 .ai-note h3 { margin: 0 0 6px; }
-.ai-note .caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -0.15em; background: var(--ink); animation: caret 1s steps(2, end) infinite; }
-@keyframes caret { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ai-note .caret { animation: none; } }
 .ai .working { margin-top: 18px; }
 .ai h2 + .working { margin-top: 0; }
 .ai .ai-by { margin-top: 20px; font-size: 0.86rem; }

@@ -1,7 +1,7 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from 'react';
 import { CROWD, FIRE, RESPONSE_PRESETS, UNCERTAINTY, type ResponsePreset } from '../constants';
 import { roomReactionS } from '../engine/reaction';
-import { fillRooms, flameRadius, heatRelease } from '../engine/fire';
+import { fillRooms, flameRadius } from '../engine/fire';
 import { doorFlow, useExperiment, useTrials, VARIANTS, weidmann } from './experiment';
 
 /** The figures of the Science page. Each one computes what it shows with the functions the simulator uses. */
@@ -162,9 +162,9 @@ export function DoorFigure({ n }: { n: number }) {
 export function ReactionFigure({ n }: { n: number }) {
   const [p, setP] = useState<Exclude<ResponsePreset, 'immediate'>>('typical');
   const [area, setArea] = useState(48);
-  const W = 420, H = 180, B = 30, MAX = 120;
+  const W = 420, H = 180, B = 30, MAX = 180;
   const X = (t: number) => 10 + (t / MAX) * (W - 20);
-  const keys = ['drilled', 'typical', 'slow'] as const;
+  const keys = ['drilled', 'typical', 'slow', 'asleep'] as const;
   // a room's delay (its own spread) times the building's factor, as one lognormal
   const spread = (k: typeof p) => Math.hypot(RESPONSE_PRESETS[k].sigma, UNCERTAINTY.preMovementSigma);
   const at = (i: number) => ((i + 1) / 200) * MAX;
@@ -173,17 +173,17 @@ export function ReactionFigure({ n }: { n: number }) {
   const median = roomReactionS(p, area), s = spread(p);
   const one = (t: number) => `${Math.round(t)} s`;
   return (
-    <Figure n={n} caption="How long a room takes to start leaving, for three kinds of crowd and any size of room.">
+    <Figure n={n} caption="How long a room takes to start leaving, for four kinds of crowd and any size of room. Sleepers take as long in a small room as in a large one.">
       <div className="choice" role="group" aria-label="Kind of crowd">{keys.map((k) => <button key={k} type="button" className={`btn small${k === p ? ' active' : ''}`} aria-pressed={k === p} onClick={() => setP(k)}>{RESPONSE_PRESETS[k].label}</button>)}</div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${RESPONSE_PRESETS[p].label}, ${area} square metres: median ${one(median)}`}>
         <line x1="10" x2={W - 10} y1={H - B} y2={H - B} stroke={RULE} />
-        {[0, 30, 60, 90, 120].map((t) => <text key={t} x={X(t)} y={H - B + 16} textAnchor={t === 0 ? 'start' : t === MAX ? 'end' : 'middle'} fontSize="12" fill={SOFT}>{t} s</text>)}
+        {[0, 60, 120, 180].map((t) => <text key={t} x={X(t)} y={H - B + 16} textAnchor={t === 0 ? 'start' : t === MAX ? 'end' : 'middle'} fontSize="12" fill={SOFT}>{t} s</text>)}
         {keys.filter((k) => k !== p).map((k) => <path key={k} d={d(k)} fill="none" stroke={RULE} strokeWidth="2.5" />)}
         <path d={`${d(p)}L${X(MAX)},${H - B}L${X(at(0))},${H - B}Z`} fill={YELLOW} opacity="0.35" />
         <path d={d(p)} fill="none" stroke={INK} strokeWidth="3" />
         <line x1={X(median)} x2={X(median)} y1="10" y2={H - B} stroke={BLUE} strokeDasharray="4 4" /><text x={X(median) + 5} y="18" fontSize="12" fill={BLUE}>median {one(median)}</text>
       </svg>
-      <Slider label="Floor area" value={area} min={10} max={1200} step={10} set={setArea} show={`${area} m²`} />
+      <Slider label="Floor area" value={area} min={5} max={600} step={5} set={setArea} show={`${area} m²`} />
       <p className="sci-read">{RESPONSE_PRESETS[p].detail}. Nine rooms in ten start between <strong>{one(median * Math.exp(-1.645 * s))}</strong> and <strong>{one(median * Math.exp(1.645 * s))}</strong>.</p>
     </Figure>
   );
@@ -195,14 +195,14 @@ export function SmokeFigure({ n }: { n: number }) {
   const [t, setT] = useState(60);
   const [area, setArea] = useState(48);
   const [ceiling, setCeiling] = useState(2.7);
-  const layer = useMemo(() => fillRooms({ areas: [area], heights: [ceiling], doorways: [], fireSpace: 0 })[0]!, [area, ceiling]);
+  const { layers: [layer], hrrKW } = useMemo(() => fillRooms({ areas: [area], heights: [ceiling], doorways: [], fireSpace: 0 }), [area, ceiling]);
   const k = Math.min(FIRE.maxSmokeTimeS, t);
-  const z = layer.heightM[k]!, share = layer.speedShare[k]!;
+  const z = layer!.heightM[k]!, share = layer!.speedShare[k]!, burning = hrrKW[k]!;
   let head = -1;
-  for (let i = 0; i <= FIRE.maxSmokeTimeS; i++) if (layer.heightM[i]! <= FIRE.headHeightM) { head = i; break; }
+  for (let i = 0; i <= FIRE.maxSmokeTimeS; i++) if (layer!.heightM[i]! <= FIRE.headHeightM) { head = i; break; }
   const S = 46, floor = 196, wide = 380, x0 = 20, top = floor - ceiling * S, sy = floor - z * S;
   const dark = Math.min(0.88, 0.25 + (1 - share) * 0.75);
-  const fw = Math.max(5, Math.min(46, flameRadius(t) * S)), fh = Math.min(z * S * 0.95, 12 + 0.235 * heatRelease(t) ** 0.4 * S);
+  const fw = Math.max(5, Math.min(46, flameRadius(burning) * S)), fh = Math.min(z * S * 0.95, 12 + 0.235 * burning ** 0.4 * S);
   return (
     <Figure n={n} caption="A closed room seen from the side, with the smoke layer the simulator calculates for it.">
       <svg viewBox="0 0 420 212" role="img" aria-label={`After ${t} seconds the smoke is ${z.toFixed(1)} metres above the floor`}>
@@ -218,7 +218,7 @@ export function SmokeFigure({ n }: { n: number }) {
       <Slider label="Floor area" value={area} min={12} max={300} step={4} set={setArea} show={`${area} m²`} />
       <Slider label="Ceiling" value={ceiling} min={2.2} max={4} step={0.1} set={setCeiling} show={`${ceiling.toFixed(1)} m`} />
       <p className="sci-read">
-        Fire {Math.round(heatRelease(t))} kW, smoke down to <strong>{z.toFixed(1)} m</strong> at {Math.round(layer.tempC[k]!)} °C.
+        Fire {Math.round(burning)} kW, smoke down to <strong>{z.toFixed(1)} m</strong> at {Math.round(layer!.tempC[k]!)} °C.
         {' '}{head >= 0 ? <>It reaches head height (dashed, 1.8 m) after <strong>{secs(head)}</strong>.</> : null}
         {' '}{z < FIRE.headHeightM ? <>People in it walk at {Math.round(share * 100)} % of their normal speed.</> : null}
       </p>

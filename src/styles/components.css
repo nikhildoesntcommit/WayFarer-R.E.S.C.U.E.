@@ -88,7 +88,6 @@
   margin-bottom: var(--gap);
 }
 
-
 table.data { border-collapse: collapse; width: 100%; }
 table.data th {
   font-variant-caps: all-small-caps;
@@ -103,6 +102,9 @@ table.data td { padding: 4px 6px; border-bottom: var(--hairline); }
 table.data td.n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+/* one choice of several, or a yes or no: the mark, then its text, which wraps beside it */
+.field .pick { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; }
+.field .pick input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; padding: 0; accent-color: var(--ink); }
 .field input,
 .field select,
 .field textarea {
@@ -250,7 +252,6 @@ table.data td.n { text-align: right; font-family: var(--font-mono); font-variant
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 0.8rem; }
 .legend i { display: inline-block; width: 12px; height: 12px; border: var(--hairline); margin-right: 3px; vertical-align: -2px; }
-.step-tag { color: var(--brass); font-size: 0.85rem; font-weight: 600; }
 
 /* ---- V2 additions ---- */
 .topbar .btn { background: transparent; color: var(--on-dark); border-color: var(--on-dark); }
@@ -365,7 +366,6 @@ details.why dd { margin: 0; word-break: break-word; }
 @media print { .workspace, details.why { display: none; } }
 
 /* project library (MODEL-05) */
-.section-title { font-size: 1.05rem; margin: 18px 0 8px; }
 
 .library-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .library { list-style: none; padding: 0; margin: 0 0 12px; }

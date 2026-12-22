@@ -2,11 +2,12 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { exitNames } from '../analysis/analyse';
 import { PlanCanvas, type Gfx } from '../components/PlanCanvas';
-import { RESPONSE_PRESETS, type ResponsePreset } from '../constants';
+import { KNOWLEDGE_LABELS, RESPONSE_PRESETS, type ResponsePreset } from '../constants';
 import { renderPlan } from '../draw/render';
 import { estimateText } from '../editor/Bars';
 import { useChecks } from '../editor/checks';
 import { buildSimContext } from '../engine/agents';
+import { exitKnowledgeOf, type ExitKnowledge } from '../engine/knowledge';
 import { firstFrame } from '../engine/pipeline';
 import { drawPeople, frameAt } from '../simulation/visualiser';
 import { useApp } from '../store';
@@ -84,6 +85,14 @@ export function FinalCheck() {
                 {(Object.keys(RESPONSE_PRESETS) as ResponsePreset[]).map((r) => <option key={r} value={r}>{RESPONSE_PRESETS[r].label}</option>)}
               </select></dd>
             </div>
+            {exits.length > 1 ? (
+              <div className="check-row">
+                <dt><label htmlFor="check-knowledge">The exits</label></dt>
+                <dd><select id="check-knowledge" value={exitKnowledgeOf(plan)} onChange={(e) => patchPlan((p) => ({ ...p, exitKnowledge: e.target.value as ExitKnowledge }))} data-testid="check-knowledge">
+                  {(Object.keys(KNOWLEDGE_LABELS) as ExitKnowledge[]).map((k) => <option key={k} value={k}>{KNOWLEDGE_LABELS[k].label}</option>)}
+                </select></dd>
+              </div>
+            ) : null}
           </dl>
           <div role="status" data-testid="check-status">
             {problems.map((c) => <p key={c.id} className="danger">{c.detail}</p>)}

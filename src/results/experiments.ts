@@ -4,7 +4,8 @@
  * on-device model reasons from them: which change is worth making cannot be read off the figures of a single run.
  */
 import { applyAction } from '../ai/findings';
-import { ANALYSIS, EXPERIMENTS } from '../constants';
+import { ANALYSIS, EXPERIMENTS, KNOWLEDGE } from '../constants';
+import { everydayExits, exitKnowledgeOf } from '../engine/knowledge';
 import { startMonteCarlo } from '../engine/montecarlo';
 import { startMapSimulation } from '../engine/disaster/mapsim';
 import type { MapSimInput } from '../engine/disaster/roadGraph';
@@ -33,9 +34,14 @@ const m2 = (v: number): string => v.toFixed(2);
 /** The changes worth trying on this building. Each asks a different question: people, doors, routes, or bad luck. */
 export function changesFor(plan: Plan, m: Measures): Change[] {
   const out: Change[] = [];
-  const quicker = { slow: 'typical', typical: 'drilled', drilled: 'immediate' } as const;
+  const quicker = { asleep: 'typical', slow: 'typical', typical: 'drilled', drilled: 'immediate' } as const;
   const now = plan.response ?? 'typical';
-  if (now !== 'immediate') out.push({ id: 'sooner', label: now === 'slow' ? 'Staff send people out at once' : now === 'typical' ? 'People have practised a drill' : 'Everyone sets off at once', plan: { ...plan, response: quicker[now] } });
+  if (now !== 'immediate') out.push({ id: 'sooner', label: now === 'asleep' ? 'Everyone is awake already' : now === 'slow' ? 'Staff send people out at once' : now === 'typical' ? 'People have practised a drill' : 'Everyone sets off at once', plan: { ...plan, response: quicker[now], ...(now === 'typical' ? { exitKnowledge: 'all' } : { exitKnowledge: exitKnowledgeOf(plan) }) } }); // a drill also shows people the exits
+
+  const know = exitKnowledgeOf(plan);
+  if (KNOWLEDGE.onlyEverydayShare[know] > 0 && everydayExits(plan, m.exits.map((e) => e.id))) {
+    out.push({ id: 'know', label: 'Everyone knows every exit', plan: { ...plan, exitKnowledge: 'all' } });
+  }
 
   // the door with the most waiting; two in a row are widened together, because one alone only moves the queue
   const doors = m.queues.filter((q) => q.doorId && q.widthM);
@@ -78,10 +84,10 @@ export function tryChange(c: Change, base: SimulationResult, plan: Plan): Runnin
   return {
     cancel: h.cancel,
     promise: h.promise.then(({ result }) => {
-      // The difference is taken over the very trials that were run again, and put on the time the page gives: a smaller
-      // number of trials has a middle a second or so away from it, and the page must not show two "usual" times.
+      // The change is measured on the very trials that were run again, as a proportion, and put on the time the page gives:
+      // a smaller number of trials has a middle a little away from it, and the page must not show two "usual" times.
       const same = all.length >= runs ? quantile(Array.from(all).slice(0, runs).filter(Number.isFinite), 0.5) : base.p50;
-      return { id: c.id, label: c.label, trouble: c.trouble, beforeS: base.p50, afterS: Math.max(0, result.p50 + (base.p50 - same)), lostBefore: lostOf(base), lostAfter: lostOf(result) };
+      return { id: c.id, label: c.label, trouble: c.trouble, beforeS: base.p50, afterS: same > 0 ? (result.p50 * base.p50) / same : result.p50, lostBefore: lostOf(base), lostAfter: lostOf(result) };
     }).catch(() => null),
   };
 }

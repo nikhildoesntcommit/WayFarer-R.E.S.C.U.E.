@@ -26,6 +26,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
       return (
         <DoorDialog
           title={dlg.exit ? 'Final exit' : 'Door'}
+          exit={dlg.exit}
           hint={dlg.exit ? 'This door is in the outer wall, so people who reach it are out of the building.' : undefined}
           onCancel={close}
           onOk={(w, props) => {
@@ -48,6 +49,7 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
       return (
         <DoorDialog
           title={d.isExit ? 'Edit final exit' : 'Edit door'}
+          exit={d.isExit}
           initialWidth={d.widthM}
           initial={d}
           onCancel={close}
@@ -245,11 +247,13 @@ export function InspectorContent({ dlg, plan, close, edit, say, clearPoly, fitPl
         <ScenarioDialog
           alarmS={plan.alarmTimeSeconds}
           response={plan.response ?? 'typical'}
+          knowledge={plan.exitKnowledge}
+          exits={plan.doors.filter((d) => d.isExit).length}
           maxTimeS={plan.maxTimeS}
           targetS={plan.targetTimeS}
           targetSource={plan.targetSource}
           onCancel={close}
-          onOk={(alarmS, response, maxTimeS, target) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response, maxTimeS, targetTimeS: target.s, targetSource: target.s ? target.source : undefined }), 'Change alarm and response'); close(); }}
+          onOk={(alarmS, response, exitKnowledge, maxTimeS, target) => { edit((p) => ({ ...p, alarmTimeSeconds: alarmS, response, exitKnowledge, maxTimeS, targetTimeS: target.s, targetSource: target.s ? target.source : undefined }), 'Change alarm and response'); close(); }}
         />
       );
     }

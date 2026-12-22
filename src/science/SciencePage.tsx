@@ -49,12 +49,12 @@ export function SciencePage() {
           </Part>
 
           <Part id="reaction">
-            <p>Nobody leaves the instant a bell rings. People look round, wonder whether it is real, put things down and stand up. In recorded school drills a class took between 8 and 40 seconds to get going. In a hall it takes longer than in a classroom, because word has farther to travel.</p>
+            <p>Nobody leaves the instant a bell rings. People look round, wonder whether it is real, put things down and stand up. In recorded school drills a class took between 8 and 40 seconds to get going. Three people in a small office see one another get up and go almost at once. In a hall, word has to spread. Beyond that size it makes little difference: customers of four large department stores took 25 to 37 seconds, no longer than a cinema audience.</p>
             <p>A class leaves as a group, so WayFarer gives each room one delay <i>R</i>, which grows with its floor area <i>A</i>. It adds about two seconds <i>P</i> for each person, and multiplies every room by a factor <i>B</i> for how alert the building is that day. Someone right beside a fire starts up to a second and a half <i>L</i> before the others.</p>
             <Equation id="reaction" />
             <p>The delays follow a lognormal distribution: most rooms are quick, a few are slow, and none can react before the bell.</p>
             <ReactionFigure n={1} />
-            <p>The two numbers in the formula are our estimate. They put an ordinary classroom at about 14 seconds and a school hall at about 27, inside the range of the recorded drills (Lovreglio and others, 2019). The bell test in Help shows how your school compares.</p>
+            <p>The two numbers in the formula are fitted to sixteen school drills, ten evacuations of cinemas and theatres and four of department stores (Lovreglio and others, 2019). An ordinary classroom sets off after about 16 seconds and a school hall after about 30. Nobody has measured very small rooms. People who are asleep are different: hotel guests took about a minute and a half to come out, however small the room. The bell test in Help shows how your school compares.</p>
           </Part>
 
           <Part id="routes">
@@ -65,7 +65,8 @@ export function SciencePage() {
             <Equation id="upwind" />
             <p>Each square is settled once, so even a large floor takes milliseconds. To leave, a person walks in the direction in which <i>T</i> falls fastest. Smoke, stairs and crowds lower <i>F</i>, the ripple slows there, and the best route changes by itself.</p>
             <RouteFigure n={2} />
-            <p>People do not all choose the quickest exit. Each misjudges the times a little, and about 70 in 100 reconsider when they see a long queue.</p>
+            <p>People do not all choose the quickest exit. Many leave by the door they came in by, even when another is nearer. In a lecture theatre 55 in 100 did so (Sime and Kimura, 1988), and in a mock shop 71 in 100 customers did. WayFarer gives each person the exits they are likely to think of, and people also misjudge the times a little.</p>
+            <p>Nor does anyone know what they have not seen. A person sets out for a blocked exit, finds it shut, turns back and tells those nearby. A fire changes their route once they see it or are told of it.</p>
           </Part>
 
           <Part id="crowd">
@@ -95,7 +96,8 @@ export function SciencePage() {
             <Equation id="plume" />
             <p>kilograms of smoke each second. This collects under the ceiling, and the bottom of the layer comes down as the room fills:</p>
             <Equation id="layer" />
-            <p>A small room fills in under a minute. A high ceiling buys time. When the layer reaches a doorway, smoke runs into the next room and starts to fill that.</p>
+            <p>A small room fills in under a minute. A high ceiling buys time. When the layer reaches a doorway, smoke runs into the next room and starts to fill that. Through an open exit it runs outside, so the layer stops coming down once as much leaves as the fire makes. The fire needs air as well: in a closed room it burns only as fast as air comes in.</p>
+            <p>We compared the flow of smoke through a doorway with room fires measured in the United States (Steckler and others, 1982). For fires against a wall or in a corner the model is within a fifth of the measurements.</p>
             <SmokeFigure n={5} />
             <p>Smoke harms people in two ways. It hides the way out, so they slow down. Purser (2003) gives the loss of speed against the optical density <i>D</i> of the smoke:</p>
             <Equation id="purser" />
@@ -143,6 +145,8 @@ export function SciencePage() {
             <ul className="sci-refs">
               <li>Lovreglio, R., Kuligowski, E., Gwynne, S. and Boyce, K. (2019). <a href="https://pure.ulster.ac.uk/ws/files/71289763/Lovreglio_et_al_Fire_Safety_Journal_January_2019.pdf" target="_blank" rel="noreferrer">A pre-evacuation database for use in egress simulations</a>. Fire Safety Journal 105.</li>
               <li>Purser, D. (2003). <a href="https://publications.iafss.org/publications/fss/7/91" target="_blank" rel="noreferrer">ASET and RSET: addressing some issues in relation to occupant behaviour and tenability</a>. Fire Safety Science 7.</li>
+              <li>Sime, J. and Kimura, M. (1988). <a href="https://publications.iafss.org/publications/fss/2/541/view/fss_2-541.pdf" target="_blank" rel="noreferrer">The timing of escape: exit choice behaviour in fires and building evacuations</a>. Fire Safety Science 2.</li>
+              <li>Steckler, K., Quintiere, J. and Rinkinen, W. (1982). <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir82-2520.pdf" target="_blank" rel="noreferrer">Flow induced by fire in a compartment</a>. NBSIR 82-2520.</li>
               <li>National Institute of Standards and Technology (1994). <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5516.pdf" target="_blank" rel="noreferrer">NISTIR 5516</a>. Plume and smoke-filling correlations.</li>
               <li>Tordeux, A., Chraibi, M. and Seyfried, A. (2016). Collision-free speed model for pedestrian dynamics. Traffic and Granular Flow '15.</li>
               <li>Xu, Q., Chraibi, M., Tordeux, A. and Zhang, J. (2019). Generalized collision-free velocity model for pedestrian dynamics. Physica A 535.</li>

@@ -140,7 +140,12 @@ export function DoorsAtWork({ m, result }: { m: Measures; result: SimulationResu
 /** Every bar starts at the time it takes now: to the left it is over sooner, to the right later. */
 export function WhatChangesIt({ tried, total, done, unit, stepS, note, region }: { tried: Experiment[]; total: number; done: boolean; unit: (s: number) => string; stepS: number; note: string; region?: boolean }) {
   if (done && tried.length === 0) return null;
-  const rows = tried.filter((e) => Number.isFinite(e.afterS) || e.lostAfter > 0).map((e) => ({ ...e, d: Number.isFinite(e.afterS) ? Math.round(e.afterS / stepS) * stepS - Math.round(e.beforeS / stepS) * stepS : 0, lost: Math.round(e.lostAfter) - Math.round(e.lostBefore) }));
+  const rows = tried.filter((e) => Number.isFinite(e.afterS) || e.lostAfter > 0).map((e) => {
+    const d = Number.isFinite(e.afterS) ? Math.round(e.afterS / stepS) * stepS - Math.round(e.beforeS / stepS) * stepS : 0;
+    // The time counts only those who get away. When the slowest are caught instead, it falls, and that is no gain.
+    const caught = d < 0 && e.lostAfter > 1.1 * e.lostBefore + 0.5;
+    return { ...e, d: caught ? 0 : d, lost: Math.round(e.lostAfter) - Math.round(e.lostBefore) };
+  });
   const left = Math.max(0, ...rows.map((r) => -r.d)), right = Math.max(0, ...rows.map((r) => r.d));
   const zero = left + right > 0 ? Math.max(0.04, Math.min(0.96, left / (left + right))) : 0.5;
   const scale = Math.max(left / Math.max(0.04, zero), right / Math.max(0.04, 1 - zero), stepS);

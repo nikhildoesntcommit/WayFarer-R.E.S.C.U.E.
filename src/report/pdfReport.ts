@@ -5,7 +5,9 @@
  */
 import { roundPeople } from '../utils/people';
 import { exitLabels } from '../ai/rules';
-import { ACCESS, APP, DOOR, PRE_MOVEMENT, WALKING_SPEED } from '../constants';
+import { ACCESS, APP, DOOR, KNOWLEDGE, PRE_MOVEMENT, WALKING_SPEED } from '../constants';
+import { LEAVES } from '../engine/disaster/orders';
+import { exitKnowledgeOf } from '../engine/knowledge';
 import { roomReactionS } from '../engine/reaction';
 import VV from '../engine/vv/summary.json';
 import type { Passage } from '../insights/useInsights';
@@ -41,7 +43,7 @@ export interface PdfReportInput {
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
-const RESPONSE: Record<string, string> = { immediate: 'at once (everyone already knows to leave)', drilled: 'drilled (people know the routine)', typical: 'typical', slow: 'slow (people are unsure or reluctant)' };
+const RESPONSE: Record<string, string> = { immediate: 'at once (everyone already knows to leave)', drilled: 'drilled (people know the routine)', typical: 'typical', slow: 'slow (people are unsure or reluctant)', asleep: 'asleep (the alarm has to wake them)' };
 
 /** Round axis steps: 1, 2 or 5 times a power of ten. */
 function niceStep(range: number, count: number): number {
@@ -218,7 +220,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     [plan ? 'The last person is usually out after' : '95 of 100 people who get away are usually safe after', [{ text: time(result.p50), font: 'bold' }]],
     ['Worst case', [{ text: time(result.p95), font: 'bold' }]],
     [plan ? 'People' : 'People who have to leave home', plan ? total.toLocaleString('en-IN') : roundPeople(result.mapStats?.mustLeave ?? total)],
-    [plan ? 'People who do not get out' : 'Still in danger or cut off', left === 0 ? '0' : bad(plan ? heads(left / runs) : roundPeople(left / runs))],
+    [plan ? 'People who do not get out' : 'Set off too late, and are caught', left === 0 ? '0' : bad(plan ? heads(left / runs) : roundPeople(left / runs))],
     ...(m?.targetS ? [['Target', m.worstS > m.targetS ? bad(`${clock(m.targetS)}, missed by ${clock(m.worstS - m.targetS)} in the worst case`) : `${clock(m.targetS)}, met`]] : []),
     ...(m?.assemblyS !== undefined ? [['Everyone at the assembly point after', clock(m.assemblyS)]] : []),
     ...(result.conservationPass ? [] : [['Head count', bad('does not add up: do not use this result')]]),
@@ -282,7 +284,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   const ms = result.mapStats;
   if (ms) {
     const leave = ms.mustLeave ?? (result.totalPeople ?? 0) + ms.unreachablePopulation, near = ms.localSafe ?? 0;
-    const fate: [string, number, boolean][] = [['Reach safety by road', result.evacuated / runs - near, false], ['Find a sound building near home', near, false], ['Still in the danger area when it arrives', result.casualties / runs, true], ['Cut off, every road blocked', ms.cutOff ?? 0, true], ['No open road from the start', ms.unreachablePopulation, true], ['Still on the road after 72 hours, when the simulation stops', ms.unfinished ?? 0, true]];
+    const fate: [string, number, boolean][] = [['Reach safety by road', result.evacuated / runs - near, false], ['Find a sound building near home', near, false], ['Stay at home although it is not safe', ms.stayed ?? 0, true], ['Set off too late, and are caught', result.casualties / runs, true], ['Cut off, every road blocked', ms.cutOff ?? 0, true], ['No open road from the start', ms.unreachablePopulation, true], ['Still on the road after 72 hours, when the simulation stops', ms.unfinished ?? 0, true]];
     doc.heading(2, `What becomes of the ${roundPeople(leave)} people who have to leave home`);
     doc.table([{ title: 'They', share: 5 }, { title: 'People', share: 2, align: 'right' }], fate.filter(([, v]) => v >= 1).map(([name, v, wrong]) => [name, wrong ? bad(roundPeople(v)) : roundPeople(v)]), { rowHeaders: true });
     if ((ms.plannedOverflow ?? 0) >= 1 || (ms.farFromShelter ?? 0) >= 1) doc.para(`${[...((ms.plannedOverflow ?? 0) >= 1 ? [`${roundPeople(ms.plannedOverflow!)} of those who reach safety find every shelter full`] : []), ...((ms.farFromShelter ?? 0) >= 1 ? [`${roundPeople(ms.farFromShelter!)} have to drive more than four hours to a free place`] : [])].join(', and ')}.`);
@@ -310,10 +312,15 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     doc.heading(2, 'What was assumed');
     const exits = exitLabels(plan);
     doc.list([
-      `The alarm sounds at ${plan.alarmTimeSeconds} s. Response: ${RESPONSE[plan.response ?? 'typical'] ?? plan.response}. People in a 20 m² room start after about ${roomReactionS(plan.response, 20).toFixed(0)} s and in a 400 m² room after about ${roomReactionS(plan.response, 400).toFixed(0)} s, each a little differently.${plan.hazards.length ? ` Those beside a danger start up to ${PRE_MOVEMENT.hazardLeadS} s sooner.` : ''} These times are chosen to lie in the range of recorded school drills, 8 to 40 s; they were not measured in this building.`,
+      `The alarm sounds at ${plan.alarmTimeSeconds} s. Response: ${RESPONSE[plan.response ?? 'typical'] ?? plan.response}. ${plan.response === 'asleep' ? `A room usually starts to leave after about ${roomReactionS('asleep', 20).toFixed(0)} s, some much later.` : `People in a 20 m² room start after about ${roomReactionS(plan.response, 20).toFixed(0)} s and in a 400 m² room after about ${roomReactionS(plan.response, 400).toFixed(0)} s, each a little differently.`}${plan.hazards.length ? ` Those beside a danger start up to ${PRE_MOVEMENT.hazardLeadS} s sooner.` : ''} These times follow recorded evacuations of schools, cinemas, shops and hotels; they were not measured in this building.`,
       `Walking speed on average: adults ${WALKING_SPEED.adultMean} m/s, children ${WALKING_SPEED.childMean} m/s, older adults ${WALKING_SPEED.elderlyMean} m/s, wheelchair users ${WALKING_SPEED.wheelchairMean} m/s.`,
       `A door passes at most ${DOOR.specificFlowDefault} people a second for each metre of width, with ${DOOR.boundaryLayerPerSide} m on each side not used (SFPE Handbook).`,
-      'People walk to the exit that is quickest for them and may change to another when they see a queue. Nobody walks through walls, furniture or other people.',
+      ...(plan.doors.filter((d) => d.isExit).length > 1 ? [{
+        all: 'Everybody knows every exit.',
+        regular: `People use the building: about ${Math.round(100 * KNOWLEDGE.onlyEverydayShare.regular)} in 100 think only of the door they come in by.`,
+        visitors: `People are visitors: about ${Math.round(100 * KNOWLEDGE.onlyEverydayShare.visitors)} in 100 go back to the door they came in by.`,
+      }[exitKnowledgeOf(plan)]] : []),
+      'Each person takes the exit they expect to be quickest, of those they know, and may change when they see a queue. They learn of a fire or a blocked exit when they see it or are told.',
       ...plan.hazards.map((h) => `${h.kind === 'fire_origin' ? 'A fire starts' : h.kind === 'blocked_exit' ? `${exits[h.doorId ?? ''] ?? 'An exit'} is blocked` : 'An area is closed'} at ${h.activeAtSeconds} s.`),
       ...(plan.zones?.length ? [`${plan.zones.length === 1 ? 'One area' : `${plan.zones.length} areas`} where people move more slowly, such as stairs.`] : []),
     ]);
@@ -325,10 +332,11 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     ]);
     doc.heading(2, 'Checks on the simulation');
     const met = VV.cases.filter((c) => c.met).length;
-    doc.para(`The simulation is compared with ${VV.cases.length} cases whose answer is known; it meets ${met}. The cases are listed in the app under Science.`);
+    doc.para(`The simulation is compared with ${VV.cases.length} cases whose answer is known; it meets ${met}. The cases are listed in VALIDATION.md, with the code of the app.`);
   } else {
     doc.para(`The evacuation of the area was simulated ${result.runs} times on the device. The usual time is the middle one of those runs. The worst case is the time that only one run in twenty exceeds.`);
     if (scenario) doc.para('Where people live comes from the Census of India 2011, spread evenly over each district. Heights, roads and rivers come from NOAA ETOPO1 and Natural Earth. The shelters are assumed.');
+    if (scenario && LEAVES[scenario.disasterKind] < 1) doc.para(`Not everybody who should leave does. Surveys after real disasters in the region found that about ${Math.round(100 * LEAVES[scenario.disasterKind])} in 100 did, and that is the share used here.`);
     doc.para('This is a model for planning and teaching, not a forecast. Follow the instructions of the local authorities.');
   }
 

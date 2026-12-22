@@ -11,7 +11,7 @@ import { buildSimContext } from '../engine/context';
 import { exitField } from '../engine/hazards';
 import { groupName, placesOf, type Places } from '../insights/places';
 import type { Plan, SimulationResult } from '../types';
-import { column, quantile, trialTable } from '../uq/table';
+import { column, meanOf, quantile, trialTable } from '../uq/table';
 import { peopleSources } from '../utils/sources';
 
 export interface ExitMeasure { id: string; name: string; where: string; widthM: number; people: number; share: number; waitS: number; perS: number; tooNarrow: boolean; /** marked as blocked on the plan */ blocked: boolean }
@@ -72,6 +72,8 @@ export function measuresOf(plan: Plan, result: SimulationResult, analysis: Build
   const table = trialTable(result);
   /** the usual (middle) time a group is out, from the same runs as the headline */
   const usual = (col: string, otherwise: number): number => (table?.columns.includes(col) ? quantile(column(table, col), 0.5) : otherwise);
+  /** the average instead: for a group it stands beside an average person's way out, and the two must be the same kind of number */
+  const average = (col: string, otherwise: number): number => (table?.columns.includes(col) ? meanOf(column(table, col)) : otherwise);
   const label = new Map(peopleSources(plan).map((a) => [a.id, a.label]));
 
   const exits = plan.doors.filter((d) => d.isExit).map((d): ExitMeasure => ({
@@ -83,9 +85,9 @@ export function measuresOf(plan: Plan, result: SimulationResult, analysis: Build
 
   const areas = ctx.clusters.filter((c) => c.people > 0).map((c): GroupMeasure => {
     const by = Object.entries(result.clusterExitShare?.[c.id] ?? {}).sort((a, b) => b[1] - a[1])[0];
-    return { id: c.id, name: label.get(c.id) ?? c.label, people: c.people, lastS: usual(`areaLast:${c.id}`, result.clusterLastP95?.[c.id] ?? NaN), waitS: result.clusterTimeSplit?.[c.id]?.delayed ?? NaN, reactS: result.clusterTimeSplit?.[c.id]?.react ?? NaN, walkS: result.clusterTimeSplit?.[c.id]?.free ?? NaN, mainExit: by && by[1] > 0.5 ? places.exit[by[0]] ?? null : null };
+    return { id: c.id, name: label.get(c.id) ?? c.label, people: c.people, lastS: average(`areaLast:${c.id}`, result.clusterLastP95?.[c.id] ?? NaN), waitS: result.clusterTimeSplit?.[c.id]?.delayed ?? NaN, reactS: result.clusterTimeSplit?.[c.id]?.react ?? NaN, walkS: result.clusterTimeSplit?.[c.id]?.free ?? NaN, mainExit: by && by[1] > 0.5 ? places.exit[by[0]] ?? null : null };
   }).sort((a, b) => (b.lastS || 0) - (a.lastS || 0));
-  const kinds = (result.byKind ?? []).filter((k) => k.people > 0).map((k): GroupMeasure => ({ id: k.kind, name: KINDS[k.kind] ?? k.kind, people: k.people, lastS: usual(`last:${k.kind}`, k.lastP50), waitS: k.delayed, reactS: k.react ?? NaN, walkS: k.free ?? NaN, mainExit: null }))
+  const kinds = (result.byKind ?? []).filter((k) => k.people > 0).map((k): GroupMeasure => ({ id: k.kind, name: KINDS[k.kind] ?? k.kind, people: k.people, lastS: average(`last:${k.kind}`, k.lastP50), waitS: k.delayed, reactS: k.react ?? NaN, walkS: k.free ?? NaN, mainExit: null }))
     .sort((a, b) => (b.lastS || 0) - (a.lastS || 0));
 
   const queues = analysis.bottlenecks.filter((b) => b.share >= ANALYSIS.bottleneckMinShare && b.meanSecondsPerPerson >= 1).slice(0, 4).map((b): QueueMeasure => ({

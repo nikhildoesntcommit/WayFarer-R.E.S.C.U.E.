@@ -2,23 +2,27 @@ import { useState } from 'react';
 import { ASSEMBLY, DOOR } from '../constants';
 import { DOOR_WIDTH_CHOICES_M } from '../draw/tools';
 import { OCCUPANCY_PRESETS } from '../draw/model';
-import { RESPONSE_PRESETS, SPEED_ZONES, type ResponsePreset, type SpeedZoneKind } from '../constants';
+import { KNOWLEDGE_LABELS, RESPONSE_PRESETS, SPEED_ZONES, type ResponsePreset, type SpeedZoneKind } from '../constants';
 import type { CapacityBasis, Door, DoorType, GroupMix } from '../types';
 import { CAPACITY_BASES, DOOR_TYPES, doorCapacityOf } from '../engine/doors';
+import { exitKnowledgeOf, type ExitKnowledge } from '../engine/knowledge';
 import { Modal } from './Modal';
 import { evalExpr } from '../utils/expr';
 
-export type DoorProps = Pick<Door, 'doorType' | 'leaves' | 'swing' | 'lockedFromS' | 'selfClosing' | 'capacityBasis' | 'capacityPps' | 'capacitySource'>;
+export type DoorProps = Pick<Door, 'doorType' | 'leaves' | 'swing' | 'lockedFromS' | 'selfClosing' | 'entrance' | 'capacityBasis' | 'capacityPps' | 'capacitySource'>;
 
 export function DoorDialog({
   initialWidth = 1.0,
   initial = {},
   title = 'Door',
   hint,
+  exit = false,
   onOk,
   onCancel,
   onDelete,
 }: {
+  /** a way out of the building: only then does it matter whether people come in by it */
+  exit?: boolean;
   initialWidth?: number;
   initial?: DoorProps;
   title?: string;
@@ -33,6 +37,7 @@ export function DoorDialog({
   const [swing, setSwing] = useState<'left' | 'right' | 'none'>(initial.swing ?? 'none');
   const [locked, setLocked] = useState(initial.lockedFromS !== undefined ? String(initial.lockedFromS) : '');
   const [selfClosing, setSelfClosing] = useState(!!initial.selfClosing);
+  const [entrance, setEntrance] = useState(!!initial.entrance);
   const [basis, setBasis] = useState<CapacityBasis>(initial.capacityBasis ?? 'sfpe');
   const [pps, setPps] = useState(initial.capacityPps !== undefined ? String(initial.capacityPps) : '');
   const [source, setSource] = useState(initial.capacitySource ?? '');
@@ -45,7 +50,7 @@ export function DoorDialog({
     && (!needsValue || (ppsN !== undefined && Number.isFinite(ppsN) && ppsN > 0 && ppsN <= 100));
   const props: DoorProps = {
     ...(type !== 'opening' ? { doorType: type } : {}), ...(type !== 'opening' ? { leaves } : {}), ...(swing !== 'none' ? { swing } : {}),
-    ...(lockN !== undefined ? { lockedFromS: lockN } : {}), ...(selfClosing ? { selfClosing } : {}),
+    ...(lockN !== undefined ? { lockedFromS: lockN } : {}), ...(selfClosing ? { selfClosing } : {}), ...(exit && entrance ? { entrance } : {}),
     ...(basis !== 'sfpe' ? { capacityBasis: basis } : {}), ...(needsValue && ppsN !== undefined ? { capacityPps: ppsN } : {}),
     ...(needsValue && source.trim() ? { capacitySource: source.trim().slice(0, 120) } : {}),
   };
@@ -61,6 +66,12 @@ export function DoorDialog({
         </datalist>
         {!(Number.isFinite(w) && w >= DOOR.minUsableWidthM && w <= 10) ? <span className="danger">Enter a width between {DOOR.minUsableWidthM} and 10 m.</span> : null}
       </div>
+      {exit ? (
+        <div className="field">
+          <label className="pick"><input type="checkbox" checked={entrance} onChange={(e) => setEntrance(e.target.checked)} data-testid="door-entrance" /> <span>People normally come in by this door</span></label>
+          <span className="muted">Visitors tend to leave the way they came. With no door ticked, the widest exits count.</span>
+        </div>
+      ) : null}
       <details className="field door-more" open={type !== 'opening' || basis !== 'sfpe' || lockN !== undefined}>
         <summary>Kind of door, lock and capacity</summary>
         <div className="field">
@@ -73,7 +84,7 @@ export function DoorDialog({
           <div className="field row-fields">
             <label>Leaves <select value={leaves} onChange={(e) => setLeaves(Number(e.target.value) as 1 | 2)}><option value={1}>1</option><option value={2}>2</option></select></label>
             <label>Swings to the <select value={swing} onChange={(e) => setSwing(e.target.value as 'left' | 'right' | 'none')}><option value="none">not shown</option><option value="left">left</option><option value="right">right</option></select></label>
-            <label><input type="checkbox" checked={selfClosing} onChange={(e) => setSelfClosing(e.target.checked)} /> Self-closing</label>
+            <label className="pick"><input type="checkbox" checked={selfClosing} onChange={(e) => setSelfClosing(e.target.checked)} /> <span>Closes by itself (holds back smoke)</span></label>
           </div>
         ) : null}
         <div className="field">
@@ -317,9 +328,9 @@ export function ZoneDialog({ initialKind = 'stairs', initialFactor, onOk, onCanc
 }
 
 /** When the alarm sounds and how quickly people respond to it. */
-export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSource, onOk, onCancel }: {
-  alarmS: number; response: ResponsePreset; maxTimeS?: number; targetS?: number; targetSource?: string;
-  onOk: (alarmS: number, response: ResponsePreset, maxTimeS: number | undefined, target: { s?: number; source?: string }) => void; onCancel: () => void;
+export function ScenarioDialog({ alarmS, response, knowledge, exits, maxTimeS, targetS, targetSource, onOk, onCancel }: {
+  alarmS: number; response: ResponsePreset; knowledge?: ExitKnowledge; exits: number; maxTimeS?: number; targetS?: number; targetSource?: string;
+  onOk: (alarmS: number, response: ResponsePreset, knowledge: ExitKnowledge | undefined, maxTimeS: number | undefined, target: { s?: number; source?: string }) => void; onCancel: () => void;
 }) {
   const [tgt, setTgt] = useState(targetS ? String(Math.round(targetS / 6) / 10) : '');
   const [tgtSrc, setTgtSrc] = useState(targetSource ?? '');
@@ -327,12 +338,13 @@ export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSour
   const tgtOk = tgtS === undefined || (Number.isFinite(tgtS) && tgtS > 0 && tgtS <= 8 * 3600);
   const [a, setA] = useState(String(alarmS));
   const [r, setR] = useState<ResponsePreset>(response);
+  const [know, setKnow] = useState<ExitKnowledge | undefined>(knowledge); // undefined: follows the reaction
   const [limit, setLimit] = useState(maxTimeS ? String(Math.round(maxTimeS / 60)) : '');
   const v = evalExpr(a, 'none');
   const lim = limit.trim() === '' ? undefined : evalExpr(limit, 'none') * 60;
   const valid = tgtOk && Number.isFinite(v) && v >= 0 && v <= 600 && (lim === undefined || (Number.isFinite(lim) && lim >= 60 && lim <= 8 * 3600));
   return (
-    <Modal title="Alarm and response" onClose={onCancel}>
+    <Modal title="Alarm and reaction" onClose={onCancel}>
       <div className="field">
         <label className="label" htmlFor="alarm-s">Alarm sounds after (seconds)</label>
         <input id="alarm-s" inputMode="numeric" value={a} onChange={(e) => setA(e.target.value)} aria-invalid={!valid} />
@@ -341,25 +353,33 @@ export function ScenarioDialog({ alarmS, response, maxTimeS, targetS, targetSour
       <div className="field">
         <span className="label">How quickly people start to move</span>
         {(Object.keys(RESPONSE_PRESETS) as ResponsePreset[]).map((k) => (
-          <label key={k} style={{ display: 'block', margin: '4px 0' }}>
-            <input type="radio" name="response" checked={r === k} onChange={() => setR(k)} data-testid={`response-${k}`} /> {RESPONSE_PRESETS[k].label} <span className="muted">{RESPONSE_PRESETS[k].detail}</span>
+          <label key={k} className="pick">
+            <input type="radio" name="response" checked={r === k} onChange={() => setR(k)} data-testid={`response-${k}`} /> <span>{RESPONSE_PRESETS[k].label} <span className="muted">{RESPONSE_PRESETS[k].detail}</span></span>
           </label>
         ))}
       </div>
+      {exits > 1 ? (
+        <div className="field">
+          <span className="label">How well they know the exits</span>
+          {(Object.keys(KNOWLEDGE_LABELS) as ExitKnowledge[]).map((k) => (
+            <label key={k} className="pick">
+              <input type="radio" name="knowledge" checked={(know ?? exitKnowledgeOf({ response: r })) === k} onChange={() => setKnow(k)} data-testid={`knowledge-${k}`} /> <span>{KNOWLEDGE_LABELS[k].label} <span className="muted">{KNOWLEDGE_LABELS[k].detail}</span></span>
+            </label>
+          ))}
+        </div>
+      ) : null}
       <div className="field">
         <label className="label" htmlFor="target-time">Target: everyone out within (minutes)</label>
         <input id="target-time" inputMode="decimal" value={tgt} placeholder="no target" onChange={(e) => setTgt(e.target.value)} data-testid="target-time" />
         <input aria-label="Where the target comes from" value={tgtSrc} placeholder="where it comes from (a clause, a guide, your decision)" onChange={(e) => setTgtSrc(e.target.value)} data-testid="target-source" style={{ marginTop: 4 }} />
-        
       </div>
       <div className="field">
         <label className="label" htmlFor="time-limit">Stop each run after (minutes)</label>
         <input id="time-limit" inputMode="numeric" value={limit} placeholder="automatic" onChange={(e) => setLimit(e.target.value)} data-testid="time-limit" />
-        
       </div>
       <div className="actions">
         <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn primary" disabled={!valid} onClick={() => onOk(v, r, lim, { s: tgtS, source: tgtSrc.trim() ? tgtSrc.trim().slice(0, 120) : undefined })}>OK</button>
+        <button className="btn primary" disabled={!valid} onClick={() => onOk(v, r, know, lim, { s: tgtS, source: tgtSrc.trim() ? tgtSrc.trim().slice(0, 120) : undefined })}>OK</button>
       </div>
     </Modal>
   );
@@ -396,8 +416,8 @@ export function ZoneHazardDialog({ initial, onOk, onCancel, onDelete }: {
       <div className="field">
         <span className="label">What it does</span>
         {ZONE_EFFECTS.map((z) => (
-          <label key={z.id} style={{ display: 'block', margin: '4px 0' }}>
-            <input type="radio" name="zone-effect" checked={effect === z.id} onChange={() => setEffect(z.id)} data-testid={`zone-effect-${z.id}`} /> <strong>{z.label}.</strong> <span className="muted">{z.text}</span>
+          <label key={z.id} className="pick">
+            <input type="radio" name="zone-effect" checked={effect === z.id} onChange={() => setEffect(z.id)} data-testid={`zone-effect-${z.id}`} /> <span><strong>{z.label}.</strong> <span className="muted">{z.text}</span></span>
           </label>
         ))}
       </div>

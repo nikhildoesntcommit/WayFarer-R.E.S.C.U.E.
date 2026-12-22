@@ -150,7 +150,7 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
     }
 
     // isolines; what a tint stands for is in the key below the map
-    const slow = result.bottleneckCell && (result.bottleneckSeconds ?? 0) >= 2 ? { at: toWorld(result.bottleneckCell.col, result.bottleneckCell.row), text: `Longest wait, ${Math.round(result.bottleneckSeconds ?? 0)} s` } : null;
+    const slow = result.bottleneckCell && (result.bottleneckSeconds ?? 0) >= 2 ? { at: toWorld(result.bottleneckCell.col, result.bottleneckCell.row), text: `Packed too tightly for ${Math.round(result.bottleneckSeconds ?? 0)} s` } : null;
     ctx.lineWidth = 1;
     model.lines.forEach(({ chains }, li) => {
       if (li >= visibleLevels) return;
