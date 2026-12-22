@@ -531,7 +531,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
   const about = picked && planOne ? inspect(planOne, model, picked.kind, picked.id, picked.level) : null;
   return (
     <div ref={host} className="view3d-host" data-testid="view3d">
-      <div className="view3d-tools seg" role="group" aria-label="3-D view">
+      {model.parts.length ? <div className="view3d-tools seg" role="group" aria-label="3-D view">
         <button className="btn small" onClick={() => live.current?.top()} data-testid="view3d-top" title="Look straight down, as on the plan">Top</button>
         <button className="btn small" onClick={() => live.current?.home()} data-testid="view3d-home" title="Back to the first view">Reset</button>
         <button className={`btn small ${dollhouse ? 'active' : ''}`} aria-pressed={dollhouse} onClick={() => setDollhouse((d) => !d)} data-testid="view3d-dollhouse" title="Fade the walls between you and the rooms">See inside</button>
@@ -547,15 +547,15 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
             <label className="inline">Exploded <input type="range" min={0} max={1} step={0.05} value={explode} onChange={(e) => setExplode(Number(e.target.value))} data-testid="view3d-explode" /></label>
           </>
         ) : null}
-      </div>
-      {furnish ? null : <div className={`view3d-inspect ${!about && !editable.current ? 'idle' : ''}`} role="status" aria-live="polite" data-testid="view3d-inspect">
+      </div> : null}
+      {furnish ? null : <div className={`view3d-inspect ${!about && !editable.current ? 'idle' : editable.current && !model.parts.length ? 'start' : ''}`} role="status" aria-live="polite" data-testid="view3d-inspect">
         {about ? (
           <>
             <div className="view3d-inspect-head"><strong>{about.title}</strong><button className="btn small" aria-label="Close" onClick={() => { setPicked(null); live.current?.markDirty(); }}>×</button></div>
             <table><tbody>{about.rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table>
             {editable.current ? (picked?.kind === 'furniture' || picked?.kind === 'door' ? <p className="muted">Drag it to move it{picked.kind === 'door' ? ' along its wall' : ''}.</p> : null) : <p className="muted">To change it, open the plan in the editor.</p>}
           </>
-        ) : <p className="muted">{!editable.current ? 'Tap a wall, door, window or piece of furniture to see it.' : model.parts.length ? 'Tap a wall, door or piece of furniture to change it.' : 'Start with a room: type its size inside the walls.'}</p>}
+        ) : editable.current && !model.parts.length ? <><h2>Start with a room</h2><p className="muted">Its size inside the walls. You can change it later.</p></> : <p className="muted">{!editable.current ? 'Tap a wall, door, window or piece of furniture to see it.' : 'Tap a wall, door or piece of furniture to change it.'}</p>}
         {editable.current && !Array.isArray(plan) ? <LayoutBar plan={plan} picked={picked} centre={() => live.current?.centre() ?? { x: 0, y: 0 }} run={run} /> : null}
         {note ? <p className="danger" role="alert" data-testid="layout-note">{note}</p> : null}
       </div>}

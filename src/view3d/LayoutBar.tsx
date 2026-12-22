@@ -13,14 +13,14 @@ export function LayoutBar({ plan, picked, centre, run }: {
   const [d, setD] = useState('5');
   const [block, setBlock] = useState(0);
   const num = (s: string) => Number(s.replace(',', '.'));
-  const act = (label: string, testId: string, fn: (p: Plan) => Edit, name = label, key?: string) => (
-    <button className="btn small" data-testid={testId} onClick={() => run(fn, name, key)}>{label}</button>
+  const act = (label: string, testId: string, fn: (p: Plan) => Edit, name = label, key?: string, main = false) => (
+    <button className={`btn ${main ? 'primary' : 'small'}`} data-testid={testId} onClick={() => run(fn, name, key)}>{label}</button>
   );
   const size = (label: string, v: string, set: (s: string) => void, testId: string) => (
     <label className="inline">{label} <input className="layout-num" value={v} inputMode="decimal" onChange={(e) => set(e.target.value)} data-testid={testId} /> m</label>
   );
   if (!(plan.wallSegments ?? []).length) {
-    return <div className="layout-bar" data-testid="layout-bar">{size('Width', w, setW, 'layout-w')}{size('Depth', d, setD, 'layout-d')}{act('Add room', 'layout-room', (p) => firstRoom(p, num(w), num(d)))}</div>;
+    return <div className="layout-bar" data-testid="layout-bar">{size('Width', w, setW, 'layout-w')}{size('Depth', d, setD, 'layout-d')}{act('Add room', 'layout-room', (p) => firstRoom(p, num(w), num(d)), 'Add room', undefined, true)}</div>;
   }
   const id = picked?.id ?? '';
   const door = picked?.kind === 'door' ? plan.doors.find((x) => x.id === id) : undefined;
