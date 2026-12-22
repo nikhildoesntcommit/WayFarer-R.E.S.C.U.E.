@@ -175,10 +175,12 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
 
   return (
     <section className="replay" aria-label="Replay" data-testid="replay">
-      <div className="seg" role="group" aria-label="Which run">
+      <div className="view-row">
+      <div className="choice" role="group" aria-label="Which run">
         <button className={`btn small ${row === picks.typical ? 'active' : ''}`} onClick={() => setRow(picks.typical)} data-testid="replay-typical">Usual</button>
         <button className={`btn small ${row === picks.worst ? 'active' : ''}`} onClick={() => setRow(picks.worst)} data-testid="replay-worst">Worst case</button>
-        <ViewSwitch mode={view} onChange={setView} testId="replay-view" />
+      </div>
+      <ViewSwitch mode={view} onChange={setView} testId="replay-view" />
       </div>
       <div className="replay-canvas">
         {view === '3d'
@@ -201,8 +203,8 @@ export function ReplayPanel({ plan, result }: { plan: Plan; result: SimulationRe
             <option value="delay">Held up so far</option>
           </select></label>
           <label className="inline">Follow person <input
-            type="number" min={1} max={f?.status.length ?? 1} value={follow === null ? '' : follow + 1} placeholder="tap one" data-testid="replay-follow"
-            onChange={(e) => { const v = Number(e.target.value); setFollow(Number.isFinite(v) && v >= 1 && v <= (f?.status.length ?? 0) ? v - 1 : null); }} style={{ width: '5em' }}
+            type="number" min={1} max={f?.status.length ?? 1} value={follow === null ? '' : follow + 1} placeholder="number" data-testid="replay-follow"
+            onChange={(e) => { const v = Number(e.target.value); setFollow(Number.isFinite(v) && v >= 1 && v <= (f?.status.length ?? 0) ? v - 1 : null); }} style={{ width: '6.5em' }}
           /></label>
           {follow !== null ? <>
             <label className="inline"><input type="checkbox" checked={keepInView} onChange={(e) => setKeepInView(e.target.checked)} /> keep in view</label>

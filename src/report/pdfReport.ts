@@ -3,11 +3,13 @@
  * did), the plan, the measurements, what was assumed, and the record. Every figure comes from the same measures and
  * checksums as the screen and the JSON copy.
  */
+import { roundPeople } from '../utils/people';
 import { exitLabels } from '../ai/rules';
 import { ACCESS, APP, DOOR, PRE_MOVEMENT, WALKING_SPEED } from '../constants';
 import { roomReactionS } from '../engine/reaction';
 import VV from '../engine/vv/summary.json';
 import type { Passage } from '../insights/useInsights';
+import type { Experiment } from '../results/experiments';
 import { WRITER } from '../insights/write';
 import { planFileText } from '../model/load';
 import { clock, heads, PACKED_AT, type Measures } from '../results/measures';
@@ -30,6 +32,8 @@ export interface PdfReportInput {
   measures: Measures | null;
   /** what the on-device AI wrote; nothing stands in for it when there is none */
   passages: Passage[];
+  /** the changes that were tried on it */
+  tried?: Experiment[];
   signoff: { preparedBy: string; checkedBy: string; approvedBy: string };
   now: Date;
   dataTier?: string;
@@ -168,6 +172,7 @@ function emptying(doc: PdfDoc, result: SimulationResult): void {
     };
     const usual = path(all.p50, result.p50);
     g.poly([...usual, [X(result.p50), Y(0)]], { fill: [0.87, 0.95, 0.9] });
+    g.line(X(0), Y(0), X(result.p95 * 1.05), Y(0), { width: 0.8 });
     g.poly(path(all.p05, result.p95), { stroke: CAUTION, width: 1.1, close: false, join: 1, dash: [3, 2] });
     g.poly(usual, { stroke: PASS, width: 1.5, close: false, join: 1 });
   }, { caption: 'Green: the usual run. Dashed: the worst case.' });
@@ -210,10 +215,10 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   const left = result.remaining + result.casualties;
   const bad = (text: string): Inline => [{ text, font: 'semi', color: DANGER }];
   const rows: Inline[][] = [
-    [plan ? 'The last person is usually out after' : 'The last people are usually clear after', [{ text: time(result.p50), font: 'bold' }]],
+    [plan ? 'The last person is usually out after' : '95 of 100 people who get away are usually safe after', [{ text: time(result.p50), font: 'bold' }]],
     ['Worst case', [{ text: time(result.p95), font: 'bold' }]],
-    ['People', total.toLocaleString('en-IN')],
-    [plan ? 'People who do not get out' : 'People caught on the way or still inside', left === 0 ? '0' : bad(heads(left / runs))],
+    [plan ? 'People' : 'People who have to leave home', plan ? total.toLocaleString('en-IN') : roundPeople(result.mapStats?.mustLeave ?? total)],
+    [plan ? 'People who do not get out' : 'Still in danger or cut off', left === 0 ? '0' : bad(plan ? heads(left / runs) : roundPeople(left / runs))],
     ...(m?.targetS ? [['Target', m.worstS > m.targetS ? bad(`${clock(m.targetS)}, missed by ${clock(m.worstS - m.targetS)} in the worst case`) : `${clock(m.targetS)}, met`]] : []),
     ...(m?.assemblyS !== undefined ? [['Everyone at the assembly point after', clock(m.assemblyS)]] : []),
     ...(result.conservationPass ? [] : [['Head count', bad('does not add up: do not use this result')]]),
@@ -228,7 +233,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   if (passages.length) {
     doc.heading(1, SECTIONS.insights, { newPage: true });
     for (const p of passages) { doc.heading(2, p.heading); doc.para(p.text); }
-    doc.para(`Written on the device by ${WRITER.name}, a small language model. The app checked its figures.`, { size: 8, color: SOFT });
+    doc.para(`Written on the device by ${WRITER.name}, a small language model. It can be wrong; the measurements are the result.`, { size: 8, color: SOFT });
   }
 
   if (plan) {
@@ -246,9 +251,9 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     if (m.split) {
       const all = Math.max(1, m.split.react + m.split.walk + m.split.wait);
       bars(doc, "An average person's time", [
-        { name: 'Getting ready', share: m.split.react / all, value: clock(m.split.react) },
+        { name: 'Setting off', share: m.split.react / all, value: clock(m.split.react) },
         { name: 'Walking', share: m.split.walk / all, value: clock(m.split.walk), color: PASS },
-        { name: 'Waiting behind others', share: m.split.wait / all, value: clock(m.split.wait), color: CAUTION },
+        { name: 'Queueing', share: m.split.wait / all, value: clock(m.split.wait), color: CAUTION },
       ]);
     }
     doc.heading(2, 'Exits');
@@ -276,14 +281,26 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   }
   const ms = result.mapStats;
   if (ms) {
-    doc.para(`${heads(ms.mustLeave ?? (result.totalPeople ?? 0) + ms.unreachablePopulation)} people have to leave. ${heads(result.evacuated / runs)} reach safety, ${heads(ms.unreachablePopulation)} have no open road out, ${heads(result.casualties / runs)} are caught before they reach safety and ${heads(result.remaining / runs)} are still on their way after 72 hours, when the simulation stops.`);
-    if ((ms.plannedOverflow ?? 0) >= 1 || (ms.farFromShelter ?? 0) >= 1) doc.para(`${heads(ms.plannedOverflow ?? 0)} of those who reach safety find every shelter full, and ${heads(ms.farFromShelter ?? 0)} have to drive more than four hours to a free place.`);
+    const leave = ms.mustLeave ?? (result.totalPeople ?? 0) + ms.unreachablePopulation, near = ms.localSafe ?? 0;
+    const fate: [string, number, boolean][] = [['Reach safety by road', result.evacuated / runs - near, false], ['Find a sound building near home', near, false], ['Still in the danger area when it arrives', result.casualties / runs, true], ['Cut off, every road blocked', ms.cutOff ?? 0, true], ['No open road from the start', ms.unreachablePopulation, true], ['Still on the road after 72 hours, when the simulation stops', ms.unfinished ?? 0, true]];
+    doc.heading(2, `What becomes of the ${roundPeople(leave)} people who have to leave home`);
+    doc.table([{ title: 'They', share: 5 }, { title: 'People', share: 2, align: 'right' }], fate.filter(([, v]) => v >= 1).map(([name, v, wrong]) => [name, wrong ? bad(roundPeople(v)) : roundPeople(v)]), { rowHeaders: true });
+    if ((ms.plannedOverflow ?? 0) >= 1 || (ms.farFromShelter ?? 0) >= 1) doc.para(`${[...((ms.plannedOverflow ?? 0) >= 1 ? [`${roundPeople(ms.plannedOverflow!)} of those who reach safety find every shelter full`] : []), ...((ms.farFromShelter ?? 0) >= 1 ? [`${roundPeople(ms.farFromShelter!)} have to drive more than four hours to a free place`] : [])].join(', and ')}.`);
+    doc.para('People who are hurt by the disaster itself, such as in a collapsing house, are not counted.');
     const used = ms.shelterLoads.filter((x) => x.load > 0).sort((a, b) => b.load - a.load).slice(0, 15);
     if (used.length) {
       doc.heading(2, 'Shelters used');
-      doc.table([{ title: 'Shelter', share: 5 }, { title: 'People', share: 2, align: 'right' }, { title: 'Room for', share: 2, align: 'right' }], used.map((x) => [x.name, Math.round(x.load).toLocaleString('en-IN'), Math.round(x.capacity).toLocaleString('en-IN')]), { rowHeaders: true });
+      doc.table([{ title: 'Shelter', share: 5 }, { title: 'People', share: 2, align: 'right' }, { title: 'Room for', share: 2, align: 'right' }], used.map((x) => [x.name, roundPeople(x.load), roundPeople(x.capacity)]), { rowHeaders: true });
     }
-    bars(doc, 'Busiest roads (one journey uses several, so these add up to more than 100%)', ms.edgeFlowShare.slice(0, 8).map((e) => ({ name: e.label, share: e.share, value: pct(e.share) })));
+    bars(doc, 'Busiest roads (one journey uses several, so these add up to more than 100%)', ms.edgeFlowShare.slice(0, 8).map((e) => ({ name: e.label.charAt(0).toUpperCase() + e.label.slice(1), share: e.share, value: pct(e.share) })));
+  }
+
+  if (input.tried?.length) {
+    doc.heading(2, 'What would change it');
+    doc.para(plan ? 'The same people again, with one thing changed at a time.' : 'The same disaster again, with one thing changed at a time.');
+    const lost = (v: number) => (plan ? heads(v) : roundPeople(v));
+    doc.table([{ title: 'Changed', share: 6 }, { title: plan ? 'Last person out' : '95 of 100 safe', share: 3, align: 'right' }, { title: plan ? 'Do not get out' : 'Still in danger', share: 3, align: 'right' }],
+      [['Nothing', time(result.p50), lost(input.tried[0]!.lostBefore)], ...input.tried.map((e): Inline[] => [e.label, time(e.afterS), e.lostAfter > e.lostBefore + 0.5 ? bad(lost(e.lostAfter)) : lost(e.lostAfter)])], { rowHeaders: true });
   }
 
   // ---- how ----
@@ -293,7 +310,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     doc.heading(2, 'What was assumed');
     const exits = exitLabels(plan);
     doc.list([
-      `The alarm sounds at ${plan.alarmTimeSeconds} s. Response: ${RESPONSE[plan.response ?? 'typical'] ?? plan.response}. People in a 20 m² room start after about ${roomReactionS(plan.response, 20).toFixed(1)} s and in a 400 m² room after about ${roomReactionS(plan.response, 400).toFixed(1)} s, each a little differently.${plan.hazards.length ? ` Those beside a danger start up to ${PRE_MOVEMENT.hazardLeadS} s sooner.` : ''} These times are an estimate, not a measurement; in recorded school drills people took 8 to 40 s.`,
+      `The alarm sounds at ${plan.alarmTimeSeconds} s. Response: ${RESPONSE[plan.response ?? 'typical'] ?? plan.response}. People in a 20 m² room start after about ${roomReactionS(plan.response, 20).toFixed(0)} s and in a 400 m² room after about ${roomReactionS(plan.response, 400).toFixed(0)} s, each a little differently.${plan.hazards.length ? ` Those beside a danger start up to ${PRE_MOVEMENT.hazardLeadS} s sooner.` : ''} These times are chosen to lie in the range of recorded school drills, 8 to 40 s; they were not measured in this building.`,
       `Walking speed on average: adults ${WALKING_SPEED.adultMean} m/s, children ${WALKING_SPEED.childMean} m/s, older adults ${WALKING_SPEED.elderlyMean} m/s, wheelchair users ${WALKING_SPEED.wheelchairMean} m/s.`,
       `A door passes at most ${DOOR.specificFlowDefault} people a second for each metre of width, with ${DOOR.boundaryLayerPerSide} m on each side not used (SFPE Handbook).`,
       'People walk to the exit that is quickest for them and may change to another when they see a queue. Nobody walks through walls, furniture or other people.',
@@ -311,7 +328,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     doc.para(`The simulation is compared with ${VV.cases.length} cases whose answer is known; it meets ${met}. The cases are listed in the app under Science.`);
   } else {
     doc.para(`The evacuation of the area was simulated ${result.runs} times on the device. The usual time is the middle one of those runs. The worst case is the time that only one run in twenty exceeds.`);
-    if (scenario) doc.para(`Scenario: ${title}.${input.dataTier ? ` Data: ${input.dataTier}.` : ''}`);
+    if (scenario) doc.para('Where people live comes from the Census of India 2011, spread evenly over each district. Heights, roads and rivers come from NOAA ETOPO1 and Natural Earth. The shelters are assumed.');
     doc.para('This is a model for planning and teaching, not a forecast. Follow the instructions of the local authorities.');
   }
 
@@ -320,7 +337,7 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   if (plan) doc.para('“Verify a report” under Plans compares a saved data file of this report with these checksums.');
   const man = result.manifest;
   doc.table([{ title: 'Item', share: 3 }, { title: 'Value', share: 6 }], [
-    ['App', `${APP.name} ${APP.version}, ${APP.modelVersion}`], ['Seed', String(input.seed)], ['Runs', String(result.runs)],
+    ['App', plan ? `${APP.name} ${APP.version}, ${APP.modelVersion}` : `${APP.name} ${APP.version}, regional model`], ['Seed', String(input.seed)], ['Runs', String(result.runs)],
     ...(fingerprint ? [['Plan fingerprint', fingerprint]] : []),
     ...(integrity ? [['Plan checksum', integrity.planChecksum], ['Figures checksum', integrity.summaryChecksum]] : []),
     ...(man ? [['Constants', man.constantsHash], ['Computed on', man.device]] : []),

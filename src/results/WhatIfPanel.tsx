@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { describeAction, evaluateWhatIf, generateFindings, type WhatIfOutcome } from '../ai/findings';
+import { evaluateWhatIf, type WhatIfOutcome } from '../ai/findings';
+import { analyseBuilding } from '../analysis/analyse';
 import { Modal, Num } from '../components/Modal';
 import { useApp } from '../store';
-import type { Finding, FindingAction, Plan, SimulationResult } from '../types';
+import type { Plan, SimulationResult } from '../types';
+import type { Change } from './experiments';
 import { Info } from '../help/Info';
 import { tourEvent } from '../tour/tour';
 
 function Delta({ before, after, unit = 's', lowerIsBetter = true, digits = 0 }: { before: number; after: number; unit?: string; lowerIsBetter?: boolean; digits?: number }) {
-  const d = after - before;
+  const d = Number(after.toFixed(digits)) - Number(before.toFixed(digits)); // so that it is the difference of the two figures shown
   const good = lowerIsBetter ? d < -1e-9 : d > 1e-9;
   const bad = lowerIsBetter ? d > 1e-9 : d < -1e-9;
   return (
@@ -21,19 +23,19 @@ function Delta({ before, after, unit = 's', lowerIsBetter = true, digits = 0 }: 
 
 const notOut = (r: SimulationResult): number => (r.casualties + r.remaining) / Math.max(1, r.runs);
 
-/** Paired before/after comparison: same seed, same run count, one change. */
+/** One change against the same people, seed and number of runs, in full, with the choice to keep it. */
 export function WhatIfPanel({
   plan,
   result,
-  actionable,
+  changes,
   onClose,
 }: {
   plan: Plan;
   result: SimulationResult;
-  actionable: Finding[];
+  changes: Change[];
   onClose: () => void;
 }) {
-  const [picked, setPicked] = useState<{ finding: Finding; action: FindingAction } | null>(null);
+  const [picked, setPicked] = useState<Change | null>(null);
   const [outcome, setOutcome] = useState<WhatIfOutcome | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
@@ -46,7 +48,7 @@ export function WhatIfPanel({
     setOutcome(null);
     setError('');
     setProgress(0);
-    evaluateWhatIf(plan, result, picked.action, (p) => token.current === mine && setProgress(p.completed / p.total))
+    evaluateWhatIf(picked.plan, result, plan.masterSeed, (p) => token.current === mine && setProgress(p.completed / p.total))
       .then((o) => { if (token.current !== mine) return; setOutcome(o); tourEvent('whatif-outcome'); })
       .catch((e: Error) => token.current === mine && setError(e.message));
     return () => {
@@ -57,31 +59,22 @@ export function WhatIfPanel({
 
   const keep = () => {
     if (!outcome) return;
-    const findings = generateFindings(outcome.after, outcome.plan, null);
+    const { findings } = analyseBuilding(outcome.plan, outcome.after);
     useApp.setState({ plan: { ...outcome.plan, updatedAt: Date.now() }, result: outcome.after, findings, analysis: null });
     onClose();
   };
 
+  const d = outcome && (notOut(outcome.before) % 1 || notOut(outcome.after) % 1) ? 1 : 0;
   return (
     <Modal title="What if…" onClose={onClose}>
-      {actionable.length === 0 ? <p className="muted">There is no change to test automatically here.</p> : null}
+      {changes.length === 0 ? <p className="muted">There is nothing to change here.</p> : null}
       <div className="field">
-          <label className="label" htmlFor="whatif-pick">Change to test</label> <Info topic="results.whatif" />
-          <select
-            id="whatif-pick"
-            value={picked ? actionable.findIndex((f) => f.id === picked.finding.id) : -1}
-            onChange={(e) => {
-              const f = actionable[Number(e.target.value)];
-              setPicked(f?.action ? { finding: f, action: f.action } : null);
-            }}
-          >
-            <option value={-1}>Choose a change…</option>
-            {actionable.map((f, i) => (
-              <option key={f.id} value={i}>{f.id.startsWith('try_') ? f.message : describeAction(f.action!, plan)}</option>
-            ))}
-          </select>
-        </div>
-      {picked ? <p><strong>{picked.finding.id.startsWith('try_') ? picked.finding.message : describeAction(picked.action, plan)}</strong></p> : null}
+        <div className="label-row"><label className="label" htmlFor="whatif-pick">Change to test</label><Info topic="results.whatif" /></div>
+        <select id="whatif-pick" value={picked?.id ?? ''} onChange={(e) => setPicked(changes.find((c) => c.id === e.target.value) ?? null)}>
+          <option value="">Choose a change…</option>
+          {changes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+      </div>
       {picked && !outcome && !error ? (
         <div>
           <div className="bar"><span style={{ width: `${Math.round(progress * 100)}%` }} /></div>
@@ -109,16 +102,16 @@ export function WhatIfPanel({
             </tr>
             <tr>
               <th scope="row">People who do not get out</th>
-              <td className="n"><Num v={notOut(outcome.before)} digits={1} /></td>
-              <td className="n"><Num v={notOut(outcome.after)} digits={1} /></td>
-              <td className="n"><Delta before={notOut(outcome.before)} after={notOut(outcome.after)} unit="" digits={1} /></td>
+              <td className="n"><Num v={notOut(outcome.before)} digits={d} /></td>
+              <td className="n"><Num v={notOut(outcome.after)} digits={d} /></td>
+              <td className="n"><Delta before={notOut(outcome.before)} after={notOut(outcome.after)} unit="" digits={d} /></td>
             </tr>
           </tbody>
         </table>
       ) : null}
       <div className="actions">
-        <button className="btn" onClick={onClose}>{outcome ? 'Revert' : 'Close'}</button>
-        <button className="btn primary" disabled={!outcome} onClick={keep} data-testid="keep-change">Keep change</button>
+        <button className="btn" onClick={onClose}>{outcome ? 'Leave it as it was' : 'Close'}</button>
+        <button className="btn primary" disabled={!outcome} onClick={keep} data-testid="keep-change">Keep this change</button>
       </div>
     </Modal>
   );

@@ -39,7 +39,7 @@ describe('maps as grids (RES-11)', () => {
     expect(g.cols).toBe(frame.cols);
     expect(g.cols * g.rows).toBe(field.length);
     expect(g.x0).toBe(frame.x0);
-    for (let i = 0; i < field.length; i++) expect(g.values[i]!).toBeCloseTo(field[i]!, 2);
+    for (let i = 0; i < field.length; i++) expect(Math.abs(g.values[i]! - field[i]!)).toBeLessThanOrEqual(0.005001); // the file holds two decimals
     expect(dec.decode(files[0]!.data)).toContain('person-s');
   });
 });

@@ -6,32 +6,27 @@ import { downloadText } from '../utils/download';
 import { LineBandChart, type LineSeries } from './charts';
 import { ReplayPanel } from './ReplayPanel';
 import { MapsPanel } from './MapsPanel';
-import { curvesCSV, resultJSON, resultTables, roomNames, seriesNames, tableCSV, trialsCSV, pedpyTrajectory, type Table } from './tables';
-import { replayInWorker } from '../engine/replay';
-import { mapGridsZip } from './mapGrids';
+import { resultTables, roomNames, seriesNames, tableCSV, type Table } from './tables';
 import { tourEvent } from '../tour/tour';
 import { Info } from '../help/Info';
 
-export type Tab = 'time' | 'replay' | 'doors' | 'maps' | 'tables' | 'export';
+export type Tab = 'time' | 'replay' | 'doors' | 'maps' | 'tables';
 export const TABS: { id: Tab; label: string }[] = [
-  { id: 'time', label: 'Over time' }, { id: 'replay', label: 'Replay' }, { id: 'doors', label: 'Doors' }, { id: 'maps', label: 'Maps' },
-  { id: 'tables', label: 'Tables' }, { id: 'export', label: 'Export' },
+  { id: 'time', label: 'Over time' }, { id: 'replay', label: 'Replay' }, { id: 'doors', label: 'Doors' }, { id: 'maps', label: 'Maps' }, { id: 'tables', label: 'Tables' },
 ];
 const GROUPS: { id: CurveGroup; label: string }[] = [
   { id: 'all', label: 'Everyone' }, { id: 'exit', label: 'By exit' }, { id: 'kind', label: 'By kind' }, { id: 'area', label: 'By area' }, { id: 'room', label: 'By room' },
 ];
 const MAX_SERIES = 8;
 
-const safeName = (s: string): string => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'plan';
-
-/** The results workspace (RES-01 to RES-06, RES-11): everything measured, at any level of detail. Buildings only. */
+/** The results workspace (RES-01 to RES-06, RES-11): the replay, the curves, the doors, the maps and every table. Buildings only. */
 export function Workspace({ plan, result, analysis }: { plan: Plan; result: SimulationResult; analysis: BuildingAnalysis | null }) {
   const [tab, setTab] = useState<Tab>('time');
   return (
     <section className="panel workspace" aria-label="Look closer" data-testid="workspace">
       <h2>Look closer</h2>
       <div className="tabs-row">
-        <div className="seg tabs" role="tablist" aria-label="Views">
+        <div className="choice tabs" role="tablist" aria-label="Views">
           {TABS.map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} onClick={() => { setTab(t.id); if (t.id === 'replay') tourEvent('replay'); }} data-testid={`tab-${t.id}`}>{t.label}</button>
           ))}
@@ -44,7 +39,6 @@ export function Workspace({ plan, result, analysis }: { plan: Plan; result: Simu
         {tab === 'maps' ? <MapsPanel plan={plan} result={result} /> : null}
         {tab === 'replay' ? <ReplayPanel plan={plan} result={result} /> : null}
         {tab === 'tables' ? <Tables tables={resultTables(plan, result, analysis)} /> : null}
-        {tab === 'export' ? <Export plan={plan} result={result} analysis={analysis} /> : null}
       </div>
     </section>
   );
@@ -75,9 +69,9 @@ function OverTime({ plan, result, analysis }: { plan: Plan; result: SimulationRe
   }));
   return (
     <div>
-      <div className="seg" role="group" aria-label="Which people">
+      <div className="with-check"><div className="choice" role="group" aria-label="Which people">
         {present.map((g) => <button key={g.id} className={`btn small ${group === g.id ? 'active' : ''}`} onClick={() => setGroup(g.id)} data-testid={`curve-${g.id}`}>{g.label}</button>)}
-        <label className="inline"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> as a share</label>
+        </div><label className="inline"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> as a share</label>
       </div>
       <LineBandChart
         title={`People out over time${group === 'all' ? '' : `, ${GROUPS.find((g) => g.id === group)!.label.toLowerCase()}`}`}
@@ -137,8 +131,8 @@ function SortableTable({ t }: { t: Table }) {
         <table className="data">
           <thead>
             <tr>
-              {t.columns.map((c) => (
-                <th key={c.key} scope="col" aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+              {t.columns.map((c, k) => (
+                <th key={c.key} className={k > 0 ? 'n' : undefined} scope="col" aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
                   <button className="th-sort" onClick={() => setSort((s) => ({ key: c.key, dir: s?.key === c.key && s.dir === 1 ? -1 : 1 }))}>
                     {c.title}{c.unit ? <span className="unit"> {c.unit}</span> : null}{sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
                   </button>
@@ -154,32 +148,6 @@ function SortableTable({ t }: { t: Table }) {
         </table>
       </div>
       {t.note ? <p className="muted chart-note">{t.note}</p> : null}
-    </div>
-  );
-}
-
-function Export({ plan, result, analysis }: { plan: Plan; result: SimulationResult; analysis: BuildingAnalysis | null }) {
-  const [busy, setBusy] = useState(false);
-  const base = safeName(plan.name);
-  const seed = result.manifest?.seed ?? plan.masterSeed;
-  const trajectories = async () => {
-    setBusy(true);
-    try {
-      const { trace } = await replayInWorker(plan, seed, 0).promise;
-      downloadText(`${base}-trial-1-trajectories.txt`, pedpyTrajectory(trace, { trial: 1, seed, plan: plan.name }), 'text/plain');
-    } finally { setBusy(false); }
-  };
-  return (
-    <div className="export-list">
-      <p>Everything here is the measured result. Files are made on this device; nothing is sent anywhere.</p>
-      <ul>
-        <li><button className="btn small" onClick={() => downloadText(`${base}-result.json`, resultJSON(result), 'application/json')} data-testid="export-json">Whole result (JSON)</button> every figure, map and per-trial value, with the reproducibility manifest.</li>
-        <li><button className="btn small" onClick={() => downloadText(`${base}-trials.csv`, trialsCSV(result, plan, roomNames(analysis)), 'text/csv')} data-testid="export-trials">Per-trial table (CSV)</button> one row per trial: its uncertain inputs and what came out.</li>
-        <li><button className="btn small" onClick={() => downloadText(`${base}-curves.csv`, curvesCSV(result, plan, roomNames(analysis)), 'text/csv')} data-testid="export-curves">People out over time (CSV)</button> every series, with the 5th, 50th and 95th percentile across trials.</li>
-        <li>{resultTables(plan, result, analysis).map((t) => <button key={t.id} className="btn small" onClick={() => downloadText(`${base}-${t.id}.csv`, tableCSV(t), 'text/csv')}>{t.title} (CSV)</button>)}</li>
-        {result.maps ? <li><button className="btn small" onClick={() => downloadText(`${base}-maps.zip`, mapGridsZip(plan, result), 'application/zip')} data-testid="export-maps">Every map as a grid (zip)</button> ESRI ASCII grids in plan metres, one per map, with a note of each map's unit and meaning; GIS and analysis tools read them.</li> : null}
-        <li><button className="btn small" disabled={busy} onClick={trajectories} data-testid="export-trajectories">{busy ? 'Re-running trial 1…' : 'Trajectories of trial 1 (PedPy text)'}</button> positions of every person over time, in the format PedPy's <code>load_trajectory_from_txt</code> reads.</li>
-      </ul>
     </div>
   );
 }

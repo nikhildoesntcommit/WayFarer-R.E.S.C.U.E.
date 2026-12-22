@@ -1,269 +1,201 @@
 /**
- * What the on-device model is given to write from. Each note is one thing this result shows: the facts, what follows from
- * them, and what can be done. What follows is worked out here, because a model small enough to run in a browser draws
- * false conclusions from bare figures (docs/design-decisions.md, W5). The notes themselves are never shown: without the
- * model the page has its measurements and nothing else.
+ * What the on-device model is given to write from. Each finding is a card: what was measured, what came out when one
+ * thing was changed and the same people were simulated again (results/experiments.ts), what follows from the two
+ * together, and what can be done. The comparison is made here, because a model small enough to run in a browser draws
+ * false conclusions from bare figures however they are put to it (docs/design-decisions.md, W5). The card has no
+ * sentences: how to explain it is the model's part, and nothing on the card is ever shown.
+ *
+ * What goes against expectation comes first: a wider door that saves nothing, a drill that only brings people to the
+ * queue sooner. What can be read off a chart anyway is no finding.
  */
 import { ACCESS, ANALYSIS } from '../constants';
+import type { Experiment } from '../results/experiments';
+import type { Measures } from '../results/measures';
 import type { MapScenario, Plan, SimulationResult } from '../types';
 import { sensitivity } from '../uq/sensitivity';
 import { trialTable } from '../uq/table';
-import { groupName } from './places';
-import { PACKED_AT, type Measures } from '../results/measures';
+import type { Card } from './examples';
 
 export interface Note {
   id: string;
-  /** stands above what the model writes */
+  /** which worked examples go with it (examples.ts) */
+  kind: string;
+  /** what it is about; stands above what the model writes */
   heading: string;
-  facts: string[];
-  /** what follows from the facts */
-  so: string;
-  advice: string;
-  /** larger is more important */
+  card: Card;
+  /** larger comes first */
   weight: number;
-  /** which figure goes with what, so that a write-up that swaps two of them is caught (write.ts) */
-  ties: [figure: string, withWhat: RegExp][];
 }
 
-export const noteText = (n: Note): string => [...n.facts, n.so, n.advice].filter(Boolean).join(' ');
+export const cardText = (c: Card): string => `Topic: ${c.topic}\n${c.data.map(([k, v]) => `${k}: ${v}`).join('\n')}\nshows: ${c.shows}\nto do: ${c.todo}`;
 
-export const secs = (s: number): string => {
-  const v = Math.round(Math.abs(s));
-  if (v < 120) return `${v} second${v === 1 ? '' : 's'}`;
-  const m = Math.floor(v / 60), r = v % 60;
-  return r ? `${m} min ${r} s` : `${m} minutes`;
-};
-const ppl = (n: number): string => { const v = Math.round(n); return `${v.toLocaleString('en-IN')} ${v === 1 ? 'person' : 'people'}`; };
-const list = (v: string[]): string => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} and ${v[v.length - 1]}`);
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-const metres = (v: number): string => `${(Math.round(v * 100) / 100).toString()} m`;
+/** Times as the model handles them best: one number and its unit. */
+export const span = (s: number): string => (Math.round(s) <= 300 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} minutes`);
+const num = (v: number): string => Math.round(v).toLocaleString('en-IN');
+const ppl = (v: number): string => `${num(v)} ${Math.round(v) === 1 ? 'person' : 'people'}`;
+const metres = (v: number): string => `${Math.round(v * 100) / 100} m`;
 
-const MOST = 5;
+/** Enough to say something of each kind, and not so many that nobody reads them. */
+const MOST = 4;
 
-export function notesFor(plan: Plan, result: SimulationResult, m: Measures): Note[] {
+export function notesFor(plan: Plan, result: SimulationResult, m: Measures, tried: Experiment[] = []): Note[] {
   const out: Note[] = [];
   const total = m.people;
   if (!m.adds || total <= 0) return out;
-  const full = (e: Measures['exits'][number]) => `${e.name} (${e.where})`;
-  const everyone = (name: string) => `the people in ${groupName(name)}`;
-  const num = (v: number) => String(Math.round(v));
-  const named = (name: string) => new RegExp((name.match(/[\p{L}\p{N}]+/gu) ?? ['.']).join('\\W+'), 'i');
+  const add = (id: string, kind: string, heading: string, weight: number, data: [string, string][], shows: string, todo: string): void => {
+    out.push({ id, kind, heading, weight, card: { topic: heading.toLowerCase(), data, shows, todo } });
+  };
   const s = m.split;
-  const waits = s ? s.wait >= s.walk && s.wait >= s.react : false;
-  const worstQueue = m.queues[0];
-  const hasFire = plan.hazards.some((h) => h.kind === 'fire_origin');
+  const get = (id: string): Experiment | undefined => tried.find((e) => e.id === id && Number.isFinite(e.beforeS) && Number.isFinite(e.afterS));
+  /** the part of the time a change saves */
+  const saved = (e: Experiment): number => (Math.round(e.beforeS) - Math.round(e.afterS)) / Math.max(1, e.beforeS);
+  const wider = get('wider'), both = get('both'), sooner = get('sooner'), fewer = get('fewer'), shut = tried.find((e) => e.id === 'shut'), reroute = get('reroute');
+  const doors = m.queues.filter((q) => q.doorId && q.widthM);
+  const door = doors[0], other = doors[1];
+  const next = m.queues.find((q) => q !== door && q.share >= 0.4 * (door?.share ?? 1));
+  const isExit = (id?: string) => m.exits.some((e) => e.id === id);
+  const doorName = door ? door.name : m.exits.find((e) => !e.blocked)?.name ?? 'the exit';
+  const start = plan.response === 'drilled' ? 'everyone sets off at once' : plan.response === 'slow' ? 'staff send people out at once' : 'a practised drill';
+  const now = (e: Experiment): [string, string] => ['now', span(e.beforeS)];
 
   // ---- somebody does not get out ----
   if (m.notOut >= 0.5) {
     const cut = m.cutOffAreas[0];
     const smoke = m.overcome >= m.noWayOut && m.overcome >= 0.5;
-    out.push({
-      id: 'left', heading: 'Who does not get out', weight: 1000,
-      facts: [`${num(m.notOut)} of the ${total.toLocaleString('en-IN')} people do not get out.`, ...(cut ? [`${cap(everyone(cut.name))} cannot reach any exit.`] : [])],
-      so: cut ? 'No door leads from there to a way out.' : smoke ? (hasFire ? 'The smoke and heat reach them before they reach a way out.' : 'The danger reaches them before they reach a way out.') : m.unfinished > m.noWayOut ? 'They are still on their way when the simulation ends.' : 'Their way out is closed while they are still inside.',
-      ties: [],
-      advice: cut ? 'Give that area a door that leads to an exit.' : smoke ? (plan.alarmTimeSeconds >= 10 ? 'Sound the alarm sooner.' : 'Make a way out that does not pass the danger.') : m.unfinished > m.noWayOut ? 'Give the simulation a longer time limit.' : 'Open a second way out for them.',
-    });
+    const late = sooner && sooner.lostAfter < 0.6 * sooner.lostBefore;
+    add('left', 'left', 'Who does not get out', 1000, [['do not get out', `${num(m.notOut)} of ${num(total)}`], ...(cut ? [['cannot reach an exit from', cut.name] as [string, string]] : []), ...(late ? [[start, num(sooner.lostAfter)] as [string, string]] : [])],
+      cut ? 'no door leads from there to a way out' : smoke ? (late ? 'the time before anyone moves costs lives' : 'the danger reaches them before they reach a way out') : m.unfinished > m.noWayOut ? 'they are still on their way when the simulation ends' : 'their way out is closed while they are inside',
+      cut ? `a door for ${cut.name}` : smoke ? (late || plan.alarmTimeSeconds >= 10 ? 'sound the alarm sooner' : 'a way out that does not pass the danger') : m.unfinished > m.noWayOut ? 'a longer time limit for the simulation' : 'a second way out for them');
   }
 
   // ---- fire against time ----
   const room = m.fire?.[0];
   if (room && Number.isFinite(room.lastS)) {
     const spare = room.smokeS - room.lastS;
-    const name = /^(A|The|An) /.test(room.room) ? room.room.toLowerCase() : room.room;
-    out.push({
-      id: 'smoke', heading: 'The smoke', weight: spare < 0 ? 900 : spare < 30 ? 300 : 35,
-      facts: [`In ${name} the smoke is down to head height after ${secs(room.smokeS)}.`, `The last person from there is out after ${secs(room.lastS)}.`],
-      so: spare < 0 ? 'The last people are still there when the smoke comes down, and have to breathe it.' : spare < 30 ? 'They get out just ahead of the smoke, so any delay puts them in it.' : 'They are out well before the smoke comes down.',
-      ties: [[num(room.smokeS), /smoke/i], [num(room.lastS), /person|people|out|leave/i]],
-      advice: spare < 30 ? 'Get that room out first, and fit a smoke alarm in it.' : 'Keep the door of that room free.',
-    });
+    add('smoke', 'smoke', 'The smoke', spare < 0 ? 900 : spare < 30 ? 300 : 35, [[`smoke at head height in ${room.room} after`, span(room.smokeS)], [`last person out of ${room.room} after`, span(room.lastS)]],
+      spare < 0 ? 'the last people have to breathe the smoke' : spare < 30 ? 'they get out just ahead of the smoke, any delay puts them in it' : 'they are out well before the smoke', spare < 30 ? 'empty that room first, a smoke alarm in it' : 'keep the door of that room free');
   }
 
-  // ---- what takes the time ----
-  if (s) {
-    const longest = waits ? 'wait' : s.walk >= s.react ? 'walk' : 'react';
-    out.push({
-      id: 'time', heading: 'Where the time goes', weight: 60,
-      facts: [`An average person spends ${secs(s.react)} getting ready, ${secs(s.walk)} walking and ${secs(s.wait)} waiting behind others.`],
-      so: longest === 'wait' ? 'Waiting takes the most time, so the doors decide how long this takes, not the distance.' : longest === 'walk' ? 'Walking takes the most time, so the distance to the exits decides how long this takes, not the doors.' : 'Getting ready takes the most time, so this depends on how quickly people react, not on the doors.',
-      ties: [[num(s.react), /ready|react|prepar|set(?:ting)? off/i], [num(s.walk), /walk/i], [num(s.wait), /wait|queue|behind/i]],
-      advice: longest === 'wait' ? `Shorten the queue${worstQueue ? ` at ${worstQueue.name}` : ''} first.` : longest === 'walk' ? 'Wider doors would not help much; a closer exit would.' : 'Practise the drill; wider doors would not help much.',
-    });
+  // ---- the door one would widen first, and what it is really worth ----
+  if (wider) {
+    const gain = saved(wider), gainBoth = both ? saved(both) : 0;
+    const slowStart = !!s && s.react > s.wait && s.react > s.walk;
+    if (both && other && gainBoth >= 0.05 && gainBoth >= 1.8 * Math.max(0.01, gain)) {
+      const side = isExit(door!.doorId) && isExit(other.doorId);
+      add('doors', side ? 'doorsSide' : 'doorsSeries', side ? 'Two exits' : 'Two doors', 140, [now(wider), [`${doorName} wider`, span(wider.afterS)], [`${doorName} and ${other.name} both wider`, span(both.afterS)]],
+        side ? 'each exit has its own queue, and the slower one decides when the last person is out' : 'the two doors are on the same way, so the queue moves from one to the next', side ? 'treat both exits alike' : 'widen both or neither');
+    } else if (gain < 0.05) {
+      add('doors', 'doorsVain', 'Wider doors', 120, [now(wider), [`${doorName} wider`, span(wider.afterS)], ...(slowStart ? [['people set off after', span(s!.react)] as [string, string]] : next ? [['next queue', next.name] as [string, string]] : [])],
+        slowStart ? 'the slow start costs the time, not the doors' : next ? `the queue only moves to ${next.name}` : 'the door is not what holds people up', slowStart ? 'a clear alarm and a drill, no building work' : `no money for ${doorName}, let the rooms leave in turn`);
+    } else if (gain >= 0.08 && (!sooner || gain > saved(sooner))) {
+      add('doors', 'doorsKey', 'The door that decides', 100, [now(wider), [`${doorName} wider`, span(wider.afterS)], ...(sooner ? [[start, span(sooner.afterS)] as [string, string]] : [])],
+        `${doorName} sets the pace for the whole building`, `${doorName} first, before anything else`);
+    }
   }
 
-  // ---- the longest queue ----
-  if (worstQueue && waits && s && s.wait >= 2) {
-    const q = worstQueue;
-    const inSeries = !m.exits.some((e) => e.id === q.doorId);
-    // the next door worth speaking of: one further along the same way, not another exit that merely has its own queue
-    const next = m.queues.slice(1).find((x) => x.doorId && m.exits.some((e) => e.id === x.doorId) === inSeries);
-    const half = Math.round(q.share * 100);
-    const atExit = m.exits.find((e) => e.id === q.doorId);
-    const name = atExit ? full(atExit) : q.name;
-    const two = !!next && !!q.widthM && next.share >= 0.5 * q.share;
-    out.push({
-      id: 'queue', heading: 'The longest queue', weight: 40 + s.wait * 1.5,
-      facts: [`${half}% of all the waiting is at ${name}${q.widthM ? `, which is ${metres(q.widthM)} wide` : ''}.`, ...(q.queued && q.queued >= 2 ? [`${ppl(q.queued)} stand in that queue.`] : []), ...(two ? [`There is a second queue at ${next!.name}.`] : [])],
-      so: 'People arrive there faster than it can let them through.',
-      ties: [[String(half), named(q.name)], ...(q.queued ? [[num(q.queued), /people|stand|queue/i] as [string, RegExp]] : [])],
-      advice: two ? `Widen both ${m.exits.find((e) => e.id === q.doorId)?.name ?? q.name} and ${next!.name}, because fixing only one just moves the queue to the other.` : q.widthM ? `Widen it to ${metres(q.widthM * ANALYSIS.widenFactor)}, or let the groups behind it leave one after another.` : 'Clear more space there, or let the groups behind it leave one after another.',
-    });
+  // ---- setting off sooner: a gift, or only an earlier place in the queue ----
+  if (sooner && s && m.notOut < 0.5) {
+    const gain = saved(sooner);
+    if (gain >= 0.1) add('start', 'start', 'Setting off', 95 + 60 * gain, [now(sooner), [start, span(sooner.afterS)], ...(wider && saved(wider) < gain ? [[`${doorName} wider`, span(wider.afterS)] as [string, string]] : [])],
+      s.react > s.wait ? 'most of the time is lost before anyone moves' : 'the seconds before anyone moves are worth more than building work', plan.response === 'slow' ? 'staff who go from room to room' : 'a drill, bags stay behind');
+    else if (s.wait > s.react) add('start', 'startVain', 'A quicker start', 70, [now(sooner), [start, span(sooner.afterS)], ['time in the queue', span(s.wait)]], 'whoever sets off sooner only joins the queue sooner', 'let the rooms leave in turn');
   }
 
-  // ---- how the exits share the crowd ----
-  const used = m.exits.filter((e) => !e.blocked), shut = m.exits.filter((e) => e.blocked);
-  if (shut.length > 0 && used.length > 0) {
-    out.push({
-      id: 'exits', heading: 'The blocked exit', weight: 150,
-      facts: [`${list(shut.map(full))} ${shut.length > 1 ? 'are' : 'is'} blocked in this test.`, `${cap(list(used.slice(0, 3).map((e) => `${ppl(e.people)} leave by ${full(e)}`)))}.`],
-      ties: used.slice(0, 3).map((e): [string, RegExp] => [num(e.people), named(e.name)]),
-      so: used.length === 1 ? `Everyone then depends on ${used[0]!.name}.` : 'The other exits have to take its people.',
-      advice: `Check ${list(shut.map((e) => e.name))} every morning, so that this stays a test.`,
-    });
-  } else if (used.length >= 2) {
-    const a = used[0]!, z = used[used.length - 1]!;
-    const each = used.slice(0, 3).map((e) => `${ppl(e.people)} leave by ${full(e)}`);
-    const uneven = a.share > 1.6 * z.share;
-    // nobody is sent anywhere while there is a danger on the plan: the empty exit may be empty because of it
-    const idle = plan.hazards.length === 0 && z.people >= 1 && uneven && z.waitS < 0.5 * a.waitS && a.waitS >= 3;
-    const mover = idle ? m.areas.find((g) => g.mainExit === a.name) : undefined;
-    out.push({
-      id: 'exits', heading: 'The exits', weight: idle ? 75 : uneven ? 45 : 30,
-      facts: [`${cap(list(each))}.`, ...(idle ? [`People wait ${secs(a.waitS)} at ${a.name} and ${secs(z.waitS)} at ${z.name}.`] : [])],
-      so: idle ? `${a.name} is crowded while ${z.name} has room to spare.` : uneven ? `${a.name} carries most of the crowd, so it is the one that must never be blocked.` : `They share the crowd evenly, so if one is blocked ${used.length === 2 ? 'the other has to take everyone' : 'the rest have to take its people'}.`,
-      ties: [...used.slice(0, 3).map((e): [string, RegExp] => [num(e.people), named(e.name)]), ...(idle ? [[num(a.waitS), named(a.name)], [num(z.waitS), named(z.name)]] as [string, RegExp][] : [])],
-      advice: idle && mover ? `Tell ${everyone(mover.name)} to leave by ${z.name}, and test it in a drill.` : idle ? `Put up a sign to ${z.name}.` : uneven ? `Check ${a.name} every morning.` : 'Keep every exit unlocked while people are inside.',
-    });
-  } else if (used.length === 1) {
-    const a = used[0]!;
-    out.push({
-      id: 'exits', heading: 'The only exit', weight: total > ANALYSIS.singleExitPeople ? 90 : 42,
-      facts: [`${full(a)} is the only way out for all ${total.toLocaleString('en-IN')} people.`],
-      ties: [],
-      so: 'If a fire starts beside it or it jams, nobody can leave.',
-      advice: total > ANALYSIS.singleExitPeople ? 'Plan a second exit, as far from this one as you can.' : 'Keep it clear at all times.',
-    });
+  // ---- how much crowd the building can take ----
+  if (fewer && m.notOut < 0.5) {
+    const gain = saved(fewer);
+    if (gain >= 0.12) add('crowd', 'crowd', 'How full it is', 60 + 100 * gain, [['now', `${span(fewer.beforeS)} with ${ppl(total)}`], ['a quarter fewer people', span(fewer.afterS)]],
+      m.packed >= Math.max(ANALYSIS.crushPeopleAttention, 0.05 * total) ? `the doors have too many people to pass at once, and ${num(m.packed)} of them are packed dangerously tight` : 'the doors have too many people to pass at once', m.areas.length > 1 ? 'let the groups leave in turn' : 'a limit on the number inside');
+    else if (gain < 0.03 && total >= 10) add('crowd', 'roomy', 'Room to spare', 40, [['now', `${span(fewer.beforeS)} with ${ppl(total)}`], ['a quarter fewer people', span(fewer.afterS)]], 'nobody is in anybody else’s way', 'no need to limit the numbers because of the exits');
   }
 
-  // ---- packed crowds ----
-  if (m.packed >= Math.max(ANALYSIS.crushPeopleAttention, 0.05 * total)) {
-    out.push({
-      id: 'crowd', heading: 'Crowding', weight: 50 + 100 * (m.packed / total),
-      facts: [`${ppl(m.packed)} are packed tighter than ${PACKED_AT} to a square metre${worstQueue ? `, mostly near ${worstQueue.name}` : ''}.`],
-      ties: [],
-      so: 'At that point people cannot move freely, and a fall can hurt many.',
-      advice: 'Let the groups leave one after another, so that fewer people arrive at once.',
-    });
+  // ---- losing a way out ----
+  const open = m.exits.filter((e) => !e.blocked), closed = m.exits.filter((e) => e.blocked);
+  const where = (e: Measures['exits'][number]): string => `${e.name} (${e.where.replace(/[“”]/g, '')})`;
+  if (closed.length > 0 && open.length > 0) add('exits', 'shut', 'The blocked exit', 150, [['blocked in this test', closed.map((e) => e.name).join(' and ')], ...open.slice(0, 2).map((e): [string, string] => [`people through ${e.name}`, num(e.people)])], open.length === 1 ? `${open[0]!.name} has to take them all` : 'the other exits have to take its people', `check ${closed[0]!.name} every morning`);
+  else if (shut && open.length >= 2) {
+    const a = open[0]!, z = open[1]!, trapped = shut.lostAfter - shut.lostBefore, worse = -saved(shut);
+    if (trapped >= 0.5) add('exits', 'loseTrap', 'Losing an exit', 180, [[`${a.name} blocked`, `${ppl(trapped)} do not get out`]], 'they have no second way', 'a second way out for them');
+    else if (worse >= 0.15) add('exits', 'lose', 'Losing an exit', 80 + 40 * Math.min(1.5, worse), [now(shut), [`${where(a)} blocked`, span(shut.afterS)], open.length === 2 ? [`people ${z.name} must pass`, num(total)] : [`people who use ${a.name}`, num(a.people)]],
+      open.length === 2 ? `the building leans on ${a.name}` : 'the other exits fill up', `one drill with ${a.name} closed, keep it clear`);
+    else add('exits', 'loseFine', 'Losing an exit', 45, [now(shut), [`${a.name} blocked`, span(shut.afterS)]], 'the other exits can take its people', 'show people every exit');
+  } else if (open.length === 1) {
+    const many = total > ANALYSIS.singleExitPeople;
+    add('exits', many ? 'only' : 'onlySmall', 'The only exit', many ? 130 : 60, [['ways out', `only ${open[0]!.name}`], ['people inside', num(total)]], many ? 'a fire beside it or a jammed lock traps everyone' : 'if it is not free, nobody can leave', many ? 'a second exit, far from the first' : 'nothing in front of it, ever');
   }
 
-  // ---- who is last ----
-  const [last, before] = m.areas;
+  // ---- sending a group another way ----
+  if (reroute) {
+    const gain = saved(reroute), [who, to] = reroute.label.split(' told to use ');
+    if (who && to && gain >= 0.04) add('route', 'route', 'A better route', 125 + 60 * gain, [now(reroute), [`${who} leaves by ${to}`, span(reroute.afterS)]], `${to} has room while the other exit is crowded`, `a sign from ${who} to ${to}`);
+    else if (who && to && gain < -0.05) add('route', 'routeBad', 'Another route', 75, [now(reroute), [`${who} leaves by ${to}`, span(reroute.afterS)]], `${to} is quiet but cannot take more`, 'leave the routes as they are');
+  }
+
+  // ---- who is last, and why ----
+  const last = m.areas[0], first = m.areas[m.areas.length - 1];
   const slowKind = m.kinds[0], otherKind = m.kinds[1];
   const chair = m.kinds.find((k) => /wheelchair/i.test(k.name));
-  if (slowKind && otherKind && slowKind.lastS - otherKind.lastS >= Math.max(5, 0.1 * m.usualS)) {
-    out.push({
-      id: 'last', heading: 'The last out', weight: 48,
-      facts: [`The last of the ${Math.round(slowKind.people)} ${slowKind.name.toLowerCase()} is out after ${secs(slowKind.lastS)}.`, `The last of the ${otherKind.name.toLowerCase()} is out after ${secs(otherKind.lastS)}.`],
-      ties: [[num(slowKind.lastS), named(slowKind.name.slice(0, -1))], [num(otherKind.lastS), named(otherKind.name.slice(0, -1))]],
-      so: slowKind.waitS > otherKind.waitS + 3 ? 'They are held up longer in the crowd.' : 'They walk more slowly.',
-      advice: 'Seat them nearest an exit and decide who helps them.',
-    });
-  } else if (last && before && m.areas.length > 1) {
-    const first = m.areas[m.areas.length - 1]!;
-    if (last.lastS - first.lastS >= Math.max(5, 0.15 * m.usualS)) {
-      // what really sets them apart, in an average person's time; only a clear difference counts as the reason (until
-      // 20 December 2026 whatever was not waiting was called distance, even for a room with an exit in its own wall)
-      const gaps = ([['wait', last.waitS - first.waitS], ['walk', last.walkS - first.walkS], ['react', last.reactS - first.reactS]] as const).filter(([, d]) => d > 3).sort((x, y) => y[1] - x[1]);
-      const why = gaps[0]?.[0];
-      out.push({
-        id: 'last', heading: 'The last out', weight: 38,
-        facts: [`${cap(everyone(last.name))} are the last out, after ${secs(last.lastS)}.`, `${cap(everyone(first.name))} are out after ${secs(first.lastS)}.`],
-        ties: [[num(last.lastS), named(last.name)], [num(first.lastS), named(first.name)]],
-        so: why === 'wait' ? `${cap(everyone(last.name))} spend longer waiting behind others.` : why === 'walk' ? `${cap(everyone(last.name))} have farther to go.` : why === 'react' ? `${cap(everyone(last.name))} take longer to set off.` : 'It is the slowest person there who makes the difference.',
-        advice: why === 'wait' ? 'Let them set off first in the drill.' : why === 'walk' ? 'Make sure their route is clear.' : why === 'react' ? 'Make sure the alarm is heard there.' : 'Decide who helps the slowest people there.',
-      });
-    }
+  const narrow = open.filter((e) => e.tooNarrow);
+  if (chair && Number.isFinite(chair.lastS) && narrow[0]) add('chair', 'chair', 'Wheelchair users', 110, [[`last of the ${num(chair.people)} wheelchair users out after`, span(chair.lastS)], [`${narrow[0].name} is`, `${metres(narrow[0].widthM)} wide`], ['a wheelchair needs', metres(ACCESS.wheelchairClearWidthM)]], 'they cannot use every exit', `widen ${narrow[0].name}, a helper for each`);
+  if (last && first && last !== first && last.lastS - first.lastS >= Math.max(5, 0.12 * m.usualS)) {
+    const why = ([['wait', last.waitS - first.waitS], ['walk', last.walkS - first.walkS], ['react', last.reactS - first.reactS]] as const).filter(([, d]) => d > 3).sort((x, y) => y[1] - x[1])[0]?.[0];
+    const both2: [string, string][] = [[`${last.name} empty after`, span(last.lastS)], [`${first.name} empty after`, span(first.lastS)]];
+    if (why === 'wait') add('last', 'lastWait', 'The last ones out', 58, [...both2, [`queueing, each person from ${last.name}`, span(last.waitS)]], 'they reach the queue when it is longest', `let ${last.name} leave first`);
+    else if (why === 'walk') add('last', 'lastWalk', 'The last ones out', 58, [...both2, [`walk, each person from ${last.name}`, span(last.walkS)]], 'distance decides it, no door can change that', 'keep their way clear, warn them first');
+    else if (why === 'react') add('last', 'lastReact', 'The last ones out', 58, [...both2, [`setting off, each person in ${last.name}`, span(last.reactS)]], 'they start late, they are not farther away', `check that the alarm is heard in ${last.name}`);
+  } else if (slowKind && otherKind && slowKind.lastS - otherKind.lastS >= Math.max(5, 0.1 * m.usualS)) {
+    add('last', 'kind', 'Who is slowest', 48, [[`last of the ${num(slowKind.people)} ${slowKind.name.toLowerCase()} out after`, span(slowKind.lastS)], [`last of the ${otherKind.name.toLowerCase()} out after`, span(otherKind.lastS)]], slowKind.waitS > otherKind.waitS + 3 ? 'they are held up longer in the crowd' : 'they walk more slowly', 'places near an exit, a helper for each');
   }
 
-  // ---- wheelchair users: never left out, also when somebody else is last ----
-  const narrow = m.exits.filter((e) => e.tooNarrow && !e.blocked);
-  if (chair && Number.isFinite(chair.lastS) && !(out.some((n) => n.id === 'last') && slowKind === chair && chair.lastS - (otherKind?.lastS ?? 0) >= Math.max(5, 0.1 * m.usualS))) {
-    const many = Math.round(chair.people) !== 1;
-    out.push({
-      id: 'chair', heading: 'Wheelchair users', weight: narrow.length ? 110 : 55,
-      facts: [many ? `The last of the ${Math.round(chair.people)} wheelchair users is out after ${secs(chair.lastS)}.` : `The wheelchair user is out after ${secs(chair.lastS)}.`, ...(narrow[0] ? [`${full(narrow[0])} is ${metres(narrow[0].widthM)} wide, and a wheelchair needs ${metres(ACCESS.wheelchairClearWidthM)}.`] : [])],
-      ties: [[num(chair.lastS), /wheelchair/i]],
-      so: narrow.length ? 'They cannot use every exit.' : 'In a tight crowd they cannot squeeze past others.',
-      advice: narrow.length ? `Widen ${narrow[0]!.name}, and decide who helps them.` : 'Keep them close to an exit, and decide who helps them.',
-    });
+  // ---- the target, and the slow day ----
+  const data: [string, string][] = [['usual', span(m.usualS)], ['a slow day', span(m.worstS)]];
+  if (m.targetS !== undefined && m.worstS > m.targetS && m.notOut < 0.5) add('worst', 'target', 'Your target', 200, [['your target', span(m.targetS)], ...data], m.usualS > m.targetS ? 'the target is missed even on a usual day' : 'the target is only met when all goes well', 'plan for the slow day');
+  else if (Number.isFinite(m.worstS) && m.notOut < 0.5 && m.worstS >= 1.12 * m.usualS) {
+    let cause: string | null = null, todo = '';
+    try {
+      const t = trialTable(result), b = t ? sensitivity(t)?.bars[0] : undefined;
+      if (b && b.share >= 0.25) [cause, todo] = b.input === 'preMovement' ? ['the difference is people who take long to set off', 'practise until setting off is a habit'] : b.input === 'speed' ? ['the difference is people who walk slowly', 'staff who keep people moving'] : b.input === 'doorFlow' ? ['the difference is how quickly people get through the doors', 'open every door fully, no bags beside them'] : ['the difference is people who leave gaps in the queue', 'staff who keep the queue moving'];
+    } catch { /* too few runs to say why */ }
+    if (cause) add('worst', 'slow', 'A slow day', 50 + 80 * Math.min(1, m.worstS / m.usualS - 1), data, cause, todo);
   }
 
-  // ---- the worst case: always there ----
-  const t = trialTable(result);
-  let cause: { so: string; advice: string } = { so: 'The difference comes from where people happen to be standing and who reaches a door first.', advice: 'Plan for the worst case, not the usual time.' };
-  try {
-    const b = t ? sensitivity(t)?.bars[0] : undefined;
-    if (b && b.share >= 0.2) {
-      cause = b.input === 'preMovement' ? { so: 'The main reason is people being slow to react.', advice: 'Practise the drill, so that people set off at once.' }
-        : b.input === 'speed' ? { so: 'The main reason is people walking slowly.', advice: 'Keep the routes clear, and ask staff to keep people moving.' }
-          : b.input === 'doorFlow' ? { so: 'The main reason is doors letting people through slowly.', advice: 'Make sure every door opens fully, and keep bags away from them.' }
-            : { so: 'The main reason is people leaving big gaps in the queue.', advice: 'Ask staff to keep the queue moving.' };
-    }
-  } catch { /* too few runs to say why */ }
-  if (Number.isFinite(m.worstS) && m.notOut < 0.5 * total) {
-    const over = m.targetS !== undefined && m.worstS > m.targetS;
-    out.push({
-      id: 'worst', heading: 'The worst case', weight: over ? 200 : 0,
-      ties: [[num(m.usualS), /usual|normal|most/i], [num(m.worstS), /worst/i]],
-      facts: [`Usually ${m.notOut >= 0.5 ? 'the last person' : 'everyone'} is out after ${secs(m.usualS)}. In the worst case it takes ${secs(m.worstS)}.`, ...(over ? [`Your target is ${secs(m.targetS!)}.`] : [])],
-      so: `${over ? 'The worst case misses the target. ' : ''}${cause.so}`, advice: cause.advice,
-    });
-  }
-
-  // the first few say nearly everything; the worst case closes the list
-  const worst = out.find((n) => n.id === 'worst');
-  const rest = out.filter((n) => n !== worst).sort((a, b) => b.weight - a.weight).slice(0, worst ? MOST - 1 : MOST);
-  return worst ? [...rest, worst] : rest;
+  return out.sort((a, b) => b.weight - a.weight).slice(0, MOST);
 }
 
 /** The same for a cyclone, a flood or an earthquake on the map. */
-export function regionNotes(result: SimulationResult, scenario: MapScenario | null): Note[] {
+export function regionNotes(result: SimulationResult, scenario: MapScenario | null, tried: Experiment[] = []): Note[] {
   const ms = result.mapStats;
   const moving = result.totalPeople ?? 0;
   if (!ms || moving <= 0) return [];
-  // the same figures the page gives: everybody who has to leave, and then what becomes of them
-  const total = ms.mustLeave ?? moving + ms.unreachablePopulation;
+  const leave = ms.mustLeave ?? moving + ms.unreachablePopulation;
   const out: Note[] = [];
+  const add = (id: string, kind: string, heading: string, weight: number, data: [string, string][], shows: string, todo: string): void => {
+    out.push({ id, kind, heading, weight, card: { topic: heading.toLowerCase(), data, shows, todo } });
+  };
   const hours = (s: number) => `${(s / 3600).toFixed(1)} hours`;
-  const n = (v: number) => Math.round(v).toLocaleString('en-IN');
-  const runs = Math.max(1, result.runs);
-  const caught = result.casualties / runs, safe = result.evacuated / runs, unfinished = result.remaining / runs;
-  const early = scenario?.disasterKind === 'earthquake' ? 'Decide the meeting places before it happens.' : 'Send the warning as early as you can.';
-  const figure = (v: number) => String(Math.round(v));
-  out.push(unfinished >= 1 ? {
-    id: 'time', heading: 'How long it takes', weight: 1,
-    facts: [`${n(total)} people have to leave, and ${n(safe)} of them reach safety within 72 hours.`, `${n(unfinished)} people are still on their way when the 72 hours end.`],
-    ties: [[figure(total), /have to|leave|must/i], [figure(safe), /safe/i], [figure(unfinished), /still|way|end/i]],
-    so: 'There are more people than the roads can carry in that time.', advice: early,
-  } : {
-    id: 'time', heading: 'How long it takes', weight: 1,
-    facts: [`${n(total)} people have to leave, and ${n(safe)} of them reach safety.`, `Usually the last of those is clear after ${hours(result.p50)}, and after ${hours(result.p95)} in the worst case.`],
-    ties: [[figure(total), /have to|leave|must/i], [figure(safe), /safe/i]],
-    so: 'The last people to set off decide how long it takes.', advice: early,
-  });
-  if (ms.unreachablePopulation >= 1) out.push({
-    id: 'noroad', heading: 'Who has no road out', weight: 1,
-    facts: [`${n(ms.unreachablePopulation)} of the ${n(total)} people have no open road out.`],
-    ties: [[figure(ms.unreachablePopulation), /road|way out|cut off/i]],
-    so: 'No warning can get them out by road.', advice: 'Bring them shelter where they are, or send boats and helicopters.',
-  });
-  if (caught >= 1) out.push({ id: 'caught', heading: 'Who is caught', weight: 1, facts: [`${n(caught)} people are caught by the danger before they reach safety.`], ties: [], so: 'They set off too late or had too far to go.', advice: 'Warn the farthest places first.' });
-  const road = ms.edgeFlowShare[0];
-  if (road && road.share >= 0.1) out.push({ id: 'road', heading: 'The busiest road', weight: 1, facts: [`${Math.round(road.share * 100)}% of the people on the move use ${road.label}.`], ties: [], so: 'If that road is cut, all of them need another way.', advice: 'Keep it clear, and plan a second road.' });
-  const full = ms.shelterLoads.filter((x) => x.capacity > 0 && x.load >= 0.99 * x.capacity).sort((a, b) => b.capacity - a.capacity);
+  const caught = result.casualties / Math.max(1, result.runs);
+  const quake = scenario?.disasterKind === 'earthquake';
+  const get = (id: string) => tried.find((e) => e.id === id && Number.isFinite(e.afterS));
+  const sooner = get('sooner'), later = get('later'), roads = get('roads');
+  const round = (v: number): string => ppl(v >= 100_000 ? Math.round(v / 1000) * 1000 : v >= 1000 ? Math.round(v / 100) * 100 : v);
+
+  if (!quake && sooner && later && (caught >= 100 || later.lostAfter >= 1000)) add('caught', 'wait', 'The price of waiting', 200, [['still in danger when it arrives', caught < 1 ? 'nobody' : round(caught)], ['if people wait twice as long', round(later.lostAfter)], ...(sooner.lostAfter < 0.8 * caught ? [['if they leave twice as soon', sooner.lostAfter < 1 ? 'nobody' : round(sooner.lostAfter)] as [string, string]] : [])], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning');
+  if (sooner && roads) {
+    const start = 1 - sooner.afterS / sooner.beforeS, wide = 1 - roads.afterS / roads.beforeS;
+    const data: [string, string][] = [['now', hours(sooner.beforeS)], ['people set off twice as quickly', hours(sooner.afterS)], ['roads carry twice the traffic', wide < 0.02 ? 'no difference' : hours(roads.afterS)]];
+    if (start >= wide) add('time', quake ? 'meet' : 'early', 'What decides the time', 150, data, 'the hours before people set off matter more than the roads', quake ? 'meeting places and routes agreed with every ward' : 'warnings that reach every home');
+    else add('time', 'roads', 'What decides the time', 150, data, 'the roads are full, an early start only starts the jam earlier', 'both sides of the main roads out of the area');
+  }
+  const of = (n: number): string => `${round(n).replace(/ .*/, '')} of ${round(leave)}`; // one figure and its whole: apart, the model mixed them up
+  if ((ms.cutOff ?? 0) >= 100) add('cutoff', 'cutoff', 'People who are cut off', 140, [['cut off by blocked roads', of(ms.cutOff!)]], 'nobody can drive to them, no shelter helps them', 'tents, water and first aid in every ward');
+  if (ms.unreachablePopulation >= 100) add('noroad', 'noroad', 'People without a road', 110, [['no open road out', of(ms.unreachablePopulation)]], 'a warning alone cannot get them out', 'boats, or shelter where they are');
+  const local = ms.localPeople ?? 0;
+  if (local >= 0.25 * leave) add('local', 'local', 'Shelter close to home', 90, [['only need a sound building nearby', `${Math.round((100 * local) / leave)}% of those who must leave`]], 'they never use the main roads', 'check which schools and halls would stand');
+  const full = ms.shelterLoads.filter((x) => x.capacity > 0 && x.load >= 0.98 * x.capacity).sort((a, b) => b.capacity - a.capacity)[0];
   const none = ms.plannedOverflow ?? 0, far = ms.farFromShelter ?? 0;
-  if (none >= 1) out.push({ id: 'shelter', heading: 'The shelters', weight: 1, facts: [`${n(none)} people reach safety and find every shelter full.`], ties: [], so: 'There are not enough shelter places.', advice: 'Open more shelters outside the danger.' });
-  else if (full[0]) out.push({ id: 'shelter', heading: 'The shelters', weight: 1, facts: [`${full[0].name} fills up with ${n(full[0].load)} people.`, ...(far >= 1 ? [`${n(far)} people have to drive more than 4 hours to a free place.`] : [])], ties: [[figure(full[0].load), new RegExp(full[0].name.split(' ')[0]!, 'i')], ...(far >= 1 ? [[figure(far), /drive|hours|place/i]] as [string, RegExp][] : [])], so: 'Those who come later have to go on to the next town.', advice: `Open another shelter near ${full[0].name}.` });
-  return out;
+  if (none >= 100) add('shelter', 'shelterNone', 'The shelters', 130, [['find every shelter full', round(none)]], 'there are not enough places', 'more shelters outside the danger');
+  else if (full) add('shelter', 'shelterFull', 'The shelters', 85, [[`people in ${full.name}`, `${num(full.load)}, every place taken`], ...(far >= 100 ? [['more than 4 hours from a free place', round(far)] as [string, string]] : [])], 'there are places enough, but not where people arrive', `more places near ${full.name}`);
+  const road = ms.edgeFlowShare[0];
+  if (road && road.share >= 0.1) add('road', 'road', 'The busiest road', 60 + 100 * road.share, [[`${road.label} carries`, `${Math.round(road.share * 100)}% of the people on the move`]], 'if it is cut, all of them need another way', 'keep it clear, plan a second road');
+  return out.sort((a, b) => b.weight - a.weight).slice(0, MOST);
 }

@@ -3,6 +3,7 @@ import { APP, MAP } from '../constants';
 import type { Passage } from '../insights/useInsights';
 import { WRITER } from '../insights/write';
 import { planFileText } from '../model/load';
+import type { Experiment } from '../results/experiments';
 import type { Measures } from '../results/measures';
 import type { Finding, MapScenario, Plan, SimulationResult } from '../types';
 import { integrityOf } from './integrity';
@@ -44,7 +45,7 @@ export function reportSummary(result: SimulationResult): unknown {
 /** Machine-readable copy: the inputs and the numbers, no raw per-person arrays, with its integrity record (REP-04). */
 export function reportJSON(args: {
   plan: Plan | null; scenario: MapScenario | null; result: SimulationResult; seed: number; findings?: Finding[];
-  analysis?: BuildingAnalysis | null; measures?: Measures | null; passages?: Passage[]; dataTier?: string; now?: Date;
+  analysis?: BuildingAnalysis | null; measures?: Measures | null; passages?: Passage[]; tried?: Experiment[]; dataTier?: string; now?: Date;
 }): string {
   const { result, plan } = args;
   const stored = reportSummary(result);
@@ -64,6 +65,7 @@ export function reportJSON(args: {
       usualTimeS: result.p50,
       worstCaseS: result.p95,
       measures,
+      changesTried: args.tried?.length ? args.tried : undefined,
       indicators: args.analysis?.indicators,
       insights: args.passages?.length ? { writtenBy: WRITER.modelId, passages: args.passages } : undefined,
       findings: args.findings,

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { CONTOUR } from '../constants';
 import { motionReduced } from '../settings';
-import { COLOURS, framePoints, label, labelSpace, renderPlan, rgba, scaleBar } from '../draw/render';
+import { COLOURS, framePoints, label, renderPlan, rgba, scaleBar } from '../draw/render';
 import type { Plan, SimulationResult } from '../types';
 import { boundingBox } from '../utils/geo';
-import { chainSegments, contourSegments, labelAnchor } from '../utils/contour';
+import { chainSegments, contourSegments } from '../utils/contour';
 import { useViewMode, View3D, ViewSwitch } from '../view3d/View3D';
 
 const UP = 3; // bilinear upsampling of the band fill
@@ -37,6 +37,9 @@ function bandRgba(band: number): [number, number, number, number] {
   const n = parseInt(COLOURS.vermillion.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255, Math.round(a * 255)];
 }
+
+/** the levels named in the key: every second one is enough to read the rest by */
+const KEY = CONTOUR.densityLevels.filter((_, i, a) => i % 2 === (a.length - 1) % 2);
 
 export function ContourMap({ plan, result }: { plan: Plan; result: SimulationResult }) {
   const canvas = useRef<PlanCanvasHandle>(null);
@@ -146,13 +149,10 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
       ctx.drawImage(model.off, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
     }
 
-    // isolines + labels; the bottleneck's name comes first, and no contour figure is written over it
-    const space = labelSpace(g);
-    const slow = result.bottleneckCell && (result.bottleneckSeconds ?? 0) > 0 ? { at: toWorld(result.bottleneckCell.col, result.bottleneckCell.row), text: `Bottleneck ${Math.round(result.bottleneckSeconds ?? 0)} s` } : null;
-    if (slow) { const s = g.w2s(slow.at); space.hold(slow.text, 11, { x: s.x, y: s.y - 18 }); space.hold('000', 14, s); }
-    if (result.casualtyHotspot) { const s = g.w2s(result.casualtyHotspot); space.hold('Casualties', 11, { x: s.x, y: s.y + 18 }); }
+    // isolines; what a tint stands for is in the key below the map
+    const slow = result.bottleneckCell && (result.bottleneckSeconds ?? 0) >= 2 ? { at: toWorld(result.bottleneckCell.col, result.bottleneckCell.row), text: `Longest wait, ${Math.round(result.bottleneckSeconds ?? 0)} s` } : null;
     ctx.lineWidth = 1;
-    model.lines.forEach(({ level, chains }, li) => {
+    model.lines.forEach(({ chains }, li) => {
       if (li >= visibleLevels) return;
       ctx.strokeStyle = rgba(COLOURS.vermillion, CONTOUR.lineOpacity);
       for (const ch of chains) {
@@ -163,12 +163,6 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
           else ctx.lineTo(s.x, s.y);
         });
         ctx.stroke();
-      }
-      const longest = chains.reduce<[number, number][] | null>((b, c) => (!b || c.length > b.length ? c : b), null);
-      if (longest && longest.length >= 8) {
-        const n = longest.length;
-        const places = [labelAnchor(longest), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const [x, y] = longest[Math.floor((k / 8) * n)]!; return { x, y }; })];
-        space.put(level.toFixed(1), places.map((p) => g.w2s(toWorld(p.x, p.y))), { colour: COLOURS.vermillion, size: 10 });
       }
     });
 
@@ -201,12 +195,13 @@ export function ContourMap({ plan, result }: { plan: Plan; result: SimulationRes
   const flat = <PlanCanvas ref={canvas} paint={paint} initialFit={framePoints(plan)} cursor="grab" panMode ariaLabel="Peak crowd density, persons per square metre" />;
   return (
     <figure className="contour-box" aria-label="Crowd density map">
-      <div className="panel-head"><span className="label">Crowd density</span><ViewSwitch mode={view} onChange={setView} testId="results-view" /></div>
+      <div className="panel-head"><h3>Where it gets crowded</h3><ViewSwitch mode={view} onChange={setView} testId="results-view" /></div>
       {view === '3d' ? <View3D plan={plan} overlay={overlay} ariaLabel="The building in 3-D with the crowd density on the floor" fallback={flat} /> : flat}
-      <figcaption className="label">
-        Highest crowding at each spot, in people per m².
+      <figcaption className="fact-note">
+        The tightest it gets at each spot.
         {view === '3d' ? <span data-testid="view3d-key"> Yellow lines are the ways out.{plan.hazards.some((h) => h.kind === 'fire_origin') ? ` Smoke is drawn as it stands after ${Math.round(result.p50)} s.` : ''}</span> : null}
       </figcaption>
+      <ul className="band-key" aria-label="People per square metre">{KEY.map((lv) => <li key={lv}><i style={{ background: `rgba(${bandRgba(CONTOUR.densityLevels.indexOf(lv as never) + 1).map((v, k) => (k === 3 ? v / 255 : v)).join(',')})` }} />{lv}</li>)}<li>people per m²</li></ul>
     </figure>
   );
 }

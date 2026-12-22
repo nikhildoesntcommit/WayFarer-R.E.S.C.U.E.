@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyseBuilding } from '../../analysis/analyse';
-import { makeRoomPlan } from '../../engine/__tests__/helpers';
+import { makeRoomPlan } from '../../engine/vv/rooms';
 import { runMonteCarloSync } from '../../engine/pipeline';
 import { reportJSON } from '../generator';
 import { measuresOf } from '../../results/measures';

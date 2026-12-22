@@ -2,19 +2,21 @@
  * The on-device language model writes the insights. It is an ordinary small model (Qwen 2.5, 0.5 billion parameters, a
  * download of about 280 MB), run in the browser; nothing about the building leaves the device.
  *
- * What it is and is not trusted with was settled by trying it (20 December 2026). Given the raw results, every model small
- * enough to run here copied the figures and drew false conclusions from them. Given one subject at a time with what follows
- * from the figures already worked out (notes.ts), this one writes it up faithfully. `problemWith` compares each passage
- * with its note before anything is shown. A passage that fails is tried again, and then left out: the page still has every
- * measurement, and nothing that reads like a filled-in form takes its place.
+ * What it can and cannot do was settled by trying it (20 and 21 December 2026). Given the results in any form and asked
+ * what they mean, it copies figures and draws false conclusions from them, also with worked examples, with a step of
+ * thinking first, or with the beginning of the answer written for it. Given a card with one finding, its cause and effect worked
+ * out (notes.ts), and examples of the same kind of argument (examples.ts), it explains it well and in words of its own.
+ * Given the finding in sentences it only repeats them. A passage with a number that was never measured is not shown, and is
+ * tried again; otherwise it may put things its own way.
  *
  * It has to run on an iPhone, which decides the size. Qwen 3.5 (0.8B), used on 20 and 21 December 2026, wrote better but
  * took up to 2.3 GB of graphics memory on the results page, and an iPhone closed it. This one takes up to 1 GB (both measured
- * in WebKit on a Mac), and 19 of 23 of its passages on five of the examples said what their notes say.
+ * in WebKit on a Mac).
  */
-import { noteText, type Note } from './notes';
+import { EXAMPLES, type Card } from './examples';
+import { cardText, type Note } from './notes';
 
-export const WRITER = { modelId: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen 2.5', maxTokens: 170, downloadMB: 280, /** tokens: a note with its examples is under 1,000 */ context: 2048 } as const;
+export const WRITER = { modelId: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen 2.5', maxTokens: 170, downloadMB: 280, /** tokens: a card with its examples is under 1,000 */ context: 2048 } as const;
 /** Where the model library keeps the model. */
 const MODEL_CACHE = 'webllm/model';
 /** Where this app's own download of 20 and 21 December 2026 kept unfinished parts. */
@@ -22,132 +24,130 @@ const PIECES_CACHE = 'wayfarer-ai-pieces';
 
 export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
 
-const SYSTEM = 'You are a fire safety adviser talking to the person who runs a building. You get a note about one thing a simulation of their building showed. Say it in your own words, in two to four short, natural sentences, as you would to their face. Start with what matters most and end with what to do. Speak to them as "you". Keep every number, every name and what each number means exactly as in the note. Add nothing that is not in the note.';
+const SYSTEM = 'You are a fire safety adviser talking to the person who runs a place. You get a card with what a simulation of it showed. Explain it to them in two to four natural sentences: what is going on, why, and what to do. Speak to them as "you". Use the numbers and names on the card, and no others.';
 
-const SHOTS: [string, string][] = [
-  ['An average person spends 4 seconds getting ready, 31 seconds walking and 9 seconds waiting behind others. Walking takes the most time, so the distance to the exits decides how long this takes, not the doors. Wider doors would not help much; a closer exit would.',
-    'It is the distance that slows you down here, not the doors. An average person spends 31 seconds walking, against 4 seconds getting ready and 9 seconds waiting behind others. Wider doors would not help much, so if you ever add something, make it a closer exit.'],
-  ['45 people leave by Exit D (beside Kitchen 1) and 12 people leave by Exit C (on the left). People wait 14 seconds at Exit D and 2 seconds at Exit C. Exit D is crowded while Exit C has room to spare. Tell the people in Kitchen 2 to leave by Exit C, and test it in a drill.',
-    'Exit C on the left has room to spare: only 12 people leave that way, and they wait 2 seconds. Exit D beside Kitchen 1 is crowded, with 45 people and a wait of 14 seconds. Ask the people in Kitchen 2 to leave by Exit C, and test it in a drill.'],
-  ['The last of the 20 children is out after 48 seconds. The last of the adults is out after 35 seconds. They walk more slowly. Seat them nearest an exit and decide who helps them.',
-    'The children are the last to get out, after 48 seconds. The last of the adults is out after 35 seconds. The children walk more slowly, so seat them nearest an exit and decide now who helps them.'],
-];
+/** The examples of the same kind come last, nearest to the question; one of another kind before them shows that the argument changes with the card. */
+export function examplesFor(n: Note, seed = 0): { card: Card; say: string }[] {
+  const own = EXAMPLES[n.kind] ?? [];
+  const others = Object.entries(EXAMPLES).filter(([k]) => k !== n.kind).map(([, v]) => v[0]!);
+  const region = REGION.has(n.kind);
+  const pool = others.filter((_, k) => REGION.has(Object.keys(EXAMPLES).filter((x) => x !== n.kind)[k]!) === region);
+  const turn = seed % Math.max(1, own.length);
+  const mine = [...own.slice(turn), ...own.slice(0, turn)];
+  return [...Array.from({ length: Math.max(1, 3 - mine.length) }, (_, k) => pool[(seed + 5 * k) % pool.length]!), ...mine].slice(-3);
+}
+const REGION = new Set(['wait', 'early', 'meet', 'roads', 'cutoff', 'noroad', 'local', 'shelterFull', 'shelterNone', 'road']);
 
-export function messagesFor(n: Note): ChatMessage[] {
-  return [{ role: 'system', content: SYSTEM }, ...SHOTS.flatMap(([u, a]): ChatMessage[] => [{ role: 'user', content: u }, { role: 'assistant', content: a }]), { role: 'user', content: noteText(n) }];
+export function messagesFor(n: Note, seed = 0): ChatMessage[] {
+  return [{ role: 'system', content: SYSTEM }, ...examplesFor(n, seed).flatMap((x): ChatMessage[] => [{ role: 'user', content: cardText(x.card) }, { role: 'assistant', content: x.say }]), { role: 'user', content: cardText(n.card) }];
 }
 
 // ---------------------------------------------------------------------------------------------
-// Does the passage say what the note says?
+// Is the passage about this card?
 // ---------------------------------------------------------------------------------------------
 
-/** Judgements a passage may only repeat, never add: they are claims about the figures. */
-const JUDGES = ['better', 'best', 'worse', 'worst', 'significantly', 'considerably', 'dramatically', 'greatly', 'huge', 'safe', 'safer', 'unsafe', 'dangerous', 'impossible', 'always', 'guarantee', 'law', 'legal', 'code', 'regulations', 'die', 'death', 'deaths', 'killed', 'fastest', 'slowest', 'equal', 'equally', 'win', 'wins', 'good', 'perfect', 'fine'];
-/** Words that carry no facts: a passage may use them freely. */
-const FREE = new Set(('a an the this that these those it its is are was were be been being to of in on at by for from with without and or but so because since if when while as then than only just also even still not no nor do does did done have has had will would can could may might must one ones all both each every any some many most more less few your you they them their there here who which what how out up down into over under after before until your own building people person everyone everybody anyone time times takes take taking took using use used uses leaves leave leaving left get gets getting got goes go going make makes making made means mean same other others another instead once now usual usually normal normally compared rather than through behind same way ways happens alone own together against about around need needs needed want think keep sure help helps helps simulation shows show shown end ends always lose lost slow slows slowed slower quick quickly soon enough long longer much very too main mainly reason spend spends spent start starts minute minutes min second seconds metre metres meter meters square scenario case extra difference simply here now try ask tell so far ever instead big biggest most half part wide width only').split(' '));
-FREE.delete('always');
-
-const stem = (w: string): string => w.toLowerCase().replace(/[’']s$/, '').replace(/(?:ing|ed|es|s|ly|er|e)$/, '').replace(/(.)\1$/, '$1');
-const words = (t: string): string[] => t.match(/[A-Za-z][A-Za-z’'-]*/g) ?? [];
-
-/** Every figure in a text with its unit, and the clause and sentence it stands in. Minutes and seconds become seconds. */
-export function figures(text: string): { n: string; unit: string; clause: string; sentence: string }[] {
-  const t = text.replace(/(\d+) ?min(?:utes?)?(?: and)? (\d+) ?s(?:ec(?:onds?)?)?\b/g, (_, m: string, s: string) => `${Number(m) * 60 + Number(s)} seconds`).replace(/(\d+) ?min(?:utes?)?\b/g, (_, m: string) => `${Number(m) * 60} seconds`);
-  return t.split(/(?<!\d)[.!?]|[.!?](?!\d)/).flatMap((sentence) => sentence.split(/(?<!\d)[,;:]|[,;:](?!\d)|\b(?:while|whereas|but|because|since|and|against|compared)\b/i).flatMap((clause) => [...clause.matchAll(/\d[\d,]*(?:\.\d+)?/g)]
-    // the number in a name ("Class 2") is part of the name
-    .filter((m) => !/[A-Z][\w’'-]* $/.test(clause.slice(0, m.index)) || /^ ?(?:%|s\b|sec|m\b|people)/.test(clause.slice(m.index + m[0].length)))
-    .map((m) => {
-      const rest = clause.slice(m.index + m[0].length);
-      const unit = /^ ?(?:%|per ?cent)/i.test(rest) ? '%' : /^[ -]?(?:s\b|sec)/i.test(rest) ? 's' : /^ ?(?:m\b|met(?:er|re)s?\b)/i.test(rest) ? 'm' : /^ ?hours?/i.test(rest) ? 'h' : '';
-      return { n: String(Number(m[0].replace(/,/g, ''))), unit, clause, sentence };
-    })));
+/** Every number in a text. "2 min 9 s" is 129; the number in a name ("Class 2") belongs to the name. */
+export function numbers(text: string): number[] {
+  const t = text.replace(/(\d+) ?min(?:utes?)?(?: and)? (\d+)(?: ?s(?:ec(?:onds?)?)?\b)?/g, (_, m: string, s: string) => `${Number(m) * 60 + Number(s)}`).replace(/\b((?!(?:For|Of|Only|About|With|After|If|As|In|At|Some|Around|Another|Over|Nearly|Almost)\b)\p{Lu}[\p{L}’'-]*) \d+[A-Z]?\b(?!%|[.,]\d| ?(?:s|m|sec|seconds?|metres?|people|hours?|min)\b)/gu, '$1');
+  return [...t.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => Number(m[0].replace(/,/g, '')));
 }
-
 const exitsIn = (t: string): Set<string> => new Set(t.match(/\bExit [A-Z]\d?\b/g) ?? []);
-const NEGATIVE = /\b(?:no|not|nothing|never|without|cannot|nobody|none|neither)\b|n[’']t\b/gi;
+const words = (t: string): string[] => t.toLowerCase().match(/\p{L}[\p{L}’'-]*/gu) ?? [];
+const stem = (w: string): string => w.replace(/[’']s$/, '').replace(/(?:ing|ed|es|s|ly|er|e)$/, '').replace(/(.)\1$/, '$1');
+/** Everything an adviser says in the examples: a word from outside it and the card is one the model brought along. */
+const known = new Set(Object.values(EXAMPLES).flat().flatMap((x) => words(`${cardText(x.card)} ${x.say}`)).map(stem));
 
-/** True as far as it goes, but general: the only fault that does not keep a passage off the page. */
-const NO_FIGURES = 'no figures';
+/** The made-up places of the regional examples. */
+const placesOfExamples = ['NH 90', 'Rampur', 'Sitapur'];
 
-/** Null if the passage may be shown, else what is wrong with it. */
-export function problemWith(n: Note, text: string): string | null {
-  const note = noteText(n);
-  const t = text.trim();
-  if (t.length < 40 || t.length > note.length * 1.6 + 80) return 'length';
-  if (!/[.!]$/.test(t) || /[<>{}[\]*#`]|https?:|\b(?:so|advice|average person|note):|\bthe (?:note|facts)\b/i.test(t)) return 'form';
-  const have = figures(note), got = figures(t);
-  const known = exitsIn(note), said = exitsIn(t);
-  for (const g of got) {
-    if (!have.some((h) => h.n === g.n && h.unit === g.unit)) return `figure ${g.n} ${g.unit}`;
-    // it stands with what it belongs to: in its own clause, or failing that in its sentence
-    const mine = n.ties.filter(([f]) => f === g.n).map(([, w]) => w);
-    if (!mine.length) continue;
-    const others = n.ties.some(([f, w]) => f !== g.n && w.test(g.clause));
-    const alone = figures(g.clause).length === 1;
-    if (mine.some((w) => w.test(g.clause)) && !(others && alone)) continue;
-    if (others) return `${g.n} with the wrong thing`;
-    // another exit in that sentence could be the one it is taken to belong to
-    const rival = [...exitsIn(g.sentence)].some((e) => known.has(e) && !mine.some((w) => w.test(e)));
-    if (rival || !mine.some((w) => w.test(g.sentence))) return `${g.n} on its own`;
+/**
+ * What is wrong with a passage. `never`: it cannot be shown, because it is not prose, has a number or an exit that is not
+ * on the card, or turns a comparison round. `doubt`: how far it seems to wander, 0 for not at all; of several tries the
+ * one with the least is taken. Beyond that the model may put things its own way, and it may be mistaken: the page says so.
+ */
+export function check(n: Note, text: string): { never: string | null; doubt: number; why: string[] } {
+  const card = cardText(n.card), t = text.trim();
+  const never = (w: string) => ({ never: w, doubt: Infinity, why: [w] });
+  if (t.length < 60 || t.length > 700) return never('length');
+  if (!/[.!?]$/.test(t) || /[<>{}[\]*#`]|https?:|\b(?:the card|to do:|shows:|topic:)/i.test(t)) return never('form');
+  const sentences = t.split(/(?<=[.!?])\s+/).map((x) => x.toLowerCase());
+  if (new Set(sentences).size < sentences.length) return never('repeats itself');
+  const have = numbers(card), got = numbers(t);
+  // a difference of two of the figures ("saves 24 seconds") is worked out, not made up
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  for (const g of got) if (!have.some((h) => near(h, g)) && !have.some((a) => have.some((b) => near(Math.round((a - b) * 10) / 10, g)))) return never(`number ${g}`);
+  const exits = exitsIn(card);
+  for (const x of exitsIn(t)) if (!exits.has(x)) return never(x);
+  // "95 seconds would become 64", "64 instead of 95": which way round
+  const now = numbers(n.card.data.find(([k]) => k === 'now')?.[1] ?? '')[0];
+  if (now !== undefined) {
+    const flat = t.replace(/(\d),(\d)/g, '$1$2');
+    for (const m of flat.matchAll(/(\d+(?:\.\d+)?)[^.;\d]{0,20}\binstead of (?:the usual )?(\d+(?:\.\d+)?)/g)) if (near(Number(m[1]), now) && have.some((h) => near(h, Number(m[2])))) return never('turned round');
+    for (const m of flat.matchAll(/(\d+(?:\.\d+)?)(?: seconds| s)? (?:would |will )?(?:only )?(?:becomes?|turns? into|drops? to|to|into) (\d+(?:\.\d+)?)/g)) if (near(Number(m[2]), now) && !near(Number(m[1]), now)) return never('turned round');
   }
-  // every exit the advice names
-  for (const e of said) if (!known.has(e)) return e;
-  for (const e of exitsIn(n.advice)) if (!said.has(e)) return `missing ${e}`;
-  const said2 = new Set(words(t.toLowerCase())), had = new Set(words(`${note} ${n.heading}`.toLowerCase()));
-  for (const w of JUDGES) if (said2.has(w) && !had.has(w)) return `adds "${w}"`;
-  // a "not" lost or gained turns a sentence round
-  const nots = (x: string) => x.match(NEGATIVE)?.length ?? 0;
-  if (nots(note) === 0 && nots(t) > 0) return 'negative added';
-  if (nots(note) > 0 && nots(t) === 0) return 'negative lost';
-  // the advice is all there
-  const todo = new Set(words(n.advice).filter((w) => !FREE.has(w.toLowerCase())).map(stem)), does = new Set(words(t).map(stem));
-  if ([...todo].filter((w) => does.has(w)).length < 0.7 * todo.size) return 'advice changed';
-  // or turned into its opposite
-  const forbids = /\b(?:do not|don[’']t|never|avoid|no need to|instead of|rather than)\b/gi;
-  for (const f of t.match(forbids) ?? []) if (!note.toLowerCase().includes(f.toLowerCase())) return `adds "${f}"`;
-  // little that the note does not say
-  const stems = new Set(words(`${note} ${n.heading}`).map(stem));
-  const content = words(t).filter((w) => !FREE.has(w.toLowerCase()));
-  const fresh = content.filter((w) => !stems.has(stem(w)));
-  if (fresh.length > Math.max(3, 0.25 * content.length)) return `adds: ${fresh.join(' ')}`;
-  // it is about this building: at least one of the figures, if there are any. Last, because `writeUp` may let it pass
-  if (have.length && !got.length) return NO_FIGURES;
-  return null;
+  // "of the 700 people, 900": a part larger than its whole
+  for (const m of t.replace(/(\d),(?=\d)/g, '$1').matchAll(/\bof (?:the |all |your )*(\d+) people\b[^.;\d]{0,60}?(\d+)\b(?!\.\d| ?%| hours?| s)/gi)) if (Number(m[2]) > Number(m[1])) return never('a part larger than the whole');
+  // a place of the examples ("NH 90 near Rampur") that is not on this card
+  if (placesOfExamples.some((x) => t.includes(x) && !card.includes(x))) return never('a place from an example');
+  // "twice as soon" with the figure of "twice as long", or the other way round
+  const rows = n.card.data.flatMap(([k, v]) => { const w = /twice as (long|soon|quickly)/.exec(k)?.[1]; return w ? [{ w, v: numbers(v)[0] }] : []; });
+  if (rows.length > 1) for (const m of t.replace(/(\d),(?=\d)/g, '$1').matchAll(/twice as (long|soon|quickly)[^.;\d]{0,60}?(\d+(?:\.\d+)?)/gi)) {
+    const own = rows.find((r) => r.w === m[1]!.toLowerCase()), other = rows.find((r) => r.w !== m[1]!.toLowerCase());
+    if (own && other?.v !== undefined && near(Number(m[2]), other.v) && own.v !== other.v) return never('turned round');
+  }
+  const why: string[] = [];
+  if (/\b(?:nobody|no one) (?:would|will) (?:leave|get out|be safe)\b/i.test(t)) why.push('says nobody leaves');
+  if (have.length && !got.length) why.push('no figures');
+  // the words that turn the sense round when the card has nothing of the kind
+  if (/\bno ?(?:one|body) (?:can|could)\b|\bcannot (?:leave|get out)\b/i.test(t) && !/nobody|do not get out|cannot|trap|no open road/i.test(card)) why.push('says somebody cannot');
+  const mine = new Set(words(`${card} ${n.heading}`).map(stem));
+  const fresh = words(t).filter((w) => w.length > 3 && !mine.has(stem(w)) && !known.has(stem(w)));
+  if (fresh.length >= 3) why.push(`brings along: ${fresh.join(' ')}`);
+  if (fresh.length >= 6) why.push('and much of it');
+  const todo = new Set(words(n.card.todo).filter((w) => w.length > 3).map(stem)), does = new Set(words(t).map(stem));
+  if (todo.size && ![...todo].some((w) => does.has(w))) why.push('no advice');
+  return { never: null, doubt: why.length, why };
 }
 
 /** Its small slips in wording, not in content. */
-const tidy = (t: string): string => t.replace(/\bWider (?=both|it\b|Exit)/g, 'Widen ').replace(/\b[Tt]he (?:door|exit) (?:of |at )?(Exit [A-Z])/g, '$1').replace(/\bmeters?\b/g, (m) => (m.endsWith('s') ? 'metres' : 'metre')).replace(/"([^"]+?)([,.]?)"/g, '“$1”$2');
+const tidy = (t: string): string => t.replace(/\b[Tt]he (?:door|exit) (?:of |at )?(Exit [A-Z])/g, '$1').replace(/\bmeters?\b/g, (m) => (m.endsWith('s') ? 'metres' : 'metre')).replace(/"([^"]+?)([,.]?)"/g, '“$1”$2');
 
-/** How much of the note is repeated word for word, 0 to 1 (runs of four words). */
-export function copied(note: string, text: string): number {
-  const runs = (x: string) => { const w = words(x.toLowerCase()); return w.slice(3).map((_, k) => w.slice(k, k + 4).join(' ')); };
-  const had = new Set(runs(note)), got = runs(text);
-  return got.length ? got.filter((r) => had.has(r)).length / got.length : 1;
+/** Runs the model once and hands on what it has written so far as it writes. */
+async function say(e: Engine, n: Note, seed: number, temperature: number, onText: (t: string) => void): Promise<string> {
+  const clean = (t: string) => tidy(t.replace(/\s+/g, ' ').trim());
+  const r = await e.chat.completions.create({ messages: messagesFor(n, seed), max_tokens: WRITER.maxTokens, temperature, seed, stream: true });
+  if (!(Symbol.asyncIterator in r)) { const t = clean(r.choices[0]?.message.content ?? ''); onText(t); return t; }
+  let t = '';
+  for await (const part of r) { t += part.choices[0]?.delta.content ?? ''; onText(clean(t)); }
+  return clean(t);
 }
 
-/** The model's passage, or null when no try said what the note says. Of those that do, the one most in its own words. `seed` differs from building to building. */
-export async function writeUp(e: Engine, n: Note, seed = 1): Promise<string | null> {
-  let best: { text: string; copied: number } | null = null, general: string | null = null;
-  // more freedom than this made livelier sentences and wrong advice
-  for (const [k, temperature] of [0.5, 0.5, 0.3, 0.1].entries()) {
-    if (k >= 2 && (best ?? general)) break;
-    const r = await e.chat.completions.create({ messages: messagesFor(n), max_tokens: WRITER.maxTokens, temperature, seed: seed + k });
-    const text = (r.choices[0]?.message.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim();
-    const wrong = problemWith(n, text);
-    if (wrong === NO_FIGURES) general ??= tidy(text);
-    if (wrong) continue;
-    const c = copied(noteText(n), text);
-    if (!best || c < best.copied) best = { text: tidy(text), copied: c };
-    if (best.copied < 0.7) break;
+/**
+ * The model's passage. It gets a few tries, because it is small and some of them go astray; `onText` receives each one as
+ * it is written. The first with nothing to doubt is kept, else the least doubtful, else null: nothing is put in its
+ * place. `seed` differs from building to building.
+ */
+export async function writeUp(e: Engine, n: Note, seed = 1, onText: (t: string) => void = () => undefined): Promise<string | null> {
+  let best: { text: string; doubt: number } | null = null;
+  for (const [k, temperature] of [0.4, 0.3, 0.5, 0.2, 0.2].entries()) {
+    if (k >= 4 && best) break;
+    const text = await say(e, n, seed + k, temperature, onText);
+    const c = check(n, text);
+    if (c.never) continue;
+    const { doubt } = c;
+    if (!best || doubt < best.doubt) best = { text, doubt };
+    if (doubt === 0) break;
   }
-  return best?.text ?? general;
+  return best?.text ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------
 // The model
 // ---------------------------------------------------------------------------------------------
 
-export interface Engine { chat: { completions: { create: (a: unknown) => Promise<{ choices: { message: { content: string | null } }[] }> } }; unload?: () => Promise<void> }
+interface Whole { choices: { message: { content: string | null } }[] }
+interface Part { choices: { delta: { content?: string | null } }[] }
+export interface Engine { chat: { completions: { create: (a: unknown) => Promise<Whole | AsyncIterable<Part>> } }; unload?: () => Promise<void> }
 
 /** In a test build only: a stand-in for the model, since the test browsers have no graphics card. */
 interface Stand { downloaded: boolean; load: (onProgress: (share: number) => void) => Promise<Engine> }

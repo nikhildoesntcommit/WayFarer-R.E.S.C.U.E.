@@ -10,6 +10,8 @@ import './styles/tokens.css';
 import './styles/global.css';
 import './styles/components.css';
 import './styles/v5.css';
+import './styles/results.css';
+import './styles/map.css';
 import { App } from './App';
 import { initSettings } from './settings';
 import { keepUpToDate } from './update';

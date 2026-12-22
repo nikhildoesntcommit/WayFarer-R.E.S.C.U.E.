@@ -3,14 +3,13 @@
  * charts are few. Every chart has a legend when it has two or more series, a crosshair with the values under the
  * pointer (or under the keyboard focus), and the same numbers as a table for screen readers and for print.
  */
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useWidth } from './useWidth';
 
 export const SERIES_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)', 'var(--series-7)', 'var(--series-8)'];
 
-const W = 640;
 const H = 260;
-const M = { l: 48, r: 16, t: 12, b: 36 };
-const PW = W - M.l - M.r;
+const M = { l: 44, r: 14, t: 12, b: 38 };
 const PH = H - M.t - M.b;
 
 /** Round axis ticks: 1, 2 or 5 times a power of ten. */
@@ -27,9 +26,9 @@ export function niceTicks(max: number, target = 5): number[] {
 const fmtT = (s: number): string => (s < 120 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
 
 /** Time ticks in one unit: seconds for short spans, whole or half minutes for long ones. */
-export function timeTicks(spanS: number): { at: number[]; label: (s: number) => string } {
-  if (spanS <= 180) return { at: niceTicks(spanS), label: (s) => `${Math.round(s)} s` };
-  const mins = niceTicks(spanS / 60);
+export function timeTicks(spanS: number, target = 5): { at: number[]; label: (s: number) => string } {
+  if (spanS <= 180) return { at: niceTicks(spanS, target), label: (s) => `${Math.round(s)} s` };
+  const mins = niceTicks(spanS / 60, target);
   return { at: mins.map((m) => m * 60), label: (s) => `${Math.round((s / 60) * 10) / 10} min` };
 }
 
@@ -69,14 +68,15 @@ export function LineBandChart(props: {
   const { series, binS, xMaxS, reference } = props;
   const uid = useId();
   const [hover, setHover] = useState<number | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
+  const [svgRef, W] = useWidth<SVGSVGElement>(640);
+  const PW = W - M.l - M.r;
   const bins = Math.max(1, Math.min(series[0]?.mid.length ?? 0, Math.ceil(xMaxS / binS)));
   const yMax = useMemo(() => {
     let m = reference ? reference.value : 0;
     for (const s of series) for (let b = 0; b < bins; b++) m = Math.max(m, s.hi?.[b] ?? 0, s.mid[b] ?? 0);
     return m > 0 ? m * 1.05 : 1;
   }, [series, bins, reference]);
-  const xTicks = timeTicks(bins * binS);
+  const xTicks = timeTicks(bins * binS, W < 420 ? 4 : 5);
   const yTicks = niceTicks(yMax, 4);
   const x = (t: number) => M.l + (t / (bins * binS)) * PW;
   const y = (v: number) => M.t + PH - (v / yMax) * PH;
@@ -121,8 +121,8 @@ export function LineBandChart(props: {
         </ul>
       ) : props.bandLabel ? <p className="chart-note muted">Line: median. Shaded: {props.bandLabel}.</p> : null}
       <svg
-        ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="chart-svg" role="img" tabIndex={0}
-        aria-labelledby={`${uid}-desc`} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onKeyDown={onKey} onBlur={() => setHover(null)}
+        ref={svgRef} height={H} className="chart-svg" role="img" tabIndex={0}
+        aria-labelledby={`${uid}-desc`} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} onKeyDown={onKey} onBlur={() => setHover(null)}
       >
         <desc id={`${uid}-desc`}>{props.title}. The same values are in the table below the chart. Use the left and right arrow keys to read values.</desc>
         {yTicks.map((v) => (
@@ -171,7 +171,7 @@ export function LineBandChart(props: {
         <summary>Show as a table</summary>
         <table className="data">
           <thead>
-            <tr><th scope="col">Time</th>{series.map((s) => <th key={s.id} scope="col">{s.name}{s.lo ? ' (range)' : ''}</th>)}</tr>
+            <tr><th scope="col">Time</th>{series.map((s) => <th key={s.id} className="n" scope="col">{s.name}{s.lo ? ' (range)' : ''}</th>)}</tr>
           </thead>
           <tbody>
             {rowsAt.map((b) => (
@@ -181,73 +181,6 @@ export function LineBandChart(props: {
                   <td key={s.id} className="n">{fmtV(s.mid[b] ?? NaN, props.yDigits ?? 0)}{s.lo && s.hi ? ` (${fmtV(s.lo[b] ?? NaN, props.yDigits ?? 0)}–${fmtV(s.hi[b] ?? NaN, props.yDigits ?? 0)})` : ''}</td>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
-    </figure>
-  );
-}
-
-/** Histogram with percentile markers (RES-02). */
-export function Histogram(props: { title: string; values: ArrayLike<number>; xLabel: string; markers: { label: string; value: number }[]; testId?: string }) {
-  const { values } = props;
-  const uid = useId();
-  const [hover, setHover] = useState<number | null>(null);
-  const { bins, binW, maxCount } = useMemo(() => {
-    let max = 0;
-    for (let i = 0; i < values.length; i++) if (Number.isFinite(values[i]!) && values[i]! > max) max = values[i]!;
-    const n = Math.max(5, Math.min(30, Math.ceil(Math.sqrt(values.length))));
-    const ticks = niceTicks(max, n);
-    const w = ticks.length > 1 ? ticks[1]! - ticks[0]! : Math.max(1, max);
-    const count = new Array<number>(Math.max(1, Math.ceil((max + 1e-9) / w))).fill(0);
-    for (let i = 0; i < values.length; i++) { const v = values[i]!; if (Number.isFinite(v)) count[Math.min(count.length - 1, Math.floor(v / w))]!++; }
-    return { bins: count, binW: w, maxCount: Math.max(1, ...count) };
-  }, [values]);
-  const xMax = bins.length * binW;
-  const x = (t: number) => M.l + (t / xMax) * PW;
-  const y = (v: number) => M.t + PH - (v / (maxCount * 1.1)) * PH;
-  const total = Math.max(1, values.length);
-  return (
-    <figure className="chart" data-testid={props.testId}>
-      <figcaption className="chart-title">{props.title}</figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="chart-svg" role="img" aria-labelledby={`${uid}-d`} onPointerLeave={() => setHover(null)}>
-        <desc id={`${uid}-d`}>{props.title}. The counts are in the table below the chart.</desc>
-        {niceTicks(maxCount * 1.1, 4).map((v) => (
-          <g key={v}>
-            <line x1={M.l} x2={W - M.r} y1={y(v)} y2={y(v)} className="grid" />
-            <text x={M.l - 6} y={y(v) + 4} className="tick" textAnchor="end">{v}</text>
-          </g>
-        ))}
-        {(() => { const tt = timeTicks(xMax); return tt.at.map((t) => <text key={t} x={x(t)} y={H - M.b + 16} className="tick" textAnchor="middle">{tt.label(t)}</text>); })()}
-        <text x={M.l + PW / 2} y={H - 4} className="axis-label" textAnchor="middle">{props.xLabel}</text>
-        {bins.map((c, i) => (
-          <rect
-            key={i} x={x(i * binW) + 1} width={Math.max(1, x(binW) - x(0) - 2)} y={y(c)} height={Math.max(0, y(0) - y(c))} rx={2}
-            className={`hbar${hover === i ? ' on' : ''}`} onPointerEnter={() => setHover(i)}
-          />
-        ))}
-        <line x1={M.l} x2={W - M.r} y1={y(0)} y2={y(0)} className="axis" />
-        {props.markers.filter((m) => Number.isFinite(m.value)).map((m, i) => (
-          <g key={m.label} className="marker">
-            <line x1={x(m.value)} x2={x(m.value)} y1={M.t} y2={y(0)} />
-            <text x={x(m.value) > W - 120 ? x(m.value) - 3 : x(m.value) + 3} y={M.t + 10 + i * 12} className="tick" textAnchor={x(m.value) > W - 120 ? 'end' : 'start'}>{m.label} {fmtT(m.value)}</text>
-          </g>
-        ))}
-      </svg>
-      {hover !== null ? (
-        <div className="chart-tip" role="status">
-          <strong>{fmtT(hover * binW)} to {fmtT((hover + 1) * binW)}</strong>
-          <span>{bins[hover]} ({Math.round((bins[hover]! / total) * 100)} %)</span>
-        </div>
-      ) : null}
-      <details className="chart-table">
-        <summary>Show as a table</summary>
-        <table className="data">
-          <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Count</th><th scope="col">Share</th></tr></thead>
-          <tbody>
-            {bins.map((c, i) => (
-              <tr key={i}><td className="n">{fmtT(i * binW)}</td><td className="n">{fmtT((i + 1) * binW)}</td><td className="n">{c}</td><td className="n">{Math.round((c / total) * 100)} %</td></tr>
             ))}
           </tbody>
         </table>
