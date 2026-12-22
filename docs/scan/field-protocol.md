@@ -78,5 +78,5 @@ reconstruction shows its effect on the real rooms in the same commit.
 
 The comparison (`src/scan/field/compare.ts`) needs no matching by hand: the scanned outline is fitted onto the
 measured one (a rigid fit, never a mirror image; for a symmetric room the doors decide which way round it stands).
-The room as measured is the floor inside the walls: from version 4.5.0 a scanned plan draws its walls outside the
+The room as measured is the floor inside the walls: from version 5.0.0 a scanned plan draws its walls outside the
 measured outline, and a plan file from an earlier version is read the way it was drawn.

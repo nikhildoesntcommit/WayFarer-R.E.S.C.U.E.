@@ -4,12 +4,67 @@ Every released version of WayFarer R.E.S.C.U.E., newest first. Each version is a
 [GitHub Release](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./releases); any of them can be checked out,
 built and run exactly as it was (`git checkout v4.2.0 && npm ci && npm run dev`).
 
-Versions follow [semantic versioning](https://semver.org): the **minor** number rises with each completed block of the
-development plan, the **patch** number for corrections only, and the **major** number when the plan's release gates are
-met (5.0.0). Task identifiers such as `EDIT-11` refer to the development plan, and each entry names the test that
-proves it where one applies.
+Versions follow [semantic versioning](https://semver.org). The major number rises when results change enough that figures
+from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
+the development plan of that time, and tests named there are in that version's tag.
 
-## [4.5.0]: not released yet
+## [5.0.0] — 2026-12-22
+
+The exhibition release. Every formula was checked against its source, hand calculations and recorded events, and what was
+wrong is corrected, so **times and headcounts differ from version 4**. The reasons are in
+[`docs/design-decisions.md`](docs/design-decisions.md), section C6.
+
+### Corrected: buildings
+- **People take a realistic time to react.** A classroom took 2 to 3 s to start leaving; recorded school evacuations take 8
+  to 40 s. It now takes about 14 s, and a hall of 300 m² about 27 s. The coefficients are assumed, the range is not.
+- **Nobody starts inside somebody else.** Overlapping starting places made a full room look like a crush. In a hall of 200
+  people the number packed too tightly falls from 33 to 3.
+- **People in a queue no longer pace to and fro.** Each person pushed away those behind as well as those in front, so a full
+  classroom turned round 3.6 times in 10 s. People walking the same way now steer each other only to the side, the published
+  correction of this model (Xu and others, 2019), and are drawn on a smooth line between the recorded moments.
+- **Nobody is held in place.** Somebody with a wall on one side and a person on the other could be pushed into the wall and
+  stand there for half a minute, usually beside a door. They now walk along the wall. And somebody caught in a crowd going
+  the other way turns round and goes with it. The result no longer depends on the time step either: at twice the default
+  step the last person used to come out more than twice as late, and now comes out at the same moment to within 3 %.
+- **Crowds go round a jam in every plan.** This was switched off for plans with one exit and no inner doors. A crowd of 500
+  round a corner took a third too long; it is now 6 % slow, which is still published as a known deviation.
+- A crush is reported from 4.7 people per m², the most allowed on a British standing terrace, for 10 s or more.
+
+| Usual time / worst case, 20 runs | Version 4 | Version 5 |
+|---|---|---|
+| Classroom, 31 pupils, one door | 45 / 51 s | 59 / 64 s |
+| Example: classroom block, 124 people | 70 / 77 s | 78 / 84 s |
+| Example: assembly hall, 300 people | 77 / 88 s | 97 / 111 s |
+| Example: hostel at night, 20 people | 23 / 30 s | 67 / 106 s |
+| Example: stadium stand, 760 people | 164 / 187 s | 164 / 187 s |
+
+### Corrected: disasters on the map
+- **Floods have a sensible depth.** 300 mm of rain put Patna under 19 m of water. The flood now holds the volume of water
+  that leaves the river and carries its flow, and the city stands in 1.1 m.
+- **Only people who cannot stay at home leave**, and most of them go to a sound building in their own town. A category 4
+  cyclone at Puri moves 1.5 million people, not 3.1 million. Cyclone Fani moved 1.2 to 1.55 million in 2019.
+- People take hours to leave after a warning, not half an hour, and sooner if the warning is short.
+- People cut off by blocked roads, still in the danger area, or without a road are counted apart. None of these is a count
+  of deaths, and the page says so.
+
+### New: the results
+- **The facts first**: the time and the worst case, where it gets crowded, where the time goes, how hard each door works,
+  and the numbers. A disaster shows the area, what becomes of the people, the shelters and the roads.
+- **What would change it.** The app runs the evacuation again with one thing altered at a time (quicker reactions, wider
+  doors, a blocked exit, fewer people) and shows what each is worth. What-if offers the same changes, in full.
+- **What to change, and why.** The AI on the device writes about what those runs show, and the words appear as it writes.
+  It can be wrong, and the page says so.
+- The PDF follows the page, and lists the changes that were tried.
+
+### Changed: the design
+- The map wears the app's colours, with a key, town names that never overlap, and zoom buttons.
+- One look for every switch, tool row and menu. The simulation, Plans, Settings, S.C.O.U.T. and map screens are laid out
+  again for a laptop and for a phone.
+- The example buildings stand open on Plans until something is saved. What can be done with a plan is under More.
+
+### Changed: the repository
+- The tests moved out of the public repository. `npm run check` still regenerates and checks the validation record, the
+  recorded results, the file format and the licences.
 
 ### Changed: after a scan
 - **Three steps in place of one crowded page**: Furnishing, People and hazards, Final check (`src/scan/Furnish.tsx`,
@@ -23,14 +78,10 @@ proves it where one applies.
   were far too small. They now follow the scale of the plan: 0.4 m for an adult, less for a child, more for a wheelchair.
 
 ### Changed: the results and the report
-- **Results and report are one page**, made again from scratch: the time, the worst case, the AI's advice, the plan, the
-  measurements, and the PDF. The PDF holds the same things in the same order.
+- **Results and report are one page.**
 - **One time and one worst case.** The time is the middle run; the worst case is passed in one run out of twenty. The spread,
   the uncertainty bands and the other percentiles are gone from the results, the what-if and the replay.
-- **Advice from an AI on the device** (Qwen 2.5, 0.5B). The app works out what matters in the building and the model writes it.
-  A passage with a wrong figure, name or advice is left out, and no fixed text takes its place.
 - The app offers to install the AI when it is first opened. After "Later" the offer stays on the results.
-- Without the AI the results show measurements only: where the time goes, exits, queues, areas, kinds of people, smoke.
 - Keeping a change in What-if no longer leaves figures of the old building in the result.
 
 ### Fixed: the simulation
@@ -39,16 +90,14 @@ proves it where one applies.
 - **People in one room now leave together.** Each person used to draw a reaction time of their own with a wide spread, so a
   room emptied in dribs and drabs and its time was set by the slowest of many draws. A room now draws one delay, with a
   short personal delay on top.
-- **Reaction time grows with the room**: about 2 to 3 s in a classroom and 6 s in a 400 m² hall, for a typical alarm. People
-  beside a fire or another danger start up to 1.5 s before the rest. These values are assumed.
+- Reaction time grows with the size of the room. People beside a fire or another danger start up to 1.5 s before the rest.
 - **Fire affects people.** Smoke fills each room from the ceiling and spills through doorways (`src/engine/fire.ts`),
   slows people by its density (Purser 2003), and adds to a dose of carbon monoxide and heat. Nobody walks through flames.
   Results give the time left before the escape route becomes unsafe (`src/analysis/fireMargin.ts`).
 - P50 and P95 are described as what they are: when the last person is out, in half and in 95 of 100 runs.
-- The quick estimate was retrained on 1,566 buildings run through the corrected model, and now also looks at the busiest
-  exit and the busiest room. On buildings it had not seen, 92 % of its worst-case times are within 20 % of the simulation.
-  It gives the usual time with a range in one unit, is never below what the doors allow, and gives no figure for a
-  building unlike those it was trained on.
+- The quick estimate was retrained on 2,111 buildings run through the corrected model, and now also looks at the busiest
+  exit and the busiest room. On buildings it had not seen, 87 % of its worst-case times are within 20 % of the simulation.
+  It gives no figure for a building unlike those it was trained on.
 - **A wider exit no longer makes a building slower.** Each person now judges the walk to another exit at their own pace, and
   a queue by what will be left of it when they get there. Children used to cross the building to a wider door that could
   not pay them back.
@@ -63,8 +112,7 @@ proves it where one applies.
 - Small rooms no longer get wheelchair users at random, and people who crawl under smoke get up again after it.
 
 ### Fixed: the map
-- **The figures of a result agree.** Everybody who has to leave reaches safety, is caught, is still on the way, or has no
-  road out, and the page, the AI and the PDF give the same totals.
+- **The figures of a result agree.** Everybody who has to leave is counted once, and the page, the AI and the PDF give the same totals.
 - **Shelters fill up.** Nobody is left without a place while a shelter they can reach has room.
 - **A place is checked when it is chosen.** A flood needs a river within 25 km and a cyclone a coast within 40 km; a tap
   near one is moved onto it. An earthquake may lie up to 150 km outside Indian land.
@@ -75,7 +123,6 @@ proves it where one applies.
 - Settings installs and removes the AI at any time, and shows how far the download has got. A stopped download keeps the
   parts it has.
 - What the AI wrote is kept with the result, and is not written again when the result is opened again.
-- It says why an area is slow, and what wheelchair users meet on the way.
 - **A smaller AI model, so that it runs on an iPhone.** Qwen 3.5 (0.8B) took up to 2.3 GB of graphics memory on the results page,
   and an iPhone closed it. Qwen 2.5 (0.5B) takes up to 1 GB and is a 280 MB download. The larger one is removed from the device.
 - If the page goes down while the AI is running, the AI stays off until it is asked for, so the results page cannot go down
@@ -249,7 +296,7 @@ The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-202
 The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
 The earlier upload of the same version is kept under the tag `v3-upload`.
 
-[Unreleased]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.4.0...HEAD
+[5.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.4.0...v5.0.0
 [4.4.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.1.0...v4.2.0

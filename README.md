@@ -16,7 +16,7 @@ How long does it take to get everyone out?
 
 WayFarer is a web app that simulates how people leave a building. Scan a room with a phone or draw a floor plan, say who
 is inside, and it runs up to 200 evacuations and shows how long the last person takes, what held people up and which
-change helps most. It does the same for a cyclone, flood or earthquake on a map of India.
+change helps most. On a map of India it does the same for a region hit by a cyclone, a flood or an earthquake.
 
 It runs in the browser on a phone or a laptop, works offline after the first visit, and needs no account.
 
@@ -27,8 +27,9 @@ It runs in the browser on a phone or a laptop, works offline after the first vis
 | **Scan a room** | Aim a phone at each corner of the floor and each side of the doors. The app works out the room, and squares it up. Then you furnish it in 2D or 3D, mark the people and hazards, and check it all before the simulation. |
 | **Draw a plan** | Walls, doors, stairs and furniture, in 2D or 3D. You can trace a picture of a floor plan. |
 | **Simulate** | Every person reacts, walks and queues. A fire fills rooms with smoke, which slows and harms people. |
-| **Read the result** | The time, the worst case, where the time goes, crowd density, how each exit is used, and a replay in 2D and 3D. A small AI on the device can write advice for the building. |
-| **Try a change** | Widen a door or add an exit, and the same people leave again through the changed building. |
+| **Read the result** | The time and the worst case, where it gets crowded, where the time goes, how hard each door works, and a replay in 2D and 3D. |
+| **See what would change it** | The app runs the same evacuation again with one thing altered at a time: quicker reactions, a wider door, a blocked exit, fewer people. |
+| **Read what to change, and why** | A small language model on the device (Qwen 2.5, 0.5B, a 280 MB download you choose to make) writes about what those runs show. It can be wrong; the measurements are the result. |
 | **Use the map** | Choose a cyclone, flood or earthquake, and see who must leave, by which roads, to which shelters. |
 | **Count people live** | [S.C.O.U.T.](#scout), an Arduino sensor in a doorway, sends the number of people inside to the app. |
 | **Save a report** | The results as a PDF, made on the device. |
@@ -52,10 +53,10 @@ The **Science** section of the app explains each of these with figures you can m
 | Part | Model | Source |
 |---|---|---|
 | Routes | Eikonal equation \|∇T\| = 1/F for the walking time to the exits, solved by second-order fast marching on a 0.25 m grid | Sethian 1996 |
-| Movement | Collision-free speed model in continuous space: speed = min(free speed, gap / time gap), stepped every 0.1 s | Tordeux, Chraibi and Seyfried 2016 |
+| Movement | Collision-free speed model in continuous space: speed = min(free speed, gap / time gap), stepped every 0.1 s | Tordeux, Chraibi and Seyfried 2016; Xu et al. 2019 |
 | Crowds | Time gap set so that simulated speed falls with density as measured | Weidmann 1993 |
 | Doors | 1.3 people per second for each metre of width, less 15 cm at each side | SFPE Handbook |
-| Reaction | One lognormal delay for each room that grows with its size (2 to 3 s in a classroom), a short personal delay, and less of it beside a danger | Assumed; proportions from Lovreglio et al. 2019 |
+| Reaction | One lognormal delay for each room that grows with its size (about 14 s in a classroom, 27 s in a hall of 300 m²), a short personal delay, and less of it beside a danger | Range from Lovreglio et al. 2019 (school drills 8 to 40 s); the coefficients are assumed |
 | Fire | t-squared growth, Q = 0.0469 t² kW | NFPA "fast" fire |
 | Smoke | A two-zone layer in each room, filled by a plume and spilling through doorways | NISTIR 5516 |
 | Harm | Speed against optical density; a dose of carbon monoxide and heat added up along each person's path | Purser 2003 |
@@ -67,8 +68,10 @@ The **Science** section of the app explains each of these with figures you can m
 
 Every constant is in [`src/constants.ts`](src/constants.ts) with its source, or marked **ASSUMED**.
 
+The reasons behind each choice are in [`docs/design-decisions.md`](docs/design-decisions.md).
+
 A small neural network, trained on this simulator, gives a quick estimate while a plan is being marked. Its accuracy is
-in [`src/ai/surrogate-weights.json`](src/ai/surrogate-weights.json), measured on rooms it was not trained on.
+in [`src/ai/surrogate-weights.json`](src/ai/surrogate-weights.json), measured on buildings it was not trained on.
 
 ## How far it can be trusted
 
@@ -80,7 +83,8 @@ in [`src/ai/surrogate-weights.json`](src/ai/surrogate-weights.json), measured on
 * Soot and gas yields, the share of heat radiated and a few other fire values are assumed.
 * One floor at a time. There are no lifts and no several-storey buildings.
 * On the map, people are spread evenly over each district, the ground height is known about every 18 km, and shelters are
-  assumed to hold a tenth of their town. Treat regional results as rough.
+  assumed to hold a tenth of their town. The earthquake model finds too few people homeless: 0.24 million for Bhuj 2001,
+  where about 0.6 million were. Treat regional results as rough.
 
 ## S.C.O.U.T.
 
@@ -98,9 +102,7 @@ Node.js 20 or newer.
 npm ci
 npm run dev          # http://localhost:5173
 npm run build        # into dist/
-npm test             # unit tests
-npx playwright install && npm run test:e2e   # browser tests
-npm run check        # everything CI checks
+npm run check        # what CI checks: types, lint, recorded results, the validation record, licences, build
 ```
 
 The camera works only on `https://` pages and `localhost`, so use the published site on a phone.
@@ -113,12 +115,12 @@ src/scan/         measuring a room: corner/ (any phone), room/ (phones with AR),
 src/editor/ draw/ marking/ view3d/    the plan editor in 2D and 3D
 src/simulation/ results/ compare/     the run, its results and what-if
 src/science/ help/ home/              the Science section, Help and Home
-src/ai/           findings and the quick estimate
-src/insights/     the notes about a result and the on-device model that writes them
+src/ai/           the quick estimate and the on-device model
+src/insights/     what the re-runs show, and the text the model writes from it
 src/map/          the disaster map
 public/data/      population, roads, rivers, heights and shelters
 scripts/          validation, estimator training and data preparation
-e2e/              browser tests
+firmware/         the S.C.O.U.T. sensor
 docs/             design decisions, file format, verification, licences
 ```
 
