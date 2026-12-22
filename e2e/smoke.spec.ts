@@ -37,8 +37,9 @@ for (const path of ['results', 'scan', 'settings', 'science', 'project/none']) {
 test('S.C.O.U.T.: the setup guide hands over the Arduino code of the repository', async ({ page }) => {
   // as somebody who has read the notice of the first visit and passed on the tour
   await page.addInitScript(() => { localStorage.setItem('wayfarer.intendedUse.v', '1'); localStorage.setItem('wayfarer.tour.v1', '{"status":"skipped","step":"open"}'); });
+  // the question about the AI comes only on a computer that could run it
+  await page.addLocatorHandler(page.getByTestId('install-later'), (later) => later.click());
   await page.goto('scout');
-  await page.getByTestId('install-later').click(); // the question about the AI
   await page.getByText('Wiring and Arduino code').first().click();
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('scout-code-save').click()]);
   expect(file.suggestedFilename()).toBe('scout-uno.ino');
