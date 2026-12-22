@@ -5,6 +5,7 @@ import { deriveSeed, SeededRandom } from '../../utils/seeds';
 import { MinHeap } from '../fmm';
 import type { ProgressInfo } from '../pipeline';
 import { hav } from './geo';
+import { departMedianS, departSpread } from './orders';
 import type { MapSimInput } from './roadGraph';
 
 const E = MAP.evac;
@@ -285,13 +286,14 @@ export function runMapMonteCarlo(
   }
   if (totalPeople === 0 && !input.local?.some((p) => p > 0)) throw new MapSimError('Nobody in the affected area has a road route to a shelter.');
   // whoever is not in the simulation had no road out; taken as the difference, so that the two always add up to everybody
-  const mustLeave = Math.max(totalPeople + (input.local ?? []).reduce((a, p) => a + p, 0), Math.round(input.evacPopulation));
+  const leaving = Math.max(totalPeople + (input.local ?? []).reduce((a, p) => a + p, 0), Math.round(input.evacPopulation));
   const local = input.local ?? [];
   const localNodes = local.flatMap((p, n) => (p > 0 ? [n] : []));
   const localPeople = localNodes.reduce((a, n) => a + local[n]!, 0);
-  const unreachablePop = Math.max(0, mustLeave - totalPeople - localPeople);
+  const unreachablePop = Math.max(0, leaving - totalPeople - localPeople);
   totalPeople += localPeople;
-  const departMedian = Math.min(E.preMovementMedianS, input.warningS === undefined ? Infinity : E.departShareOfWarning * input.warningS) * (input.departFactor ?? 1);
+  const departMedian = departMedianS(input.warningS) * (input.departFactor ?? 1);
+  const spread = departSpread(input.warningS);
   const cohorts = Math.max(1, Math.min(E.maxCohortsPerNode, Math.floor(E.eventBudgetPerTrial / Math.max(1, hopSum))));
   // the plan: who goes to which shelter (capacity-aware), on the roads that are open at the start
   const plan = planAssignments(input, adj, travelS, reachable, (e) => input.edgeBlockTimeS[e]! !== 0);
@@ -361,7 +363,7 @@ export function runMapMonteCarlo(
       const jitter = E.nodeJitterSigma * rng.normal();
       const P = local[n]!;
       const k = Math.min(E.maxCohortsPerNode, P);
-      const at = (z: number): number => departMedian * trialFactor * Math.exp(E.preMovementSigma * z + jitter);
+      const at = (z: number): number => departMedian * trialFactor * Math.exp(spread * z + jitter);
       for (let q = 0; q < k; q++) {
         const size = Math.floor(P / k) + (q < P % k ? 1 : 0);
         const lost = Math.round(size * reachedBy(input.homeBlock[n], at(normInv((q + 0.5) / k))));
@@ -383,7 +385,7 @@ export function runMapMonteCarlo(
         if (size === 0) continue;
         const z = normInv((q + 0.5) / k);
         // the k-th part of the node's people leaves between two quantiles of the departure curve
-        const at = (z1: number): number => departMedian * trialFactor * Math.exp(E.preMovementSigma * z1 + jitter);
+        const at = (z1: number): number => departMedian * trialFactor * Math.exp(spread * z1 + jitter);
         const depart = at(z);
         const first = k > 1 ? at(normInv((q + 0.05) / k)) : depart;
         const length = k > 1 ? at(normInv((q + 0.95) / k)) - first : 0;
@@ -629,7 +631,8 @@ export function runMapMonteCarlo(
       edgeFlowShare: edgeFlowShare.slice(0, 12),
       shelterLoads,
       unreachablePopulation: unreachablePop,
-      mustLeave,
+      mustLeave: leaving + input.stayPopulation,
+      stayed: input.stayPopulation,
       unfinished: (remaining - cutOff) / runs,
       cutOff: cutOff / runs,
       farFromShelter,

@@ -151,6 +151,8 @@ export interface MapSimInput {
   noAccessPopulation: number;
   /** everybody who has to leave, with or without a road (the figure the page gives) */
   evacPopulation: number;
+  /** people who should leave and stay at home all the same */
+  stayPopulation: number;
   regionName: string;
   masterSeed: number;
   /** what-if: people take this many times as long to set off (1 when absent) */
@@ -255,6 +257,7 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
     towns: data.shelters.map((s) => ({ name: s.name, lat: s.lat, lon: s.lon })),
     noAccessPopulation: noAccess,
     evacPopulation: evac,
+    stayPopulation: Math.round(analysis.stayPopulation ?? 0),
     regionName: analysis.regionName,
     warningS: analysis.warningS,
     masterSeed: analysis.scenario.masterSeed,

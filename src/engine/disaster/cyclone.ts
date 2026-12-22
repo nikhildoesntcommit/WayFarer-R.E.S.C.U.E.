@@ -37,6 +37,12 @@ export function galeRadiusKm(vmax: number, rmax: number): number {
   return r;
 }
 
+/** Peak surge (m) a storm of this category raises on this stretch of coast. */
+export function coastSurgeM(lat: number, lon: number, category: 1 | 2 | 3 | 4 | 5): number {
+  const zone = MAP.cyclone.surgeCoasts.find(([s, n, w, e]) => lat >= s && lat <= n && lon >= w && lon <= e);
+  return (zone ? zone[4] : MAP.cyclone.surgeElsewhereM) * MAP.cyclone.surgeShare[category - 1]!;
+}
+
 export interface TrackPoint {
   t: number; // s after the alert
   lat: number;
@@ -50,7 +56,9 @@ export interface CycloneResult {
   windByCell: Float32Array; // peak 10-m sustained wind over the whole passage (m/s)
   affectedCellIndices: number[];
   surgeCellIndices: number[];
+  /** m of sea water at the seaward side of each cell, and how much of it is lost across the cell */
   surgeDepthByCell: Float32Array;
+  surgeDropByCell: Float32Array;
   /** seconds after the alert at which travel becomes unsafe (gale-force wind or surge arrives); Infinity = never */
   blockTimeByCell: Float32Array;
   track: TrackPoint[];
@@ -180,28 +188,32 @@ export function computeCyclone(
 
   // ---- storm surge: peak at the coast right of the track, decaying along the coast and inland
   const rmL = track.find((p) => p.t >= leadS)!.rmaxKm;
-  const s0 = MAP.cyclone.surgePeakM[category - 1]!;
   const rx = hy; // right-hand normal of the heading
   const ry = -hx;
   const px = rx * rmL;
   const py = ry * rmL;
   const sigma = 1.5 * rmL;
   const level = new Float32Array(n).fill(-Infinity);
+  // The sea floods a strip, not a whole cell: in a cell on the coast the ground rises steadily from the shore, so the water is
+  // deepest there and thins out inland. `drop` is the depth lost from the side the water comes from to the far side.
   const [least, most] = MAP.cyclone.inhabitedGroundM;
-  const ground = (i: number): number => {
-    const e = grid.elevationM[i]!;
-    return Math.max(least, grid.coastMask[i] ? Math.min(most, e) : e);
-  };
+  const cellKm = grid.resDeg * KM_PER_DEG;
+  const ground = (i: number): number => (grid.coastMask[i] ? least : Math.max(least, grid.elevationM[i]!));
+  const dropAcross = (i: number): number =>
+    MAP.cyclone.surgeDecayMPerKm * cellKm + (grid.coastMask[i] ? 2 * (Math.min(most, Math.max(least, grid.elevationM[i]!)) - least) : 0);
   const heap = new MinHeap();
+  let peakSurge = 0;
   for (let i = 0; i < n; i++) {
     if (!grid.coastMask[i]) continue;
     const d = Math.hypot(toX(grid.lon[i]!) - px, toY(grid.lat[i]!) - py);
-    const s = s0 * Math.exp(-(d * d) / (2 * sigma * sigma));
+    const s = coastSurgeM(grid.lat[i]!, grid.lon[i]!, category) * Math.exp(-(d * d) / (2 * sigma * sigma));
+    if (s > peakSurge) peakSurge = s;
     if (s < 0.3 || s <= ground(i)) continue;
     level[i] = s;
     heap.push(-s, i);
   }
   const surgeDepth = new Float32Array(n);
+  const surgeDrop = new Float32Array(n);
   const surge: number[] = [];
   const done = new Uint8Array(n);
   while (heap.size > 0) {
@@ -209,6 +221,7 @@ export function computeCyclone(
     if (done[i]) continue;
     done[i] = 1;
     surgeDepth[i] = level[i]! - ground(i);
+    surgeDrop[i] = dropAcross(i);
     surge.push(i);
     const r = (i / grid.cols) | 0;
     const c = i - r * grid.cols;
@@ -243,12 +256,13 @@ export function computeCyclone(
     affectedCellIndices: affected,
     surgeCellIndices: surge.filter((i) => surgeDepth[i]! > 0.1),
     surgeDepthByCell: surgeDepth,
+    surgeDropByCell: surgeDrop,
     blockTimeByCell: block,
     track,
     headingDeg: heading,
     speedKmh: speed,
     leadS,
-    peakSurgeM: s0,
+    peakSurgeM: peakSurge,
     totalPopulation: sumPopulation(grid, affected),
   };
 }

@@ -2,11 +2,29 @@ import { MAP } from '../../constants';
 import type { IndiaGrid } from '../../types';
 import { hav, sumPopulation } from './geo';
 
-export type PgaCoefficients = { a: number; b: number; c: number; d: number; e: number };
+/** The broken crust along the plate boundary: the Himalaya, the North-East, and Andaman and Nicobar. The rest of India is stable. */
+export function isActiveCrust(lat: number, lon: number): boolean {
+  if (lon >= 89.5) return lat >= 21.5 || lat < 15;
+  if (lon >= 80.6) return lat >= 26.4;
+  return lat >= 29.5 && lon >= 72;
+}
 
-/** log10(PGA_g) = a + b*M - c*log10(Rh + d*exp(e*M)) — spec §9.2. */
-export function pgaG(magnitude: number, hypocentralKm: number, k: PgaCoefficients = MAP.earthquake.pgaCoefficients): number {
-  return Math.pow(10, k.a + k.b * magnitude - k.c * Math.log10(hypocentralKm + k.d * Math.exp(k.e * magnitude)));
+/**
+ * Median peak ground acceleration (g) on stiff soil. Each equation has its own measure of distance: in active crust `km` is
+ * taken from the nearest point above the rupture, in stable crust from the hypocentre.
+ */
+export function pgaG(magnitude: number, km: number, active: boolean): number {
+  if (active) {
+    const k = MAP.earthquake.active;
+    const lr = Math.log10(Math.hypot(km, k.b6));
+    // the curve bends over at the largest magnitudes, beyond its data: hold it level there instead of letting it fall
+    const m = Math.min(magnitude, (k.b2 + k.b5 * lr) / (-2 * k.b3));
+    return Math.pow(10, k.b1 + k.b2 * m + k.b3 * m * m + (k.b4 + k.b5 * m) * lr + k.soil + k.fault) / 980.665;
+  }
+  const k = MAP.earthquake.stable;
+  const R = Math.max(1, km);
+  const rock = Math.exp(k.c1 + k.c2 * (magnitude - 6) + k.c3 * (magnitude - 6) ** 2 - Math.log(R) - k.c4 * R);
+  return rock * Math.exp(k.a1 * rock + k.a2);
 }
 
 /** Probability that a road crossing a cell with this PGA is blocked at t = 0 (assumption, see constants). */
@@ -64,6 +82,7 @@ export function computeEarthquake(
   const pga = new Float32Array(n);
   const arrival = new Float32Array(n);
   const affected: number[] = [];
+  const active = isActiveCrust(originLat, originLon);
   let peak = 0;
   for (let i = 0; i < n; i++) {
     // planar offset (km) from the epicentre, then distance to the finite line segment
@@ -73,7 +92,7 @@ export function computeEarthquake(
     let Rjb = Math.hypot(dx - along * ux, dy - along * uy);
     if (Rjb > 400) Rjb = hav(originLat, originLon, grid.lat[i]!, grid.lon[i]!); // far field: spherical distance
     const Rh = Math.sqrt(Rjb * Rjb + depthKm * depthKm);
-    const v = pgaG(magnitude, Rh);
+    const v = pgaG(magnitude, active ? Rjb : Math.sqrt(dx * dx + dy * dy + depthKm * depthKm), active);
     pga[i] = v;
     arrival[i] = Rh / MAP.earthquake.sWaveKmS;
     if (grid.landMask[i]) {
@@ -82,12 +101,6 @@ export function computeEarthquake(
     }
   }
   return { pgaByCell: pga, arrivalByCell: arrival, affectedCellIndices: affected, totalPopulation: sumPopulation(grid, affected), ruptureKm: L, strikeDeg, peakMmi: mmiFromPga(peak) };
-}
-
-/** Back-compatible point-source entry (used by the unit tests): the same model with a negligible rupture. */
-export function computeEarthquakeAffected(originLat: number, originLon: number, magnitude: number, depthKm: number, grid: IndiaGrid) {
-  const r = computeEarthquake(originLat, originLon, magnitude, depthKm, grid);
-  return { pgaByCell: r.pgaByCell, affectedCellIndices: r.affectedCellIndices, totalPopulation: r.totalPopulation };
 }
 
 // ---- plausibility: the largest credible earthquake by seismic zone (coarse boxes after BIS IS 1893:2016) ----
