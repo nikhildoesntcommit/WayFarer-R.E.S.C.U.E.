@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/postbuild.mjs",
     "build:pages": "BASE_PATH=/WayFarer-R.E.S.C.U.E./ npm run build",
+    "build:cloudflare": "BASE_PATH=/ npm run build && mv dist/404.html dist/assets/404.html",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "prepare-data": "node scripts/prepare-data.mjs",
