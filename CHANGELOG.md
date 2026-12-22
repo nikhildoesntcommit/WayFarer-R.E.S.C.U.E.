@@ -8,6 +8,29 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [7.0.0] — 2026-12-22
+
+Simulated times and headcounts are the same as in version 6.
+
+### Added
+- **Behind the numbers** on Home: the mathematics the app runs on, one short explanation at a time, each with a worked sum,
+  its curve and an article to read more. It changes every minute, and there are 24. The figures come from the simulator's own
+  functions.
+- A new icon: a person running out of a room.
+
+### Changed
+- 3D layout starts with one question, the size of the room. The 2D tools, which do nothing there, are no longer shown, and on
+  a phone the building gets the space they took.
+
+### Removed
+- The small simulation on Home.
+- In Help, the real-world tests and the limits of the data. The limits are in the README.
+- The version number and the build date, from Help and from the PDF report. Saved data files still carry the version.
+
+### Fixed
+- On a phone the 3D layout showed a third of a screen of greyed-out tools, and its buttons covered one another.
+- Safari went on showing the icon of version 3. The icons have new names, and there is a `favicon.ico`.
+
 ## [6.0.2] — 2026-12-22
 
 ### Fixed
@@ -363,6 +386,7 @@ The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-202
 The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
 The earlier upload of the same version is kept under the tag `v3-upload`.
 
+[7.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.2...v7.0.0
 [6.0.2]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.1...v6.0.2
 [6.0.1]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v5.0.0...v6.0.0

@@ -10,7 +10,7 @@ How long does it take to get everyone out?
 
 **[Open the app](https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./)**
 
-<img src="docs/images/home.png" alt="The home screen, with a classroom emptying" width="780">
+<img src="docs/images/home.png" alt="The home screen, with one piece of the mathematics behind the app" width="780">
 
 </div>
 
@@ -80,8 +80,7 @@ in [`src/ai/surrogate-weights.json`](src/ai/surrogate-weights.json), measured on
 
 * **Checked:** the mathematics, against 20 cases with known or measured answers and 20 routes of known length
   ([`VALIDATION.md`](VALIDATION.md)). One case fails: a large crowd takes too long round a corner.
-* **Not checked yet:** real people. Help, under *Real-world tests*, has seven tests to carry out, each with the app's
-  prediction. None has been done.
+* The people in it are simulated from published measurements. It has not been compared with a drill of our own.
 * **Scanning** has been tested with simulated sensors only, not measured on a real phone.
 * Soot and gas yields, the share of heat radiated and a few other fire values are assumed.
 * One floor at a time. There are no lifts and no several-storey buildings.

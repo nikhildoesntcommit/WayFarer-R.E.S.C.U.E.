@@ -1,7 +1,7 @@
 {
   "name": "wayfarer-rescue",
   "private": true,
-  "version": "6.0.2",
+  "version": "7.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +19,6 @@
     "licences": "node scripts/licences.mjs --check",
     "validate:check": "vite-node scripts/check-locks.ts",
     "field:results": "vite-node scripts/field-results.ts",
-    "field:predict": "vite-node scripts/field-predict.ts",
     "scan:bench": "vite-node scripts/scan-bench.ts",
     "check": "npm run typecheck && npm run lint && npm run golden:check && npm run gen:schema && git diff --exit-code docs/format/plan-v3.schema.json && npm run validate && git diff --exit-code VALIDATION.md docs/vv/matrix.md src/engine/vv/summary.json && npm run validate:check && npm run field:results && git diff --exit-code docs/scan/field-results.md && npm run licences && git diff --exit-code docs/licences/third-party.md && npm run build"
   },
