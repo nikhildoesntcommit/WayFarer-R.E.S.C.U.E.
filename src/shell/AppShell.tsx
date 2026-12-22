@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className={`shell${workspace ? ' workspace-mode' : ''}`}>
       <aside className="sidebar" aria-label="Main">
         <NavLink to="/" className="side-brand" aria-label={`${APP.name}, home`}>
-          <img className="logo-mark" src={`${import.meta.env.BASE_URL}wayfarer.svg`} alt="" />
+          <img className="logo-mark" src={`${import.meta.env.BASE_URL}logo.svg`} alt="" />
           <span className="side-brand-text"><strong>WayFarer</strong><small>R.E.S.C.U.E.</small></span>
         </NavLink>
         <nav className="side-nav">

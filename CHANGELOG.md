@@ -8,6 +8,11 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [7.0.1] — 2026-12-22
+
+### Changed
+- The icon is the W leading out of a room again, now with an arrow at its end.
+
 ## [7.0.0] — 2026-12-22
 
 Simulated times and headcounts are the same as in version 6.
@@ -386,6 +391,7 @@ The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-202
 The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
 The earlier upload of the same version is kept under the tag `v3-upload`.
 
+[7.0.1]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v7.0.0...v7.0.1
 [7.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.2...v7.0.0
 [6.0.2]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.1...v6.0.2
 [6.0.1]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.0...v6.0.1

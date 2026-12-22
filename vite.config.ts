@@ -39,7 +39,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false, // src/update.ts registers it
-      includeAssets: ['favicon.ico', 'wayfarer.svg', 'wayfarer-180.png'],
+      includeAssets: ['logo.ico', 'logo.svg', 'logo-180.png'],
       manifest: {
         name: 'WayFarer R.E.S.C.U.E.',
         short_name: 'WayFarer',
@@ -50,9 +50,9 @@ export default defineConfig({
         start_url: BASE,
         scope: BASE,
         icons: [
-          { src: 'wayfarer-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'wayfarer-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'wayfarer-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'logo-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'logo-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'logo-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

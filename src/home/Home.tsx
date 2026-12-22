@@ -41,7 +41,7 @@ export function Home() {
     <div className="home" data-testid="home">
       <div className="home-inner">
         <div className="home-top">
-          <span className="brandline"><img className="logo-mark" src={`${import.meta.env.BASE_URL}wayfarer.svg`} alt="" />WayFarer R.E.S.C.U.E.</span>
+          <span className="brandline"><img className="logo-mark" src={`${import.meta.env.BASE_URL}logo.svg`} alt="" />WayFarer R.E.S.C.U.E.</span>
           <span className="home-tools">
             <Link to="/help" className="btn ghost" aria-label="Help" data-testid="open-help"><Icon name="help" /></Link>
             <Link to="/settings" className="btn ghost" aria-label="Settings" data-testid="open-settings"><Icon name="settings" /></Link>
