@@ -55,12 +55,17 @@ function atFilePrecision(v: unknown): unknown {
 }
 
 /** Everything the simulation reads from a plan, and nothing it does not (not the name, the dates or the traced picture). */
-export function planHash(plan: Plan): string {
+export const planHash = (plan: Plan): string => hashOf(plan, { knowledge: exitKnowledgeOf(plan) });
+
+/** The fingerprint as versions before 6.0.0 made it, when a plan could not say what people know. Null for a plan that does. */
+export const planHashBefore6 = (plan: Plan): string | null => (plan.exitKnowledge ? null : hashOf(plan, {}));
+
+function hashOf(plan: Plan, more: Record<string, unknown>): string {
   return textHash(stableJson(atFilePrecision({
     metresPerCell: plan.metresPerCell, perimeter: plan.buildingPerimeterWorld, walls: plan.wallSegments ?? plan.wallsWorld, source: plan.source,
     obstacles: plan.obstaclesWorld, doors: plan.doors, areas: plan.clusters, hotspots: plan.hotspots, hazards: plan.hazards,
     alarm: plan.alarmTimeSeconds, seed: plan.masterSeed, assignment: plan.clusterExitAssignment ?? {}, zones: plan.zones ?? [],
-    response: plan.response ?? 'typical', knowledge: exitKnowledgeOf(plan), maxTimeS: plan.maxTimeS ?? null, assembly: plan.assemblyAreas ?? [],
+    response: plan.response ?? 'typical', ...more, maxTimeS: plan.maxTimeS ?? null, assembly: plan.assemblyAreas ?? [],
   })));
 }
 

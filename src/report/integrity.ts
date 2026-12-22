@@ -5,18 +5,13 @@
  */
 import { parsePlanFile, planFileText } from '../model/load';
 import type { Plan, SimulationResult } from '../types';
-import { planHash, stableJson, textHash, type ResultManifest } from '../uq/manifest';
+import { planHash, planHashBefore6, stableJson, textHash, type ResultManifest } from '../uq/manifest';
 
 export interface ReportIntegrity {
   planHash: string;
   planChecksum: string;
   summaryChecksum: string;
   manifest?: ResultManifest;
-}
-
-/** The fingerprint of a plan as a file carries it (the file rounds coordinates to a micrometre). */
-export function fileFingerprint(plan: Plan): string {
-  return planHash(parsePlanFile(planFileText(plan)).plan);
 }
 
 export function integrityOf(planFile: string, plan: Plan, summary: unknown, result: SimulationResult): ReportIntegrity {
@@ -38,11 +33,13 @@ export function verifyReport(text: string, findCurrent: (id: string) => Plan | u
   if (textHash(stableJson(r.summary)) !== i.summaryChecksum) return { ok: false, reason: 'The figures in this report do not match their checksum: the file has been altered.' };
   let plan: Plan;
   try { plan = parsePlanFile(r.planFile).plan; } catch { return { ok: false, reason: 'The plan inside this report cannot be read.' }; }
-  if (planHash(plan) !== i.planHash) return { ok: false, reason: 'The plan inside this report does not match the plan the results were made from.' };
+  // a report made before version 6 carries the fingerprint of its time
+  const hash = [planHash, planHashBefore6].find((h) => h(plan) === i.planHash);
+  if (!hash) return { ok: false, reason: 'The plan inside this report does not match the plan the results were made from.' };
   const now = findCurrent(plan.id);
   return {
     ok: true, plan, name: plan.name, generatedAt: typeof r.generatedAt === 'string' ? r.generatedAt : '',
-    library: !now ? 'absent' : fileFingerprint(now) === i.planHash ? 'unchanged' : 'changed',
+    library: !now ? 'absent' : hash(parsePlanFile(planFileText(now)).plan) === i.planHash ? 'unchanged' : 'changed',
   };
 }
 
