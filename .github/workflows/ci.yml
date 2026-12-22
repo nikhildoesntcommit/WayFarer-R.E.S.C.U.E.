@@ -51,3 +51,24 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build:cloudflare
       - run: npm run test:smoke
+
+  # The same app on Cloudflare Pages, https://wayfarer-rescue.pages.dev (pages.yml publishes the GitHub Pages copy).
+  deploy-cloudflare:
+    name: Publish to Cloudflare Pages
+    needs: [checks, smoke]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # BASE_PATH=/ and Cloudflare's own way with unknown paths (package.json, scripts/postbuild.mjs)
+      - run: npm run build:cloudflare
+      - run: npx --yes wrangler@4.177.0 pages deploy dist --project-name=wayfarer-rescue
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
