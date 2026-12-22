@@ -6,8 +6,8 @@
  * what they mean, it copies figures and draws false conclusions from them, also with worked examples, with a step of
  * thinking first, or with the beginning of the answer written for it. Given a card with one finding, its cause and effect worked
  * out (notes.ts), and examples of the same kind of argument (examples.ts), it explains it well and in words of its own.
- * Given the finding in sentences it only repeats them. A passage with a number that was never measured is not shown, and is
- * tried again; otherwise it may put things its own way.
+ * Given the finding in sentences it only repeats them. Left to its own words it goes wrong again, so a passage has to stay
+ * close to the examples (`check`); one that does not is not kept, and it tries again.
  *
  * It has to run on an iPhone, which decides the size. Qwen 3.5 (0.8B), used on 20 and 21 December 2026, wrote better but
  * took up to 2.3 GB of graphics memory on the results page, and an iPhone closed it. This one takes up to 1 GB (both measured
@@ -26,17 +26,21 @@ export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: s
 
 const SYSTEM = 'You are a fire safety adviser talking to the person who runs a place. You get a card with what a simulation of it showed. Explain it to them in two to four natural sentences: what is going on, why, and what to do. Speak to them as "you". Use the numbers and names on the card, and no others.';
 
-/** The examples of the same kind come last, nearest to the question; one of another kind before them shows that the argument changes with the card. */
+/**
+ * The examples whose card looks most like this one come last, nearest to the question. Where a kind has fewer than three,
+ * one of another kind before them shows that the argument changes with the card.
+ */
 export function examplesFor(n: Note, seed = 0): { card: Card; say: string }[] {
   const own = EXAMPLES[n.kind] ?? [];
-  const others = Object.entries(EXAMPLES).filter(([k]) => k !== n.kind).map(([, v]) => v[0]!);
-  const region = REGION.has(n.kind);
-  const pool = others.filter((_, k) => REGION.has(Object.keys(EXAMPLES).filter((x) => x !== n.kind)[k]!) === region);
+  const about = (c: Card): Set<string> => new Set(words([...c.data.map(([k, v]) => `${k} ${v}`), c.shows, c.todo].join(' ')));
+  const mine = about(n.card);
+  const alike = (c: Card): number => { const w = about(c); let both = 0; for (const x of w) if (mine.has(x)) both++; return both / (w.size + mine.size - both); };
   const turn = seed % Math.max(1, own.length);
-  const mine = [...own.slice(turn), ...own.slice(0, turn)];
-  return [...Array.from({ length: Math.max(1, 3 - mine.length) }, (_, k) => pool[(seed + 5 * k) % pool.length]!), ...mine].slice(-3);
+  const nearest = [...own.slice(turn), ...own.slice(0, turn)].map((x) => ({ x, a: Math.round(10 * alike(x.card)) })).sort((p, q) => p.a - q.a).slice(-3).map((p) => p.x);
+  const pool = Object.keys(EXAMPLES).filter((k) => k !== n.kind && REGION.has(k) === REGION.has(n.kind)).map((k) => EXAMPLES[k]![0]!);
+  return [...Array.from({ length: Math.max(1, 3 - nearest.length) }, (_, k) => pool[(seed + 5 * k) % pool.length]!), ...nearest].slice(-3);
 }
-const REGION = new Set(['wait', 'early', 'meet', 'roads', 'cutoff', 'noroad', 'local', 'shelterFull', 'shelterNone', 'road']);
+const REGION = new Set(['wait', 'early', 'meet', 'roads', 'cutoff', 'noroad', 'stayed', 'local', 'shelterFull', 'shelterNone', 'road']);
 
 export function messagesFor(n: Note, seed = 0): ChatMessage[] {
   return [{ role: 'system', content: SYSTEM }, ...examplesFor(n, seed).flatMap((x): ChatMessage[] => [{ role: 'user', content: cardText(x.card) }, { role: 'assistant', content: x.say }]), { role: 'user', content: cardText(n.card) }];
@@ -51,94 +55,104 @@ export function numbers(text: string): number[] {
   const t = text.replace(/(\d+) ?min(?:utes?)?(?: and)? (\d+)(?: ?s(?:ec(?:onds?)?)?\b)?/g, (_, m: string, s: string) => `${Number(m) * 60 + Number(s)}`).replace(/\b((?!(?:For|Of|Only|About|With|After|If|As|In|At|Some|Around|Another|Over|Nearly|Almost)\b)\p{Lu}[\p{L}’'-]*) \d+[A-Z]?\b(?!%|[.,]\d| ?(?:s|m|sec|seconds?|metres?|people|hours?|min)\b)/gu, '$1');
   return [...t.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => Number(m[0].replace(/,/g, '')));
 }
-const exitsIn = (t: string): Set<string> => new Set(t.match(/\bExit [A-Z]\d?\b/g) ?? []);
 const words = (t: string): string[] => t.toLowerCase().match(/\p{L}[\p{L}’'-]*/gu) ?? [];
 const stem = (w: string): string => w.replace(/[’']s$/, '').replace(/(?:ing|ed|es|s|ly|er|e)$/, '').replace(/(.)\1$/, '$1');
-/** Everything an adviser says in the examples: a word from outside it and the card is one the model brought along. */
-const known = new Set(Object.values(EXAMPLES).flat().flatMap((x) => words(`${cardText(x.card)} ${x.say}`)).map(stem));
 
-/** The made-up places of the regional examples. */
-const placesOfExamples = ['NH 90', 'Rampur', 'Sitapur'];
+// How the worked examples of its kind put things, two and three words at a time. A figure and a name are written there as
+// the row of the card they come from ("#1 instead of #0"), so the same words with another card's figures are the same phrase.
+const UNITS = new Set(['seconds', 'second', 's', 'minutes', 'minute', 'min', 'hours', 'hour']);
+const sentencesOf = (t: string): string[] => t.trim().split(/(?<=[.!?;:])\s+/).filter(Boolean);
+const NAME = /\p{Lu}[\p{L}’'-]*(?: (?:\p{Lu}[\p{L}’'-]*|\d+[A-Z]?)(?![\p{L}\d]))*/gu;
+function phrase(sentence: string, card: Card): string[] {
+  const rows = card.data.map(([k, v]) => ({ text: `${k} ${v}`, n: [...numbers(v), ...numbers(k)] }));
+  const row = (hit: (r: (typeof rows)[number]) => boolean, other: string): string => { const r = rows.findIndex(hit); return r < 0 ? other : String(r); };
+  const t = sentence
+    .replace(/(\d+) ?min(?:utes?)?(?: and)? (\d+)(?: ?s(?:ec(?:onds?)?)?\b)?/g, (_, m: string, x: string) => `${Number(m) * 60 + Number(x)}`)
+    .replace(/^(\p{Lu})(?=\p{Ll}* (?!\p{Lu}|\d))/u, (c) => c.toLowerCase()) // the first word, unless it begins a name
+    .replace(/\b(?:nobody|no difference)\b/gi, (m) => ` #${row((r) => r.text.endsWith(` ${m.toLowerCase()}`), '')} `) // a figure too: "nobody" is not 97
+    .replace(NAME, (m) => ` @${row((r) => r.text.includes(m), cardText(card).includes(m) ? 'c' : '')} `);
+  return ['^', ...(t.match(/[@#]\w*|\d[\d,]*(?:\.\d+)?|\p{L}[\p{L}’'-]*/gu) ?? []).flatMap((w) => {
+    if (/^[@#]/.test(w)) return [w];
+    if (/^\d/.test(w)) { const v = Number(w.replace(/,/g, '')); return [`#${row((r) => r.n.some((x) => Math.abs(x - v) < 1e-6), '')}`]; }
+    const l = w.toLowerCase().replace(/’/g, "'");
+    return UNITS.has(l) ? [] : [l];
+  }), '$'];
+}
+const runs = (t: string[], n: number): string[] => Array.from({ length: Math.max(0, t.length - n + 1) }, (_, i) => t.slice(i, i + n).join(' '));
+const learned = new Map<string, Set<string>>();
+function phrasesOf(kind: string): Set<string> {
+  let all = learned.get(kind);
+  if (!all) learned.set(kind, (all = new Set((EXAMPLES[kind] ?? []).flatMap((x) => sentencesOf(x.say).flatMap((s) => { const t = phrase(s, x.card); return [...runs(t, 2), ...runs(t, 3)]; })))));
+  return all;
+}
+/** Figures without digits: they stand in for one on the card and are never right ("a million" for 10,76,000). */
+const COUNTS = /^(?:few|half|dozens?|hundreds?|thousands?|lakhs?|crores?|[mb]illions?|thirds?)$/;
+/** The least share of a sentence that has to be put as in the examples or on the card, and the most words in a row that may not be. */
+const CLOSE = { share: 0.7, stray: 2 } as const;
 
 /**
- * What is wrong with a passage. `never`: it cannot be shown, because it is not prose, has a number or an exit that is not
- * on the card, or turns a comparison round. `doubt`: how far it seems to wander, 0 for not at all; of several tries the
- * one with the least is taken. Beyond that the model may put things its own way, and it may be mistaken: the page says so.
+ * What is wrong with a passage, or null. The model is small: with words of its own it soon says something else ("9,200 of
+ * 57,700 are safe", of the people who are not). So it may change a word here and there and mix the examples of its kind,
+ * and it is refused when a sentence leaves them, or puts a figure or a name where they have another one. Found by reading
+ * 256 passages on 64 cards of eleven buildings and five disasters (22 December 2026).
  */
-export function check(n: Note, text: string): { never: string | null; doubt: number; why: string[] } {
+export function check(n: Note, text: string): string | null {
   const card = cardText(n.card), t = text.trim();
-  const never = (w: string) => ({ never: w, doubt: Infinity, why: [w] });
-  if (t.length < 60 || t.length > 700) return never('length');
-  if (!/[.!?]$/.test(t) || /[<>{}[\]*#`]|https?:|\b(?:the card|to do:|shows:|topic:)/i.test(t)) return never('form');
-  const sentences = t.split(/(?<=[.!?])\s+/).map((x) => x.toLowerCase());
-  if (new Set(sentences).size < sentences.length) return never('repeats itself');
+  if (t.length < 60 || t.length > 700) return 'length';
+  if (!/[.!?]$/.test(t) || /[<>{}[\]*#`@^$]|https?:|\b(?:the card|to do:|shows:|topic:|the wider)/i.test(t)) return 'form';
   const have = numbers(card), got = numbers(t);
   // a difference of two of the figures ("saves 24 seconds") is worked out, not made up
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-  for (const g of got) if (!have.some((h) => near(h, g)) && !have.some((a) => have.some((b) => near(Math.round((a - b) * 10) / 10, g)))) return never(`number ${g}`);
-  const exits = exitsIn(card);
-  for (const x of exitsIn(t)) if (!exits.has(x)) return never(x);
-  // "95 seconds would become 64", "64 instead of 95": which way round
-  const now = numbers(n.card.data.find(([k]) => k === 'now')?.[1] ?? '')[0];
-  if (now !== undefined) {
-    const flat = t.replace(/(\d),(\d)/g, '$1$2');
-    for (const m of flat.matchAll(/(\d+(?:\.\d+)?)[^.;\d]{0,20}\binstead of (?:the usual )?(\d+(?:\.\d+)?)/g)) if (near(Number(m[1]), now) && have.some((h) => near(h, Number(m[2])))) return never('turned round');
-    for (const m of flat.matchAll(/(\d+(?:\.\d+)?)(?: seconds| s)? (?:would |will )?(?:only )?(?:becomes?|turns? into|drops? to|to|into) (\d+(?:\.\d+)?)/g)) if (near(Number(m[2]), now) && !near(Number(m[1]), now)) return never('turned round');
+  for (const g of got) if (!have.some((h) => near(h, g)) && !have.some((a) => have.some((b) => near(Math.round((a - b) * 10) / 10, g)))) return `number ${g}`;
+  if (have.length && !got.length) return 'no figures';
+  const sentences = sentencesOf(t);
+  if (new Set(sentences.map((x) => x.toLowerCase())).size < sentences.length) return 'repeats itself';
+  const known = phrasesOf(n.kind);
+  const onCard = new Set([n.card.topic, n.card.shows, n.card.todo, ...n.card.data.map(([k]) => k)].flatMap((l) => runs(phrase(l, n.card).slice(1, -1), 2)));
+  for (const s of sentences) {
+    const p = phrase(s, n.card), own = runs(p, 2).map((x) => !known.has(x) && !onCard.has(x));
+    if (own.filter(Boolean).length > (1 - CLOSE.share) * own.length) return `not from the examples: ${s}`;
+    const vague = words(s).find((w) => COUNTS.test(w) && ![...known].some((x) => x.split(' ').includes(w)));
+    if (vague) return `a figure in words: ${vague}`;
+    let row = 0;
+    for (const x of own) { row = x ? row + 1 : 0; if (row > CLOSE.stray) return `wanders off: ${s}`; }
+    for (let i = 1; i < p.length - 1; i++) {
+      if (!/^[#@]/.test(p[i]!)) continue;
+      const around = [p.slice(Math.max(0, i - 2), i + 1), p.slice(i - 1, i + 2), p.slice(i, i + 3)].filter((x) => x.length === 3);
+      if (!around.some((x) => known.has(x.join(' '))) || own[i - 1] || own[i]) return `out of place: ${p.slice(i - 1, i + 2).join(' ')}`;
+    }
   }
-  // "of the 700 people, 900": a part larger than its whole
-  for (const m of t.replace(/(\d),(?=\d)/g, '$1').matchAll(/\bof (?:the |all |your )*(\d+) people\b[^.;\d]{0,60}?(\d+)\b(?!\.\d| ?%| hours?| s)/gi)) if (Number(m[2]) > Number(m[1])) return never('a part larger than the whole');
-  // a place of the examples ("NH 90 near Rampur") that is not on this card
-  if (placesOfExamples.some((x) => t.includes(x) && !card.includes(x))) return never('a place from an example');
-  // "twice as soon" with the figure of "twice as long", or the other way round
-  const rows = n.card.data.flatMap(([k, v]) => { const w = /twice as (long|soon|quickly)/.exec(k)?.[1]; return w ? [{ w, v: numbers(v)[0] }] : []; });
-  if (rows.length > 1) for (const m of t.replace(/(\d),(?=\d)/g, '$1').matchAll(/twice as (long|soon|quickly)[^.;\d]{0,60}?(\d+(?:\.\d+)?)/gi)) {
-    const own = rows.find((r) => r.w === m[1]!.toLowerCase()), other = rows.find((r) => r.w !== m[1]!.toLowerCase());
-    if (own && other?.v !== undefined && near(Number(m[2]), other.v) && own.v !== other.v) return never('turned round');
-  }
-  const why: string[] = [];
-  if (/\b(?:nobody|no one) (?:would|will) (?:leave|get out|be safe)\b/i.test(t)) why.push('says nobody leaves');
-  if (have.length && !got.length) why.push('no figures');
-  // the words that turn the sense round when the card has nothing of the kind
-  if (/\bno ?(?:one|body) (?:can|could)\b|\bcannot (?:leave|get out)\b/i.test(t) && !/nobody|do not get out|cannot|trap|no open road/i.test(card)) why.push('says somebody cannot');
-  const mine = new Set(words(`${card} ${n.heading}`).map(stem));
-  const fresh = words(t).filter((w) => w.length > 3 && !mine.has(stem(w)) && !known.has(stem(w)));
-  if (fresh.length >= 3) why.push(`brings along: ${fresh.join(' ')}`);
-  if (fresh.length >= 6) why.push('and much of it');
   const todo = new Set(words(n.card.todo).filter((w) => w.length > 3).map(stem)), does = new Set(words(t).map(stem));
-  if (todo.size && ![...todo].some((w) => does.has(w))) why.push('no advice');
-  return { never: null, doubt: why.length, why };
+  return todo.size && ![...todo].some((w) => does.has(w)) ? 'no advice' : null;
 }
 
 /** Its small slips in wording, not in content. */
 const tidy = (t: string): string => t.replace(/\b[Tt]he (?:door|exit) (?:of |at )?(Exit [A-Z])/g, '$1').replace(/\bmeters?\b/g, (m) => (m.endsWith('s') ? 'metres' : 'metre')).replace(/"([^"]+?)([,.]?)"/g, '“$1”$2');
 
-/** Runs the model once and hands on what it has written so far as it writes. */
-async function say(e: Engine, n: Note, seed: number, temperature: number, onText: (t: string) => void): Promise<string> {
+/** Runs the model once. */
+async function say(e: Engine, n: Note, seed: number, temperature: number): Promise<string> {
   const clean = (t: string) => tidy(t.replace(/\s+/g, ' ').trim());
   const r = await e.chat.completions.create({ messages: messagesFor(n, seed), max_tokens: WRITER.maxTokens, temperature, seed, stream: true });
-  if (!(Symbol.asyncIterator in r)) { const t = clean(r.choices[0]?.message.content ?? ''); onText(t); return t; }
+  if (!(Symbol.asyncIterator in r)) return clean(r.choices[0]?.message.content ?? '');
   let t = '';
-  for await (const part of r) { t += part.choices[0]?.delta.content ?? ''; onText(clean(t)); }
+  for await (const part of r) t += part.choices[0]?.delta.content ?? '';
   return clean(t);
 }
 
+/** How freely it writes, try by try: less and less, because it strays less then. */
+const TRIES = [0.4, 0.3, 0.3, 0.2, 0.2, 0.1, 0.1, 0.1] as const;
+
 /**
- * The model's passage. It gets a few tries, because it is small and some of them go astray; `onText` receives each one as
- * it is written. The first with nothing to doubt is kept, else the least doubtful, else null: nothing is put in its
- * place. `seed` differs from building to building.
+ * The model's passage. It gets several tries, a second or two each, because it is small and many of them go astray. The first
+ * that holds is returned, else null: nothing is put in its place. No try is shown before it is checked, because a wrong
+ * sentence is read as fast as a right one. `seed` differs from building to building.
  */
-export async function writeUp(e: Engine, n: Note, seed = 1, onText: (t: string) => void = () => undefined): Promise<string | null> {
-  let best: { text: string; doubt: number } | null = null;
-  for (const [k, temperature] of [0.4, 0.3, 0.5, 0.2, 0.2].entries()) {
-    if (k >= 4 && best) break;
-    const text = await say(e, n, seed + k, temperature, onText);
-    const c = check(n, text);
-    if (c.never) continue;
-    const { doubt } = c;
-    if (!best || doubt < best.doubt) best = { text, doubt };
-    if (doubt === 0) break;
+export async function writeUp(e: Engine, n: Note, seed = 1): Promise<string | null> {
+  for (const [k, temperature] of TRIES.entries()) {
+    const text = await say(e, n, seed + k, temperature);
+    if (check(n, text) === null) return text;
   }
-  return best?.text ?? null;
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------

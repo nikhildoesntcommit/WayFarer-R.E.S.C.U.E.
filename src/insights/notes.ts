@@ -49,13 +49,13 @@ export function notesFor(plan: Plan, result: SimulationResult, m: Measures, trie
   const get = (id: string): Experiment | undefined => tried.find((e) => e.id === id && Number.isFinite(e.beforeS) && Number.isFinite(e.afterS));
   /** the part of the time a change saves */
   const saved = (e: Experiment): number => (Math.round(e.beforeS) - Math.round(e.afterS)) / Math.max(1, e.beforeS);
-  const wider = get('wider'), both = get('both'), sooner = get('sooner'), fewer = get('fewer'), shut = tried.find((e) => e.id === 'shut'), reroute = get('reroute');
+  const wider = get('wider'), both = get('both'), sooner = get('sooner'), fewer = get('fewer'), shut = tried.find((e) => e.id === 'shut'), know = get('know'), reroute = get('reroute');
   const doors = m.queues.filter((q) => q.doorId && q.widthM);
   const door = doors[0], other = doors[1];
   const next = m.queues.find((q) => q !== door && q.share >= 0.4 * (door?.share ?? 1));
   const isExit = (id?: string) => m.exits.some((e) => e.id === id);
   const doorName = door ? door.name : m.exits.find((e) => !e.blocked)?.name ?? 'the exit';
-  const start = plan.response === 'drilled' ? 'everyone sets off at once' : plan.response === 'slow' ? 'staff send people out at once' : 'a practised drill';
+  const start = plan.response === 'drilled' ? 'everyone sets off at once' : plan.response === 'asleep' ? 'everyone awake already' : plan.response === 'slow' ? 'staff send people out at once' : 'a practised drill';
   const now = (e: Experiment): [string, string] => ['now', span(e.beforeS)];
 
   // ---- somebody does not get out ----
@@ -85,7 +85,7 @@ export function notesFor(plan: Plan, result: SimulationResult, m: Measures, trie
       add('doors', side ? 'doorsSide' : 'doorsSeries', side ? 'Two exits' : 'Two doors', 140, [now(wider), [`${doorName} wider`, span(wider.afterS)], [`${doorName} and ${other.name} both wider`, span(both.afterS)]],
         side ? 'each exit has its own queue, and the slower one decides when the last person is out' : 'the two doors are on the same way, so the queue moves from one to the next', side ? 'treat both exits alike' : 'widen both or neither');
     } else if (gain < 0.05) {
-      add('doors', 'doorsVain', 'Wider doors', 120, [now(wider), [`${doorName} wider`, span(wider.afterS)], ...(slowStart ? [['people set off after', span(s!.react)] as [string, string]] : next ? [['next queue', next.name] as [string, string]] : [])],
+      add('doors', 'doorsVain', 'Wider doors', 120, [now(wider), [`${doorName} wider`, span(wider.afterS) === span(wider.beforeS) ? 'no difference' : span(wider.afterS)], ...(slowStart ? [['people set off after', span(s!.react)] as [string, string]] : next ? [['next queue', next.name] as [string, string]] : [])],
         slowStart ? 'the slow start costs the time, not the doors' : next ? `the queue only moves to ${next.name}` : 'the door is not what holds people up', slowStart ? 'a clear alarm and a drill, no building work' : `no money for ${doorName}, let the rooms leave in turn`);
     } else if (gain >= 0.08 && (!sooner || gain > saved(sooner))) {
       add('doors', 'doorsKey', 'The door that decides', 100, [now(wider), [`${doorName} wider`, span(wider.afterS)], ...(sooner ? [[start, span(sooner.afterS)] as [string, string]] : [])],
@@ -96,9 +96,16 @@ export function notesFor(plan: Plan, result: SimulationResult, m: Measures, trie
   // ---- setting off sooner: a gift, or only an earlier place in the queue ----
   if (sooner && s && m.notOut < 0.5) {
     const gain = saved(sooner);
-    if (gain >= 0.1) add('start', 'start', 'Setting off', 95 + 60 * gain, [now(sooner), [start, span(sooner.afterS)], ...(wider && saved(wider) < gain ? [[`${doorName} wider`, span(wider.afterS)] as [string, string]] : [])],
-      s.react > s.wait ? 'most of the time is lost before anyone moves' : 'the seconds before anyone moves are worth more than building work', plan.response === 'slow' ? 'staff who go from room to room' : 'a drill, bags stay behind');
+    if (gain >= 0.1) add('start', 'start', 'Setting off', 95 + 60 * gain, [now(sooner), [start, span(sooner.afterS)], ...(wider && saved(wider) >= 0.01 && saved(wider) < gain ? [[`${doorName} wider`, span(wider.afterS)] as [string, string]] : [])],
+      s.react > s.wait ? 'most of the time is lost before anyone moves' : 'the seconds before anyone moves are worth more than building work', plan.response === 'slow' || plan.response === 'asleep' ? 'staff who go from room to room' : 'a drill, bags stay behind');
     else if (s.wait > s.react) add('start', 'startVain', 'A quicker start', 70, [now(sooner), [start, span(sooner.afterS)], ['time in the queue', span(s.wait)]], 'whoever sets off sooner only joins the queue sooner', 'let the rooms leave in turn');
+  }
+
+  // ---- people who think only of the door they came in by ----
+  if (know && m.notOut < 0.5) {
+    const gain = saved(know);
+    const main = m.exits[0];
+    if (gain >= 0.06) add('know', 'know', 'The door people know', 90 + 80 * gain, [now(know), ['everyone knows every exit', span(know.afterS)], ...(main ? [[`people who use ${main.name}`, num(main.people)] as [string, string]] : [])], 'many go back to the door they came in by and queue there', 'exit signs that can be seen from every seat, staff who point the way');
   }
 
   // ---- how much crowd the building can take ----
@@ -179,14 +186,15 @@ export function regionNotes(result: SimulationResult, scenario: MapScenario | nu
   const sooner = get('sooner'), later = get('later'), roads = get('roads');
   const round = (v: number): string => ppl(v >= 100_000 ? Math.round(v / 1000) * 1000 : v >= 1000 ? Math.round(v / 100) * 100 : v);
 
+  const of = (n: number): string => `${round(n).replace(/ .*/, '')} of ${round(leave)}`; // one figure and its whole: apart, the model mixed them up
   if (!quake && sooner && later && (caught >= 100 || later.lostAfter >= 1000)) add('caught', 'wait', 'The price of waiting', 200, [['still in danger when it arrives', caught < 1 ? 'nobody' : round(caught)], ['if people wait twice as long', round(later.lostAfter)], ...(sooner.lostAfter < 0.8 * caught ? [['if they leave twice as soon', sooner.lostAfter < 1 ? 'nobody' : round(sooner.lostAfter)] as [string, string]] : [])], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning');
-  if (sooner && roads) {
-    const start = 1 - sooner.afterS / sooner.beforeS, wide = 1 - roads.afterS / roads.beforeS;
+  if ((ms.stayed ?? 0) >= 1000) add('stayed', 'stayed', 'People who do not leave', 170, [['stay at home although it is not safe', of(ms.stayed!)]], 'a warning only helps those who trust it and can go', 'neighbours and ward workers who go from door to door');
+  const start = sooner ? 1 - sooner.afterS / sooner.beforeS : 0, wide = roads ? 1 - roads.afterS / roads.beforeS : 0;
+  if (sooner && roads && Math.max(start, wide) >= 0.1) {
     const data: [string, string][] = [['now', hours(sooner.beforeS)], ['people set off twice as quickly', hours(sooner.afterS)], ['roads carry twice the traffic', wide < 0.02 ? 'no difference' : hours(roads.afterS)]];
     if (start >= wide) add('time', quake ? 'meet' : 'early', 'What decides the time', 150, data, 'the hours before people set off matter more than the roads', quake ? 'meeting places and routes agreed with every ward' : 'warnings that reach every home');
     else add('time', 'roads', 'What decides the time', 150, data, 'the roads are full, an early start only starts the jam earlier', 'both sides of the main roads out of the area');
   }
-  const of = (n: number): string => `${round(n).replace(/ .*/, '')} of ${round(leave)}`; // one figure and its whole: apart, the model mixed them up
   if ((ms.cutOff ?? 0) >= 100) add('cutoff', 'cutoff', 'People who are cut off', 140, [['cut off by blocked roads', of(ms.cutOff!)]], 'nobody can drive to them, no shelter helps them', 'tents, water and first aid in every ward');
   if (ms.unreachablePopulation >= 100) add('noroad', 'noroad', 'People without a road', 110, [['no open road out', of(ms.unreachablePopulation)]], 'a warning alone cannot get them out', 'boats, or shelter where they are');
   const local = ms.localPeople ?? 0;

@@ -31,21 +31,20 @@ export function Insights({ count, trying, ai }: { count: number; /** the changes
 
   const { passages, state, retry } = ai;
   const busy = trying || state === 'loading' || state === 'writing';
-  const drafting = passages.some((p) => p.draft);
   return (
     <section className="ai" aria-label={title} aria-busy={busy} data-testid="insights">
       <h2>{title}</h2>
       {passages.length ? (
         <div className="ai-notes">
           {passages.map((p) => (
-            <article key={p.id} className={`ai-note${p.draft ? ' draft' : ''}`} data-testid={`insight-${p.id}`}>
+            <article key={p.id} className="ai-note" data-testid={`insight-${p.id}`}>
               <h3>{p.heading}</h3>
-              <p>{p.text}{p.draft ? <span className="caret" aria-hidden="true" /> : null}</p>
+              <p>{p.text}</p>
             </article>
           ))}
         </div>
       ) : null}
-      {busy && !drafting ? <p className="working" role="status"><span className="spin" aria-hidden="true" />{trying ? 'Waiting for the changes that are being tried' : state === 'loading' ? 'Starting the AI' : passages.length ? 'Thinking about the next point' : 'Reading the results'}</p> : null}
+      {busy ? <p className="working" role="status"><span className="spin" aria-hidden="true" />{trying ? 'Waiting for the changes that are being tried' : state === 'loading' ? 'Starting the AI' : passages.length ? 'Thinking about the next point' : 'Reading the results'}</p> : null}
       {state === 'failed' ? <p className="working">The AI stopped before it was done. <button className="btn small" onClick={retry}>Try again</button></p> : null}
       {!busy && state !== 'failed' && !passages.length ? <p className="muted">The AI had nothing usable to say about this result. The figures above stand on their own.</p> : null}
       {!busy && state !== 'failed' && passages.length ? <p className="ai-by muted">Written on this device by {WRITER.name}, a small AI. It can be wrong; the charts above are the measured result.</p> : null}
