@@ -72,3 +72,6 @@ hr { border: 0; border-top: var(--hairline); margin: var(--gap) 0; }
 
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 6px var(--signal); }
 .topbar :focus-visible, .scan :focus-visible { outline-color: var(--signal); box-shadow: none; }
+
+/* while "Remove everything" is at work, before the app comes up */
+.wiping { min-height: 100vh; display: grid; place-items: center; padding: 24px; text-align: center; }

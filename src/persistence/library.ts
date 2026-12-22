@@ -320,14 +320,6 @@ export function resultBytes(r: SimulationResult): number {
   return n;
 }
 
-/** Remove everything the app stores on this device: plans, results, scenarios, settings. */
-export async function wipeEverything(): Promise<void> {
-  const d = await db();
-  const tx = d.transaction(['plans', 'results', 'meta', 'scenarios', 'settings', 'attachments', 'history'], 'readwrite');
-  await Promise.all([tx.objectStore('history').clear(), tx.objectStore('attachments').clear(), tx.objectStore('plans').clear(), tx.objectStore('results').clear(), tx.objectStore('meta').clear(), tx.objectStore('scenarios').clear(), tx.objectStore('settings').clear()]);
-  await tx.done;
-}
-
 // ------------------------------------------------------------------------------------------------ project file (MODEL-08)
 
 /** Everything of one project for its `.wayfarer` file: every scenario that is not deleted, with its stored results. */

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { exportBackup, importBackup, storageReport, wipeEverything } from '../persistence/library';
+import { exportBackup, importBackup, storageReport } from '../persistence/library';
+import { wipeEverything } from '../persistence/wipe';
 import { parsePlanFile, planFileText } from '../model/load';
 import { downloadText } from '../utils/download';
-import { useApp } from '../store';
 
 const fmt = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} kB` : b < 1024 ** 3 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.round(b / 1024 ** 3)} GB`);
 
@@ -39,13 +39,11 @@ export function StorageSettings() {
       refresh();
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
   };
-  const wipe = async () => {
-    const typed = window.prompt('This removes every plan, scenario, result and setting stored on this device. It cannot be undone. Type DELETE to go ahead.');
-    if (typed !== 'DELETE') return;
-    await wipeEverything();
-    useApp.getState().reset();
-    setMsg('Everything the app stored on this device has been removed.');
-    refresh();
+  const wipe = () => {
+    const typed = window.prompt('This removes everything from this device: plans, results, settings, S.C.O.U.T. drills, the AI and the offline copy of the app. The app then opens as if for the first time. It cannot be undone. Type DELETE to go ahead.');
+    if (typed === null) return;
+    if (typed.trim().toUpperCase() !== 'DELETE') { setMsg('Nothing was removed, because DELETE was not typed.'); return; }
+    wipeEverything();
   };
 
   return (

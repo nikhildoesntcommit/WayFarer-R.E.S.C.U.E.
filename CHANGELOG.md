@@ -8,6 +8,14 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [6.0.1] — 2026-12-22
+
+### Fixed
+- **Remove everything** in Settings really removes everything: the AI, the settings, the answers given at the first opening,
+  the tour, S.C.O.U.T. drills, scan preferences, plans, results and the offline copy of the app. It used to clear only the
+  plans and results. The app then opens as if for the first time, in every open tab. Without a network the app itself is kept,
+  so that it still opens.
+
 ## [6.0.0] — 2026-12-22
 
 The simulation now shows what people do, not the best they could do, and fire, earthquakes and storm surge follow published
@@ -350,6 +358,7 @@ The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-202
 The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
 The earlier upload of the same version is kept under the tag `v3-upload`.
 
+[6.0.1]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v5.0.0...v6.0.0
 [5.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.4.0...v5.0.0
 [4.4.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.3.0...v4.4.0

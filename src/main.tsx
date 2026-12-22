@@ -18,20 +18,26 @@ import { keepUpToDate } from './update';
 import { installGlobalHandlers, logEvent } from './diagnostics/log';
 import { faultOn } from './diagnostics/faults';
 import { setEngineHooks } from './engine/hooks';
+import { finishWipe, followWipe } from './persistence/wipe';
 
-initSettings();
-installGlobalHandlers();
-setEngineHooks({
-  log: (message, detail) => logEvent('worker', message, detail),
-  workerFailAfter: (attempt) => (faultOn('worker-always') ? 2 : faultOn('worker-once') && attempt === 0 ? 3 : undefined),
-});
+function start(): void {
+  initSettings();
+  installGlobalHandlers();
+  setEngineHooks({
+    log: (message, detail) => logEvent('worker', message, detail),
+    workerFailAfter: (attempt) => (faultOn('worker-always') ? 2 : faultOn('worker-once') && attempt === 0 ? 3 : undefined),
+  });
 
-keepUpToDate();
+  keepUpToDate();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined}>
-      <App />
-    </BrowserRouter>
-  </StrictMode>,
-);
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined}>
+        <App />
+      </BrowserRouter>
+    </StrictMode>,
+  );
+}
+
+followWipe();
+void finishWipe().catch(() => false).then((again) => { if (!again) start(); });
