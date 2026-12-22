@@ -45,9 +45,9 @@ const t = (title: string, what: string, more: HelpSection): HelpTopic => ({ titl
 export const HELP_TOPICS = {
   // editor tools: the building
   'tool.select': t('Select', 'Picks things on the plan so you can move, reshape, copy, turn or delete them, or type an exact size. Drag across empty floor to pick everything inside a box.', 'draw'),
-  'tool.wall': t('Wall', 'Draws the walls people cannot pass. Draw the outer shell first and close it: only a closed outline has an inside and an outside.', 'draw'),
+  'tool.wall': t('Wall', 'Draws the walls people cannot pass. Draw the outer shell first and close it: only a closed outline has an inside and an outside. Walls snap to corners, to each other and to round angles; tap the last point again to stop a chain.', 'draw'),
   'tool.room': t('Room', 'Four walls at once, from one drag. The fastest way to lay out a building of rectangular rooms.', 'draw'),
-  'tool.door': t('Door', 'An opening in a wall that people can pass, with a clear width. A door in an inside wall is a passage between rooms; only a door in the outer wall can become an exit.', 'draw'),
+  'tool.door': t('Door', 'An opening in a wall that people can pass, with a clear width. A door in an inside wall is a passage between rooms; only a door in the outer wall can become an exit. Slide it along its wall with Select. People cannot pass a window.', 'draw'),
   'tool.furniture': t('Furniture', 'Anything fixed that people must walk round: desks, benches, rows of seats, counters. It narrows the way and slows the crowd.', 'draw'),
   'tool.stairs': t('Stairs', 'Floor that people can cross, but slowly: stairs, ramps, rows of fixed seats.', 'draw'),
   'tool.measure': t('Measure', 'Reads distances on the plan without changing anything.', 'draw'),
@@ -57,13 +57,13 @@ export const HELP_TOPICS = {
   'tool.calibrate': t('Calibrate', 'Sets the true scale of the whole plan from one distance you know, such as a door (about 0.9 m) or a measured wall.', 'draw'),
   'tool.pan': t('Pan', 'Moves the view without touching the plan. Two fingers, Space and drag, or the trackpad do the same with any tool.', 'navigate'),
   // editor tools: people and hazards
-  'tool.exit': t('Exit', 'Marks a door in the outer wall as a final way out. People walk to the exits; a building with none cannot be simulated.', 'mark'),
-  'tool.area': t('Area', 'Where people are when the alarm sounds, and how many. Areas only decide where people start.', 'mark'),
+  'tool.exit': t('Exit', 'Marks a door in the outer wall as a final way out. People walk to the exits; a building with none cannot be simulated. Tap an exit to change its width.', 'mark'),
+  'tool.area': t('Area', 'Where people are when the alarm sounds, and how many. Areas only decide where people start, and must not overlap.', 'mark'),
   'tool.hotspot': t('Hotspot', 'A point where people gather, densest at the centre: a stall, a stage, the door of a ride.', 'mark'),
   'tool.fire': t('Fire', 'Where a fire starts. It grows; people go round it, smoke slows them, and the results say who was harmed.', 'mark'),
-  'tool.block': t('Block exit', 'Closes an exit from a chosen time, as a locked door or smoke would.', 'mark'),
-  'tool.nogo': t('Hazard zone', 'Floor that closes, slows people or becomes dangerous at a time you choose: a flooded corridor, a collapsed stair.', 'mark'),
-  'tool.assembly': t('Assembly', 'The place outside where people gather once they are out. The results report how long it takes everyone to reach it.', 'mark'),
+  'tool.block': t('Block exit', 'Closes an exit from a chosen time, as a locked door or smoke would. Tap the exit again to change or remove the block.', 'mark'),
+  'tool.nogo': t('Hazard zone', 'Floor that closes, slows people or becomes dangerous at a time you choose: a flooded corridor, a collapsed stair. Tap a zone to edit it.', 'mark'),
+  'tool.assembly': t('Assembly', 'The place outside where people gather once they are out. The results report how long it takes everyone to reach it. Tap one to rename it or set how many it holds.', 'mark'),
 
   // the simulation and its results
   'sim.trials': t('Trials', 'The same evacuation run many times with a different crowd each time: who stands where, how fast each person walks, how quickly each reacts. The run stops early once the answer has settled.', 'results'),
@@ -72,10 +72,10 @@ export const HELP_TOPICS = {
   'results.whatif': t('What if…', 'Tests one change against the same crowds as the original, so the difference is the change and not chance. Keep change adopts it.', 'results'),
   'results.tab.time': t('Over time', 'How many people are out as the evacuation goes on, for everyone or by exit, area, kind of person or room.', 'results'),
   'results.tab.doors': t('Doors', 'How many people each door passed per second, against what it can pass. A door at its limit is where a queue forms.', 'results'),
-  'results.tab.maps': t('Maps', 'Where on the plan crowds got thick, people waited, or smoke reached. Over 3.5 people per square metre is dangerous.', 'results'),
+  'results.tab.maps': t('Maps', 'Where on the plan crowds got thick, people waited, or smoke reached. Over 4.7 people per square metre a crowd can no longer move safely.', 'results'),
   'results.tab.replay': t('Replay', 'The usual run or the worst case, played back person by person, to see how a queue builds.', 'results'),
   'results.tab.tables': t('Tables', 'Every figure behind the charts, sortable, for checking or copying.', 'results'),
-  'results.tab.export': t('Export', 'The result as files for a spreadsheet or for other evacuation tools.', 'results'),
+  'results.files': t('Files', 'The result as files for a spreadsheet or for other evacuation tools.', 'results'),
 
   // settings
   'setting.textScale': t('Text size', 'Makes all text larger. Use the zoom buttons to enlarge a plan.', 'settings'),

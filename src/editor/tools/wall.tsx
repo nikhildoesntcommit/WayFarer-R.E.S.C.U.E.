@@ -34,7 +34,7 @@ export function wallTool(): EditorTool {
   let chain: WorldPoint | null = null;
   return {
     id: 'wall', text: 'Wall', snap: 'wall',
-    hint: () => 'Drag to draw a wall, or tap points to chain walls. Tap the last point again to stop. Walls snap to corners, wall middles, round angles and each other.',
+    hint: () => 'Drag a wall, or tap points to chain walls.',
     showsSnap: () => true,
     reset: () => { chain = null; },
     snapAt: (ctx, w, start) => ctx.wallSnap(w, start ?? chain),

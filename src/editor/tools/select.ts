@@ -137,8 +137,8 @@ export function selectTool(): EditorTool {
   return {
     id: 'select', text: 'Select', snap: 'none', cursor: 'default',
     hint: (ctx) => (ctx.mode === 'draw'
-      ? 'Drag a corner to reshape, a wall to move it, a door to slide it, furniture to shift it. Tap to select; Delete removes.'
-      : 'Drag an area, hotspot or fire to move it; drag the corners of a selected area to reshape it. Tap to edit.'),
+      ? 'Tap to select. Drag to move or reshape.'
+      : 'Tap to edit. Drag to move or reshape.'),
     reset: () => { drag = null; box = null; },
     showsSnap: () => drag?.what.k === 'vertex',
     down: (ctx, e) => {

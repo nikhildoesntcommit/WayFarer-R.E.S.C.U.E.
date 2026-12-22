@@ -10,23 +10,21 @@ import type { Plan } from '../types';
 import { motionReduced } from '../settings';
 
 export type ViewMode = '2d' | '3d';
-const KEY = 'wayfarer.view.mode';
-
-/** The device's choice of 2-D or 3-D, remembered in this browser; 2-D until 3-D is chosen. */
-export function storedViewMode(): ViewMode {
-  try { return localStorage.getItem(KEY) === '3d' ? '3d' : '2d'; } catch { return '2d'; }
-}
-
 /** Why 3-D gave way to 2-D, once it has: every switch then shows 2D as the one in use, because that is what is drawn. */
 const useBroken = create<{ why: string | null }>(() => ({ why: null }));
 
-/** `first`: open in this view whatever was last chosen (it is not remembered until the person switches). */
+const KEY = 'wayfarer.view.mode';
+function stored(): ViewMode {
+  try { return localStorage.getItem(KEY) === '3d' ? '3d' : '2d'; } catch { return '2d'; }
+}
+
+/** The device's choice of 2-D or 3-D, remembered in this browser. `first`: this view opens so whatever was last chosen, and does not change the memory. */
 export function useViewMode(first?: ViewMode): [ViewMode, (m: ViewMode) => void] {
-  const [mode, setMode] = useState<ViewMode>(() => first ?? storedViewMode());
+  const [mode, setMode] = useState<ViewMode>(() => first ?? stored());
   const set = (m: ViewMode) => {
     if (m === '3d') useBroken.setState({ why: null }); // asked for again: try again
     setMode(m);
-    try { localStorage.setItem(KEY, m); } catch { /* private mode: the choice lasts for this page only */ }
+    if (first === undefined) try { localStorage.setItem(KEY, m); } catch { /* private mode: the choice lasts for this page only */ }
   };
   return [mode, set];
 }
@@ -49,7 +47,7 @@ export function ViewSwitch({ mode: wanted, onChange, testId = 'view-switch' }: {
   const broken = useBroken((s) => s.why !== null);
   const mode = broken ? '2d' : wanted;
   return (
-    <div className="seg view-switch" role="group" aria-label="2-D or 3-D view" data-testid={testId}>
+    <div className="choice view-switch" role="group" aria-label="2-D or 3-D view" data-testid={testId}>
       <button className={`btn small ${mode === '2d' ? 'active' : ''}`} aria-pressed={mode === '2d'} onClick={() => onChange('2d')} data-testid={`${testId}-2d`}>2D</button>
       <button className={`btn small ${mode === '3d' ? 'active' : ''}`} aria-pressed={mode === '3d'} onClick={() => onChange('3d')} data-testid={`${testId}-3d`}>3D</button>
     </div>
@@ -89,7 +87,8 @@ export function View3D({ fallback, sceneRef, still = motionReduced(), ...props }
  * view is the 3-D layout: the plan can be built and changed there.
  */
 export function PlanView({ plan, label, testId, floating, first, only2d, onEdit, children }: { plan: Plan; label: string; testId: string; floating?: boolean; first?: ViewMode; /** no switch: this page works on the 2-D plan only */ only2d?: boolean; onEdit?: Scene3DProps['onEdit']; children: ReactNode }) {
-  const [mode, setMode] = useViewMode(first);
+  // the drawing tools work on the 2-D plan, so a plan opens in it
+  const [mode, setMode] = useViewMode(first ?? '2d');
   if (only2d) return <>{children}</>;
   const sw = <ViewSwitch mode={mode} onChange={setMode} testId={testId} />;
   return <>{floating ? <div className="view-switch-float">{sw}</div> : sw}{mode === '3d' ? <View3D plan={plan} ariaLabel={label} onEdit={onEdit} fallback={children} /> : children}</>;

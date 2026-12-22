@@ -104,13 +104,15 @@ export function PlansPage() {
         <div className="page-head">
           <div>
             <h1>Plans</h1>
+            <p>Kept on this device and nowhere else.</p>
           </div>
-          <Link to="/draw?new=1" className="btn" data-testid="new-plan">New plan</Link>
+          <div className="seg">
+          <button className="btn" onClick={() => fileRef.current?.click()} data-testid="open-project-file">Open a file…</button>
+          <Link to="/draw?new=1" className="btn primary" data-testid="new-plan">New plan</Link>
+          </div>
         </div>
-        <TemplateGallery />
         <div className="library-head">
-          <h2 className="section-title">Saved on this device</h2>
-          <button className="btn small" onClick={() => fileRef.current?.click()} data-testid="open-project-file">Open a project file…</button>
+          <h2>Your plans</h2>
           <input ref={fileRef} type="file" accept=".wayfarer,application/zip" hidden data-testid="open-project-input" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ''; }} />
           {(projects?.length ?? 0) > 0 ? (
             <input type="search" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="library-search" />
@@ -125,7 +127,7 @@ export function PlansPage() {
         {failed ? <p className="danger" role="alert">This browser is not letting the app read its storage, so saved projects cannot be listed.</p> : null}
         {projects === null ? <p className="muted" role="status">Loading your projects…</p> : null}
         {projects !== null && projects.length === 0 && !failed ? (
-          <p className="muted" data-testid="library-empty">Nothing saved yet. Plans you make are kept here.</p>
+          <p className="muted" data-testid="library-empty">Nothing saved yet. Scan a room, draw one, or start from an example below.</p>
         ) : null}
         <ul className="library" data-testid="library">
           {shown.map((p) => {
@@ -152,11 +154,16 @@ export function PlansPage() {
                   <div className="project-actions">
                     <button className="btn small primary" onClick={() => open(base.plan)}>Open</button>
                     <Link className="btn small" to={`/project/${encodeURIComponent(p.projectId)}`} data-testid="project-scenarios">Scenarios</Link>
+                    <details className="more-menu" onClick={(e) => { if ((e.target as HTMLElement).closest('button')) e.currentTarget.open = false; }}>
+                    <summary className="btn small" data-testid="project-more">More</summary>
+                    <div>
                     <button className="btn small" onClick={() => rename(p)}>Rename</button>
                     <button className="btn small" onClick={() => duplicate(p)} data-testid="project-duplicate">Duplicate</button>
                     <button className="btn small" onClick={() => exportFile(p)} data-testid="project-export">Export</button>
                     <button className="btn small" onClick={() => archive(p, !p.archived)}>{p.archived ? 'Unarchive' : 'Archive'}</button>
                     <button className="btn small danger" onClick={() => remove(p)} data-testid="project-delete">Delete</button>
+                    </div>
+                    </details>
                   </div>
                 </div>
               </li>
@@ -166,6 +173,7 @@ export function PlansPage() {
         {archivedCount > 0 || showArchived ? (
           <button className="btn small" onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Show current projects' : `Show archived (${archivedCount})`}</button>
         ) : null}
+        {projects !== null ? <TemplateGallery first={projects.length === 0} /> : null}
         <VerifyReport />
       </main>
     </div>

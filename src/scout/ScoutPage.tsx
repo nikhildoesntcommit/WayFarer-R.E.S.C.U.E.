@@ -5,6 +5,7 @@ import { useApp } from '../store';
 import { downloadText } from '../utils/download';
 import { analyseDrill, drillCsv, type DrillResult } from './drill';
 import { floorLimit, mostThatFit, peopleIn, roomPlan, standingArea, withPeople } from './occupancy';
+import { useWidth } from '../results/useWidth';
 import { useLiveModel } from './useLiveModel';
 import { SCOUT_COMMANDS } from './protocol';
 import { MANUAL_MAX, hasWebSerial } from './sources';
@@ -15,7 +16,8 @@ const fmt2 = (v: number | null) => (v === null ? '–' : v.toFixed(2));
 
 /** Occupancy over the last ten minutes, as a step line. */
 function OccupancyChart({ history, cap, safe }: { history: [number, number][]; cap: number | null; safe: number | null }) {
-  const W = 600, H = 120, pad = 4;
+  const [ref, W] = useWidth<SVGSVGElement>();
+  const H = 130, pad = 4;
   const now = Date.now();
   const t0 = now - 10 * 60 * 1000;
   const top = Math.max(5, ...history.map(([, v]) => v), cap ?? 0, safe ?? 0) * 1.1;
@@ -27,7 +29,7 @@ function OccupancyChart({ history, cap, safe }: { history: [number, number][]; c
   });
   if (history.length) d += `H${x(now)}`;
   return (
-    <svg className="scout-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="People inside over the last ten minutes">
+    <svg ref={ref} height={H} className="scout-chart" role="img" aria-label="People inside over the last ten minutes">
       <rect x="0" y="0" width={W} height={H} className="scout-chart-bg" />
       {safe !== null ? <line x1={pad} x2={W - pad} y1={y(safe)} y2={y(safe)} className="scout-line-safe" /> : null}
       {cap !== null ? <line x1={pad} x2={W - pad} y1={y(cap)} y2={y(cap)} className="scout-line-cap" /> : null}
@@ -38,7 +40,8 @@ function OccupancyChart({ history, cap, safe }: { history: [number, number][]; c
 
 /** People out against time in a drill, with the line the model's door capacity would allow. */
 function DrillChart({ r }: { r: DrillResult }) {
-  const W = 600, H = 200, pl = 34, pb = 22, pt = 8, pr = 8;
+  const [ref, W] = useWidth<SVGSVGElement>();
+  const H = 200, pl = 34, pb = 22, pt = 8, pr = 8;
   const tMax = Math.max(10, (r.lastOutS ?? 0) * 1.1, r.firstOutS !== null ? r.firstOutS + r.people / r.modelDoorPps : 0);
   const nMax = Math.max(2, r.people) * 1.1;
   const x = (t: number) => pl + (t / tMax) * (W - pl - pr);
@@ -48,7 +51,7 @@ function DrillChart({ r }: { r: DrillResult }) {
   const modelEnd = t1 + Math.max(0, r.people - 1) / r.modelDoorPps;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * tMax));
   return (
-    <svg className="scout-chart tall" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="People out against time, measured and the door limit the model assumes">
+    <svg ref={ref} height={H} className="scout-chart tall" role="img" aria-label="People out against time, measured and the door limit the model assumes">
       <rect x="0" y="0" width={W} height={H} className="scout-chart-bg" />
       {ticks.map((t) => <text key={t} x={x(t)} y={H - 6} className="scout-tick" textAnchor="middle">{t} s</text>)}
       <text x={4} y={y(r.people) + 4} className="scout-tick">{r.people}</text>
@@ -96,6 +99,17 @@ function DrillReport({ d, onDelete }: { d: SavedDrill; onDelete?: () => void }) 
         {onDelete ? <button className="btn small" onClick={onDelete}>Delete</button> : null}
       </div>
     </div>
+  );
+}
+
+/** A number that can be typed freely: it counts once it is in range, and goes back to the last good one when the field is left. */
+function NumberInput({ label, value, min, max, step, onSet, zero }: { label: string; value: number; min: number; max: number; step: number; onSet: (v: number) => void; /** 0 is allowed too, for "none" */ zero?: boolean }) {
+  const [text, setText] = useState<string | null>(null);
+  const read = (t: string): number | null => { const v = Number(t); return t.trim() !== '' && Number.isFinite(v) && ((v >= min && v <= max) || (zero && v === 0)) ? v : null; };
+  return (
+    <label className="field"><span className="label">{label}</span>
+      <input type="number" inputMode="decimal" min={zero ? 0 : min} max={max} step={step} value={text ?? String(value)} aria-invalid={text !== null && read(text) === null}
+        onChange={(e) => { setText(e.target.value); const v = read(e.target.value); if (v !== null) onSet(v); }} onBlur={() => setText(null)} /></label>
   );
 }
 
@@ -226,25 +240,28 @@ export function ScoutPage() {
             ) : <p className="small">{s.occ > 0 ? 'Simulating…' : 'The estimate appears when someone is inside.'}</p>}
             {s.occ > 0 && est && !tooMany ? <p className="small muted">{runBusy ? 'Updating… ' : ''}From {est.trials} quick runs.</p> : null}
             <div className="row-gap">
-              <button className="btn primary" onClick={simulateNow} disabled={s.occ < 1 || tooMany} data-testid="scout-simulate">{s.occ < 1 ? 'Nobody to simulate yet' : `Simulate ${s.occ} ${s.occ === 1 ? 'person' : 'people'} now`}</button>
+              <button className="btn primary go" onClick={simulateNow} disabled={s.occ < 1 || tooMany} data-testid="scout-simulate">{s.occ < 1 ? 'Nobody to simulate yet' : `Simulate ${s.occ} ${s.occ === 1 ? 'person' : 'people'} now`}</button>
               <button className="btn" onClick={editRoom}>Open the room in the editor</button>
             </div>
-            <fieldset className="scout-room">
-              <legend>The room S.C.O.U.T. is watching</legend>
+          </section>
+        </div>
+
+        <section className="panel scout-room" aria-label="The room it is watching">
+              <h3>The room it is watching</h3>
               {openPlan ? (
                 <label className="scout-check"><input type="checkbox" checked={useOpen} onChange={(e) => setUseOpen(e.target.checked)} /> Use the open project, “{openPlan.name}” ({peopleIn(openPlan)} people now, scaled to the count)</label>
               ) : null}
               {!useOpen ? (
                 <div className="scout-fields">
-                  <label>Width (m) <input type="number" min={3} max={40} step={0.1} value={s.room.widthM} onChange={(e) => s.setRoom({ widthM: Number(e.target.value) || 8 })} /></label>
-                  <label>Depth (m) <input type="number" min={3} max={40} step={0.1} value={s.room.depthM} onChange={(e) => s.setRoom({ depthM: Number(e.target.value) || 6 })} /></label>
-                  <label>Counted door (m) <input type="number" min={0.6} max={3} step={0.05} value={s.room.doorWidthM} onChange={(e) => s.setRoom({ doorWidthM: Number(e.target.value) || 0.9 })} /></label>
-                  <label>Second door (m, 0 = none) <input type="number" min={0} max={3} step={0.05} value={s.room.secondDoorWidthM ?? 0} onChange={(e) => s.setRoom({ secondDoorWidthM: Number(e.target.value) > 0.59 ? Number(e.target.value) : null })} /></label>
-                  <label>Space per person (m²) <input type="number" min={0.3} max={10} step={0.1} value={s.room.areaPerPersonM2 ?? 1} onChange={(e) => s.setRoom({ areaPerPersonM2: Number(e.target.value) || 1 })} /></label>
-                  <label>Reaction <select value={s.room.response} onChange={(e) => s.setRoom({ response: e.target.value as typeof s.room.response })}>{Object.entries(RESPONSE_PRESETS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+                  <NumberInput label="Width, m" min={3} max={40} step={0.1} value={s.room.widthM} onSet={(v) => s.setRoom({ widthM: v })} />
+                  <NumberInput label="Depth, m" min={3} max={40} step={0.1} value={s.room.depthM} onSet={(v) => s.setRoom({ depthM: v })} />
+                  <NumberInput label="Counted door, m" min={0.6} max={3} step={0.05} value={s.room.doorWidthM} onSet={(v) => s.setRoom({ doorWidthM: v })} />
+                  <NumberInput label="Second door, m (0 for none)" zero min={0.6} max={3} step={0.05} value={s.room.secondDoorWidthM ?? 0} onSet={(v) => s.setRoom({ secondDoorWidthM: v > 0 ? v : null })} />
+                  <NumberInput label="Space per person, m²" min={0.3} max={10} step={0.1} value={s.room.areaPerPersonM2 ?? 1} onSet={(v) => s.setRoom({ areaPerPersonM2: v })} />
+                  <NumberInput label="Everyone out within, s" min={30} max={900} step={10} value={s.targetS} onSet={(v) => s.setTarget(v)} />
+                  <label className="field"><span className="label">They react</span><select value={s.room.response} onChange={(e) => s.setRoom({ response: e.target.value as typeof s.room.response })}>{Object.entries(RESPONSE_PRESETS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
                 </div>
               ) : null}
-              <label>Target time to get everyone out (s) <input type="number" min={30} max={900} step={10} value={s.targetS} onChange={(e) => s.setTarget(Math.max(30, Number(e.target.value) || 150))} /></label>
               <p className="small muted" data-testid="scout-safe-why">The safe number is the largest crowd that gets out within the target time and also fits on the floor.{floorCap !== null ? ` This floor has room for ${floorCap}: a strip of 0.5 m along the walls is left free, which leaves ${standingArea(s.room).toFixed(0)} of ${(s.room.widthM * s.room.depthM).toFixed(0)} m², at ${s.room.areaPerPersonM2} m² for each person.` : ''}</p>
               {s.link && s.linkKind === 'usb' && safe !== null ? (
                 <div className="row-gap">
@@ -252,12 +269,10 @@ export function ScoutPage() {
                   <button className="btn small" onClick={() => s.send(SCOUT_COMMANDS.capacity(Number(capInput) || safe))}>Send capacity to the device</button>
                 </div>
               ) : null}
-            </fieldset>
-          </section>
-        </div>
+        </section>
 
         <section className="panel" aria-label="Last ten minutes">
-          <div className="panel-head"><strong>Last ten minutes</strong><span className="small muted">Black: people inside. Green: safe number.{s.cap ? ' Red: device capacity.' : ''}</span></div>
+          <div className="panel-head"><h3>Last ten minutes</h3><ul className="keys"><li><i className="line occ" />People inside</li><li><i className="line safe" />Safe number</li>{s.cap ? <li><i className="line cap" />Limit on the device</li> : null}</ul></div>
           <OccupancyChart history={s.history} cap={s.cap} safe={safe} />
           {s.linkKind === 'usb' ? (
             <div className="scout-sensors">
@@ -277,7 +292,7 @@ export function ScoutPage() {
           <p className="small">Start when the alarm sounds. Each person counted out is timed and compared with the simulation.</p>
           {!drillRunning ? (
             <div className="row-gap">
-              <input aria-label="Drill name" placeholder="Name (e.g. Class IX-B, 12 Jan)" value={label} onChange={(e) => setLabel(e.target.value)} />
+              <input aria-label="Drill name" placeholder="Name, e.g. Class IX-B" value={label} onChange={(e) => setLabel(e.target.value)} />
               <button className="btn primary" disabled={!s.link} onClick={() => { setJustSaved(null); s.startDrill(); }} data-testid="scout-drill-start">Start the alarm and the clock</button>
             </div>
           ) : (
@@ -296,7 +311,7 @@ export function ScoutPage() {
           ) : null}
         </section>
 
-        <p className="small muted">How it counts: the ultrasonic sensor looks across the doorway at waist height; each person who passes makes the distance drop and then return, and the Arduino counts them once the doorway is clear. The button on the device sets whether people are counted in or out. Wiring and the Arduino Uno sketch are in firmware/scout-uno in the project.</p>
+        <details className="panel"><summary>How it counts</summary><p>An ultrasonic sensor looks across the doorway at waist height. Each person who passes makes the distance drop and then return, and the Arduino counts them once the doorway is clear. The button on the device sets whether people are counted in or out. The wiring and the Arduino sketch are in the project under firmware/scout-uno.</p></details>
       </main>
     </div>
   );

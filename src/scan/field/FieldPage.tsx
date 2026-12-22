@@ -89,7 +89,7 @@ export function FieldPage() {
               {' '}Floor area {check.area.toFixed(2)} m².
             </p>
           ) : null}
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <div className="seg">
             <button className="btn small" disabled={!ref} onClick={() => ref && downloadText(`${fieldSlug(ref.room)}-reference.json`, `${JSON.stringify(ref, null, 1)}\n`)} data-testid="field-save-ref">Save measurements</button>
             <label className="btn small">Open measurements…<input type="file" accept=".json,application/json" hidden onChange={(e) => { void loadReference(e.target.files); e.target.value = ''; }} data-testid="field-load-ref" /></label>
           </div>
@@ -97,8 +97,8 @@ export function FieldPage() {
 
         <section className="panel" aria-labelledby="field-scans-h">
           <h3 id="field-scans-h">2. Scans</h3>
-          <label className="btn">Add scan files…<input type="file" accept=".json,application/json" multiple hidden onChange={(e) => { void addScans(e.target.files); e.target.value = ''; }} data-testid="field-scans" /></label>
-          {scans.length ? <button className="btn small" onClick={() => setScans([])} style={{ marginLeft: 8 }}>Clear</button> : null}
+          <div className="seg"><label className="btn">Add scan files…<input type="file" accept=".json,application/json" multiple hidden onChange={(e) => { void addScans(e.target.files); e.target.value = ''; }} data-testid="field-scans" /></label>
+          {scans.length ? <button className="btn small" onClick={() => setScans([])}>Clear</button> : null}</div>
           {busy ? <p aria-live="polite">{busy}</p> : null}
           {fileError ? <p className="danger" role="alert">{fileError}</p> : null}
         </section>
@@ -147,7 +147,7 @@ export function FieldPage() {
                 </tbody>
               </table>
             </div>
-            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+            <div className="seg">
               <button className="btn small" onClick={() => downloadText(`${fieldSlug(ref.room)}-results.md`, resultsMarkdown([ref], rows, { appVersion: APP.version, generatedBy: 'the field page of the app' }), 'text/markdown')} data-testid="field-save-results">Save the results</button>
             </div>
           </section>

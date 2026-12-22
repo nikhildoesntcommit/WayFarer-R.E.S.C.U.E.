@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeRoomPlan } from '../../engine/__tests__/helpers';
+import { makeRoomPlan } from '../../engine/vv/rooms';
 import { APP } from '../../constants';
 import { constantsHash, planHash } from '../../uq/manifest';
 import { approxSize, defaultMeta, duplicateAsProject, duplicateAsScenario, groupProjects, searchProjects, summaryCurrent, type LibraryMeta } from '../library';

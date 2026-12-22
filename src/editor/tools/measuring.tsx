@@ -24,10 +24,10 @@ export function measureTool(): EditorTool {
   const reset = () => { pts = []; readout = ''; };
   return {
     id: 'measure', text: 'Measure', snap: 'wall',
-    hint: () => (mode === 'line' ? 'Tap two points to read the straight distance between them.'
-      : mode === 'route' ? 'Tap two points to read how far a person walks between them, round walls and furniture.'
-        : mode === 'area' ? 'Tap the corners of an area, then the first corner again.'
-          : 'Tap any point of the floor: the walk to the nearest exit, as the simulation routes it.'),
+    hint: () => (mode === 'line' ? 'Tap two points to read the distance.'
+      : mode === 'route' ? 'Tap two points to read the walk between them.'
+        : mode === 'area' ? 'Tap the corners, then the first one again.'
+          : 'Tap the floor to read the walk to an exit.'),
     showsSnap: () => mode === 'line' || mode === 'area',
     reset,
     up: (ctx, e) => {
@@ -71,7 +71,7 @@ export function measureTool(): EditorTool {
     },
     bar: (ctx) => (
       <>
-        <span className="seg" role="group" aria-label="What to measure">
+        <span className="choice" role="group" aria-label="What to measure">
           {MODES.map(({ k, text }) => (
             <button key={k} className={`btn small${mode === k ? ' active' : ''}`} data-testid={`measure-${k}`} onClick={() => { mode = k; reset(); ctx.refresh(); ctx.redraw(); }}>{text}</button>
           ))}

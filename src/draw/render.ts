@@ -292,7 +292,12 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
       ctx.stroke();
       ctx.setLineDash([]);
       const ctr = polygonCentroid(c.polygonWorld);
-      label(g, `${c.label}: ${c.people}`, ctr, { colour: COLOURS.inkSoft });
+      // as much as fits across the area, so that neighbouring areas do not write over each other
+      const xs = c.polygonWorld.map((q) => g.w2s(q).x);
+      const across = Math.max(...xs) - Math.min(...xs);
+      ctx.font = `11px ${MONO}`;
+      const texts = [`${c.label}: ${c.people}`, `${c.people} people`, `${c.people}`];
+      label(g, texts.find((t) => ctx.measureText(t).width + 8 <= across) ?? texts[2]!, ctr, { colour: COLOURS.inkSoft });
     }
   }
 
@@ -559,7 +564,7 @@ export function scaleBar(g: Gfx): void {
   const target = 90 / g.scale;
   const nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((n) => n >= target) ?? 1000;
   const px = nice * g.scale;
-  const x = 12;
+  const x = g.width - px - 14; // bottom right: the bars of the editor stand at the bottom left
   const y = g.height - 14;
   ctx.strokeStyle = COLOURS.ink;
   ctx.lineWidth = 1;
@@ -575,6 +580,9 @@ export function scaleBar(g: Gfx): void {
   ctx.fillStyle = COLOURS.ink;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 3; // a pale edge, so that a wall behind it does not cross the figure out
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.strokeText(`${nice} m`, x, y - 6);
   ctx.fillText(`${nice} m`, x, y - 6);
 }
 

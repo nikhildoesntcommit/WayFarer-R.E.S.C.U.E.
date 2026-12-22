@@ -16,7 +16,7 @@ function Part({ id, children }: { id: (typeof PARTS)[number][0]; children: React
 /** One person's evacuation as a line: the three delays the whole page is about, from the simulator like every other figure. */
 function TimeLine() {
   const t = useSplit(40);
-  const rows: [string, number, string][] = t ? [['Reacting', t.react, '#8793a5'], ['Walking', t.walk, '#0f8a4a'], ['Waiting at the door', t.wait, '#c26a00']] : [];
+  const rows: [string, number, string][] = t ? [['Reacting', t.react, '#2a6df4'], ['Walking', t.walk, '#0f8a4a'], ['Waiting at the door', t.wait, '#c98a00']] : [];
   const total = rows.reduce((a, [, s]) => a + s, 0), k = 416 / Math.max(1, total);
   let x = 0;
   return (
@@ -25,7 +25,7 @@ function TimeLine() {
         {rows.map(([l, s, c], i) => { const a = x; x += s * k; return <g key={l}><rect x={a + 2} y="24" width={Math.max(2, s * k - 3)} height="30" fill={c} /><text x={a + 4} y={i === 1 ? 76 : 16} fontSize="13" fill="#0e1726">{l} {s.toFixed(0)} s</text></g>; })}
         {t ? null : <text x="4" y="44" fontSize="13" fill="#667284">Simulating…</text>}
       </svg>
-      <figcaption>The average pupil in a class of 40, leaving an 8 × 6 m classroom by one 0.9 m door. Reacting is the room’s own delay and about a second more for each pupil.</figcaption>
+      <figcaption>The average pupil in a class of 40, leaving an 8 × 6 m classroom by one 0.9 m door. Reacting is the room’s own delay and about two seconds more for each pupil.</figcaption>
     </figure>
   );
 }
@@ -49,12 +49,12 @@ export function SciencePage() {
           </Part>
 
           <Part id="reaction">
-            <p>Nobody leaves the instant a bell rings. In a small room everyone hears it and sees the others stand up, and the first are on their way in two or three seconds. In a hall it takes longer, because word has farther to travel.</p>
-            <p>A class leaves as a group, so WayFarer gives each room one delay <i>R</i>, which grows with its floor area <i>A</i>. It adds about a second <i>P</i> for each person, and multiplies every room by a factor <i>B</i> for how alert the building is that day. Someone right beside a fire starts up to a second and a half <i>L</i> before the others.</p>
+            <p>Nobody leaves the instant a bell rings. People look round, wonder whether it is real, put things down and stand up. In recorded school drills a class took between 8 and 40 seconds to get going. In a hall it takes longer than in a classroom, because word has farther to travel.</p>
+            <p>A class leaves as a group, so WayFarer gives each room one delay <i>R</i>, which grows with its floor area <i>A</i>. It adds about two seconds <i>P</i> for each person, and multiplies every room by a factor <i>B</i> for how alert the building is that day. Someone right beside a fire starts up to a second and a half <i>L</i> before the others.</p>
             <Equation id="reaction" />
             <p>The delays follow a lognormal distribution: most rooms are quick, a few are slow, and none can react before the bell.</p>
             <ReactionFigure n={1} />
-            <p>These times are our own estimate. Recorded school drills averaged 8 to 40 seconds, so a real crowd can be slower. The bell test in Help shows how your school compares.</p>
+            <p>The two numbers in the formula are our estimate. They put an ordinary classroom at about 14 seconds and a school hall at about 27, inside the range of the recorded drills (Lovreglio and others, 2019). The bell test in Help shows how your school compares.</p>
           </Part>
 
           <Part id="routes">
@@ -73,11 +73,12 @@ export function SciencePage() {
             <Equation id="motion" />
             <p>Here <i>v<sub>i</sub></i> is that person's own free speed and <i>r</i> is the radius of a body, about 20 cm. The direction <b>e</b> points down the slope of <i>T</i>, with a push away from each neighbour that fades quickly with distance:</p>
             <Equation id="direction" />
+            <p>Somebody walking the same way only turns a person to one side. The full push, which can make a person step back, is kept for people coming the other way and for gaps too narrow for two.</p>
             <p>This is the collision-free speed model of Tordeux, Chraibi and Seyfried (2016). WayFarer solves it for every person ten times a second. Nothing in it says that a dense crowd is slow. That comes out of the gaps. The time gap <i>τ</i> is set so that the simulated crowds follow the curve Weidmann fitted to real ones, where <i>ρ</i> is people per square metre:</p>
             <Equation id="weidmann" />
             <SpeedFigure n={3} />
-            <p>The number of people passing a point is density times speed. It peaks at about two people per square metre, then drops. Pushing forward makes a crowd denser, and so slower. WayFarer marks anything above 3.5 people per square metre as dangerous.</p>
-            <p>The model has one known weakness. Simulated people all hug the inside of a bend, so a large crowd takes longer to turn a corner than it should. For big crowds in winding corridors, expect the real time to be shorter.</p>
+            <p>The number of people passing a point is density times speed. It peaks at about two people per square metre, then drops. Pushing forward makes a crowd denser, and so slower. WayFarer marks anything above 4.7 people per square metre as dangerous.</p>
+            <p>The model has one known weakness. Simulated people leave the outside of a bend emptier than real ones do, so a large crowd takes about 6 % longer to turn a corner than it should. For big crowds in winding corridors, expect the real time to be shorter.</p>
           </Part>
 
           <Part id="doors">
@@ -117,7 +118,7 @@ export function SciencePage() {
             <Equation id="crn" />
             <p>The more alike the two runs are, the larger their covariance and the smaller the error in the difference.</p>
             <ChangesFigure n={7} />
-            <p>Try 5 people, then 80. A practised drill saves the same second or two however many there are. A wider door saves little for 5 people and a great deal for 80, because then the door is the limit. This is the main lesson of evacuation planning: find what limits your building first.</p>
+            <p>Try 5 people, then 80. A practised drill saves the same few seconds however many there are. A wider door saves little for 5 people and a great deal for 80, because then the door is the limit. This is the main lesson of evacuation planning: find what limits your building first.</p>
           </Part>
 
           <Part id="scan">
@@ -144,6 +145,7 @@ export function SciencePage() {
               <li>Purser, D. (2003). <a href="https://publications.iafss.org/publications/fss/7/91" target="_blank" rel="noreferrer">ASET and RSET: addressing some issues in relation to occupant behaviour and tenability</a>. Fire Safety Science 7.</li>
               <li>National Institute of Standards and Technology (1994). <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5516.pdf" target="_blank" rel="noreferrer">NISTIR 5516</a>. Plume and smoke-filling correlations.</li>
               <li>Tordeux, A., Chraibi, M. and Seyfried, A. (2016). Collision-free speed model for pedestrian dynamics. Traffic and Granular Flow '15.</li>
+              <li>Xu, Q., Chraibi, M., Tordeux, A. and Zhang, J. (2019). Generalized collision-free velocity model for pedestrian dynamics. Physica A 535.</li>
               <li>Weidmann, U. (1993). Transporttechnik der Fussgänger. ETH Zürich.</li>
               <li>Sethian, J. (1996). A fast marching level set method for monotonically advancing fronts. Proceedings of the National Academy of Sciences 93.</li>
               <li>Society of Fire Protection Engineers. SFPE Handbook of Fire Protection Engineering. Flow through doors and dose models.</li>

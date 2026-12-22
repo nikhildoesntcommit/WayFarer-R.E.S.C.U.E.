@@ -61,6 +61,7 @@ function DeviceChecks() {
   const anyBad = checks.some((c) => c.state === 'different' || c.state === 'failed');
   return (
     <>
+      <section className="panel stack">
       <h3>Check this device</h3>
       <p className="muted">Runs three recorded scenarios and compares the results, bit for bit, with what the app computes everywhere else. If they match, a result from this device can be reproduced exactly on any other.</p>
       <p><button className="btn primary" disabled={busy !== ''} onClick={() => void runChecks()} data-testid="selftest-run">{busy === 'check' ? 'Checking…' : 'Run the check'}</button></p>
@@ -79,6 +80,8 @@ function DeviceChecks() {
       {allSame ? <p className="ok" data-testid="selftest-ok">This device computes exactly the same results as every other.</p> : null}
       {anyBad ? <p className="danger" role="alert" data-testid="selftest-bad">This device does not reproduce the recorded results. Results from it should not be compared with results from other devices. Please report this with the saved file below.</p> : null}
 
+      </section>
+      <section className="panel stack">
       <h3>Measure this device</h3>
       <p className="muted">Times one trial of a hall with 100, 500, 1,200 and 3,000 people. A full run is up to 200 trials, shared over the device’s processor cores. The app freezes for a few seconds while it measures.</p>
       <p>
@@ -95,6 +98,7 @@ function DeviceChecks() {
           </tbody>
         </table>
       ) : null}
+      </section>
     </>
   );
 }
@@ -133,7 +137,7 @@ export function DiagnosticsPage({ extra }: { extra?: React.ReactNode }) {
         <h2>Diagnostics</h2>
       </header>
       <main className="page" aria-label="Diagnostics">
-        <p className="muted">Problems the app ran into on this device. This stays on the device: nothing is sent anywhere. It contains no plan, names or positions, only error messages and the kind of device. Attach it to a bug report if you choose to.</p>
+        <p className="muted">Check that this device computes what every other does, and see what has gone wrong on it. Nothing here is sent anywhere.</p>
         <DeviceChecks />
         <p className="small" data-testid="diag-autosave">
           {saveStats.count > 0
@@ -141,7 +145,9 @@ export function DiagnosticsPage({ extra }: { extra?: React.ReactNode }) {
             : 'No autosave yet in this session.'}
         </p>
         {extra}
+        <section className="panel stack">
         <h3>Problem log</h3>
+        <p className="muted">Error messages and the kind of device, with no plan, names or positions. Save it to send with a bug report.</p>
         <p>
           <button className="btn small" onClick={() => void copy()} data-testid="diag-copy">{copied ? 'Copied' : 'Copy'}</button>{' '}
           <button className="btn small" onClick={save} data-testid="diag-save">Save as a file</button>{' '}
@@ -162,6 +168,7 @@ export function DiagnosticsPage({ extra }: { extra?: React.ReactNode }) {
             </tbody>
           </table>
         )}
+        </section>
       </main>
     </div>
   );

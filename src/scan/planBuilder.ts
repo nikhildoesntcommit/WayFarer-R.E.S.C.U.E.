@@ -69,7 +69,7 @@ export function innerOutline(plan: Plan): WorldPolygon {
   return centredOnMeasured(plan) ? centres : offsetOutline(centres, -t / 2);
 }
 
-/** A scanned plan saved before version 4.5.0: its walls are centred on the measured outline. */
+/** A scanned plan saved before version 5.0.0: its walls are centred on the measured outline. */
 const centredOnMeasured = (plan: Plan): boolean => !!plan.scanInfo && plan.scanInfo.measuredFace !== 'inner';
 
 export function scanArea(corners: WorldPolygon): number {

@@ -34,7 +34,7 @@ describe('a measured room is the floor inside the walls', () => {
     expect(round(innerOutline(scaled))).toEqual(round(room.map((p) => ({ x: p.x * 1.1, y: p.y * 1.1 }))));
   });
 
-  it('a scanned plan saved before 4.5.0, with walls centred on what was measured, is read the way it was drawn', () => {
+  it('a scanned plan saved before 5.0.0, with walls centred on what was measured, is read the way it was drawn', () => {
     const plan = buildCameraPlan(room, 'Room', scanInfoFromCorners('Type the size', 'typed', 4));
     const old = { ...plan, wallSegments: room.map((a, i) => ({ id: `w${i}`, a, b: room[(i + 1) % 4]! })), scanInfo: { ...plan.scanInfo!, measuredFace: undefined } };
     expect(round(innerOutline(old))).toEqual(round(room));

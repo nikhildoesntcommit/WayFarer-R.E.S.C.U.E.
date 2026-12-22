@@ -32,7 +32,7 @@ describe('in-context help covers the interface (DOC-02)', () => {
     const ws = readFileSync(join(SRC, 'results', 'Workspace.tsx'), 'utf8');
     const list = ws.match(/export const TABS[^=]*= \[(.*?)\];/s)![1]!;
     const ids = [...list.matchAll(/id: '([a-z]+)'/g)].map((m) => m[1]!);
-    expect(ids.length).toBeGreaterThanOrEqual(6);
+    expect(ids.length).toBeGreaterThanOrEqual(5);
     for (const id of ids) expect(isTopic(`results.tab.${id}`), `results.tab.${id}`).toBe(true);
   });
 

@@ -25,26 +25,27 @@ export function beginTour(nav: NavigateFunction): void {
 }
 
 /** MODEL-10: start from a curated building with a worked scenario. */
-export function TemplateGallery() {
+export function TemplateGallery({ first = false }: { /** shown at once, for somebody with nothing saved */ first?: boolean }) {
   const nav = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(first);
   const previews = useMemo(() => (open ? TEMPLATES.map((t) => ({ t, plan: t.build() })) : []), [open]);
   const use = (id: string) => openTemplate(id, nav);
   return (
     <section className="templates" aria-label="Start from an example building">
-      <button className="btn small" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="show-templates">
-        {open ? 'Hide example buildings' : `Start from an example building (${TEMPLATES.length})`}
-      </button>
+      <div className="library-head">
+        <h2>Example buildings</h2>
+        <button className="btn small" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="show-templates">{open ? 'Hide' : `Show all ${TEMPLATES.length}`}</button>
+      </div>
       {open ? (
         <ul className="template-grid" data-testid="templates">
           {previews.map(({ t, plan }) => (
             <li key={t.id} className="template">
-              <PlanThumb plan={plan} size={72} />
+              <PlanThumb plan={plan} size={84} />
               <div>
                 <h3>{t.name}</h3>
                 <p className="small">{t.description}</p>
                 <p className="small muted">{t.scenario}</p>
-                <button className="btn small primary" onClick={() => use(t.id)} data-testid={`use-${t.id}`}>Use this</button>
+                <button className="btn small" onClick={() => use(t.id)} data-testid={`use-${t.id}`}>Use this</button>
               </div>
             </li>
           ))}

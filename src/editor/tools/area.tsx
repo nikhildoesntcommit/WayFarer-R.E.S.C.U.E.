@@ -11,8 +11,8 @@ export const area: EditorTool = {
   id: 'area', text: 'Area', snap: 'grid',
   hint: (ctx) => {
     const s = ctx.areaShape();
-    return s === 'rect' ? 'Drag a rectangle over the floor where people are when the alarm sounds. Areas must not overlap.'
-      : s === 'room' ? 'Tap inside a room: the whole room becomes a people area, and the app suggests how many people fit.'
+    return s === 'rect' ? 'Drag over the floor where people are.'
+      : s === 'room' ? 'Tap inside a room to fill it with people.'
         : 'Tap the corners of the area, then tap the first corner again (or Finish). Edges must not cross.';
   },
   up: (ctx, e) => {
@@ -61,7 +61,7 @@ export const area: EditorTool = {
     const clear = () => { ctx.setPoly(() => []); ctx.redraw(); };
     return (
       <>
-        <span className="seg" role="group" aria-label="Area shape">
+        <span className="choice" role="group" aria-label="Area shape">
           {SHAPES.map(({ k, text }) => (
             <button key={k} className={`btn small${ctx.areaShape() === k ? ' active' : ''}`} onClick={() => { clear(); ctx.setAreaShape(k); }} data-testid={`shape-${k}`}>{text}</button>
           ))}

@@ -1,5 +1,5 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from 'react';
-import { FIRE, RESPONSE_PRESETS, UNCERTAINTY, type ResponsePreset } from '../constants';
+import { CROWD, FIRE, RESPONSE_PRESETS, UNCERTAINTY, type ResponsePreset } from '../constants';
 import { roomReactionS } from '../engine/reaction';
 import { fillRooms, flameRadius, heatRelease } from '../engine/fire';
 import { doorFlow, useExperiment, useTrials, VARIANTS, weidmann } from './experiment';
@@ -115,8 +115,8 @@ export function SpeedFigure({ n }: { n: number }) {
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`At ${rho.toFixed(1)} people per square metre people walk at ${weidmann(rho).toFixed(2)} metres per second`}>
           {[0, 0.5, 1].map((v) => <g key={v}><line x1={L} x2={W - 8} y1={Y(v)} y2={Y(v)} stroke={RULE} /><text x={L - 6} y={Y(v) + 4} textAnchor="end" fontSize="12" fill={SOFT}>{v}</text></g>)}
           {[1, 2, 3, 4, 5].map((r) => <text key={r} x={X(r)} y={H - B + 16} textAnchor="middle" fontSize="12" fill={SOFT}>{r}</text>)}
-          <rect x={X(3.5)} y={14} width={X(5.4) - X(3.5)} height={H - B - 14} fill={RED} opacity="0.08" />
-          <text x={X(4.45)} y={30} textAnchor="middle" fontSize="12" fill={RED}>dangerous</text>
+          <rect x={X(CROWD.crushDensity)} y={14} width={X(5.4) - X(CROWD.crushDensity)} height={H - B - 14} fill={RED} opacity="0.08" />
+          <text x={W - 10} y={30} textAnchor="end" fontSize="12" fill={RED}>dangerous</text>
           <path d={line(weidmann)} fill="none" stroke={INK} strokeWidth="3" />
           <line x1={X(rho)} x2={X(rho)} y1={Y(weidmann(rho))} y2={H - B} stroke={BLUE} strokeDasharray="4 4" />
           <circle cx={X(rho)} cy={Y(weidmann(rho))} r="6" fill={BLUE} />
@@ -125,7 +125,7 @@ export function SpeedFigure({ n }: { n: number }) {
         </svg>
         <svg viewBox="-4 -4 188 188" className="sci-crowd" aria-hidden="true">
           <rect width="180" height="180" fill="#fff" stroke={INK} strokeWidth="2" />
-          {Array.from({ length: people }, (_, i) => <circle key={i} cx={((i % side) + 0.5) * (180 / side)} cy={(Math.floor(i / side) + 0.5) * (180 / Math.ceil(people / side))} r="12" fill={rho > 3.5 ? RED : INK} opacity="0.85" />)}
+          {Array.from({ length: people }, (_, i) => <circle key={i} cx={((i % side) + 0.5) * (180 / side)} cy={(Math.floor(i / side) + 0.5) * (180 / Math.ceil(people / side))} r="12" fill={rho > CROWD.crushDensity ? RED : INK} opacity="0.85" />)}
         </svg>
       </div>
       <Slider label="Crowd" value={rho} min={0.3} max={5.2} step={0.1} set={setRho} show={`${rho.toFixed(1)} per m²`} />
@@ -162,24 +162,24 @@ export function DoorFigure({ n }: { n: number }) {
 export function ReactionFigure({ n }: { n: number }) {
   const [p, setP] = useState<Exclude<ResponsePreset, 'immediate'>>('typical');
   const [area, setArea] = useState(48);
-  const W = 420, H = 180, B = 30, MAX = 40;
+  const W = 420, H = 180, B = 30, MAX = 120;
   const X = (t: number) => 10 + (t / MAX) * (W - 20);
   const keys = ['drilled', 'typical', 'slow'] as const;
   // a room's delay (its own spread) times the building's factor, as one lognormal
   const spread = (k: typeof p) => Math.hypot(RESPONSE_PRESETS[k].sigma, UNCERTAINTY.preMovementSigma);
-  const at = (i: number) => (i + 1) / 5;
+  const at = (i: number) => ((i + 1) / 200) * MAX;
   const dens = (t: number, k: typeof p) => { const s = spread(k); return Math.exp(-(Math.log(t / roomReactionS(k, area)) ** 2) / (2 * s * s)) / (t * s * Math.sqrt(2 * Math.PI)); };
-  const d = (k: typeof p) => { const top = Math.max(...Array.from({ length: MAX * 5 }, (_, i) => dens(at(i), k))); return Array.from({ length: MAX * 5 }, (_, i) => `${i ? 'L' : 'M'}${X(at(i)).toFixed(1)},${(H - B - (dens(at(i), k) / top) * (H - B - 26)).toFixed(1)}`).join(''); };
+  const d = (k: typeof p) => { const top = Math.max(...Array.from({ length: 200 }, (_, i) => dens(at(i), k))); return Array.from({ length: 200 }, (_, i) => `${i ? 'L' : 'M'}${X(at(i)).toFixed(1)},${(H - B - (dens(at(i), k) / top) * (H - B - 26)).toFixed(1)}`).join(''); };
   const median = roomReactionS(p, area), s = spread(p);
-  const one = (t: number) => `${t.toFixed(1)} s`;
+  const one = (t: number) => `${Math.round(t)} s`;
   return (
     <Figure n={n} caption="How long a room takes to start leaving, for three kinds of crowd and any size of room.">
-      <div className="seg" role="group" aria-label="Kind of crowd">{keys.map((k) => <button key={k} type="button" className={`btn small${k === p ? ' active' : ''}`} aria-pressed={k === p} onClick={() => setP(k)}>{RESPONSE_PRESETS[k].label}</button>)}</div>
+      <div className="choice" role="group" aria-label="Kind of crowd">{keys.map((k) => <button key={k} type="button" className={`btn small${k === p ? ' active' : ''}`} aria-pressed={k === p} onClick={() => setP(k)}>{RESPONSE_PRESETS[k].label}</button>)}</div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${RESPONSE_PRESETS[p].label}, ${area} square metres: median ${one(median)}`}>
         <line x1="10" x2={W - 10} y1={H - B} y2={H - B} stroke={RULE} />
-        {[0, 10, 20, 30, 40].map((t) => <text key={t} x={X(t)} y={H - B + 16} textAnchor={t === 0 ? 'start' : t === MAX ? 'end' : 'middle'} fontSize="12" fill={SOFT}>{t} s</text>)}
+        {[0, 30, 60, 90, 120].map((t) => <text key={t} x={X(t)} y={H - B + 16} textAnchor={t === 0 ? 'start' : t === MAX ? 'end' : 'middle'} fontSize="12" fill={SOFT}>{t} s</text>)}
         {keys.filter((k) => k !== p).map((k) => <path key={k} d={d(k)} fill="none" stroke={RULE} strokeWidth="2.5" />)}
-        <path d={`${d(p)}L${X(MAX)},${H - B}L${X(0.2)},${H - B}Z`} fill={YELLOW} opacity="0.35" />
+        <path d={`${d(p)}L${X(MAX)},${H - B}L${X(at(0))},${H - B}Z`} fill={YELLOW} opacity="0.35" />
         <path d={d(p)} fill="none" stroke={INK} strokeWidth="3" />
         <line x1={X(median)} x2={X(median)} y1="10" y2={H - B} stroke={BLUE} strokeDasharray="4 4" /><text x={X(median) + 5} y="18" fontSize="12" fill={BLUE}>median {one(median)}</text>
       </svg>

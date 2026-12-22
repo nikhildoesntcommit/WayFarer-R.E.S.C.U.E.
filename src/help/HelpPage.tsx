@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { WRITER } from '../insights/write';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { APP, MONTE_CARLO } from '../constants';
+import { APP, CROWD, MONTE_CARLO } from '../constants';
 import { INTENDED_USE } from '../intendedUse';
 import { CAMERA_PRIVACY } from '../scan/CameraPrivacy';
 import { beginTour } from '../library/TemplateGallery';
@@ -10,9 +10,9 @@ import { HELP_SECTIONS, HELP_TOPICS, sectionAnchor, type HelpSection, type HelpT
 
 const TABS: { id: HelpTab; label: string }[] = [
   { id: 'project', label: 'About' },
-  { id: 'guide', label: 'How to use it' },
-  { id: 'tests', label: 'Real-world tests' },
-  { id: 'exhibition', label: 'Exhibition details' },
+  { id: 'guide', label: 'Guide' },
+  { id: 'tests', label: 'Real tests' },
+  { id: 'exhibition', label: 'Exhibition' },
 ];
 
 const SOURCES: { group: string; items: string[] }[] = [
@@ -39,7 +39,7 @@ function About() {
       <h2>What it is</h2>
       <p>
         WayFarer plans how to empty a building. Scan a room, draw a floor plan or pick a place on the map of India, then say who is there and where the exits are.
-        It runs an agent-based Monte Carlo simulation of the evacuation to find the quickest way to get everyone out, and backs each suggestion with the calculation behind it.
+        It simulates the evacuation person by person, many times over, and shows how long it takes, where people get stuck and which change would help most.
       </p>
       <p>It works on a phone or a laptop, with no internet once it has loaded.</p>
 
@@ -58,13 +58,13 @@ function About() {
         </p>
         <p>
           No two evacuations go the same way, so the app repeats yours up to {MONTE_CARLO.defaultRuns} times. Each time people start in different spots, walk a little faster or slower, and take more or less time
-          to react. You get the usual time to empty the building, a slow-day time to plan for, and the places where people got stuck.
+          to react. You get the usual time to empty the building, a worst case to plan for, and the places where people got stuck.
         </p>
         <p>
           Then you can change something. Make a door wider and the same people leave again, so you can see how many seconds the door saved.
         </p>
         <p>
-          The map of India works the same way on a bigger scale. The app works out which area a flood, cyclone or earthquake hits, then sends the people there along the roads to shelters in nearby towns.
+          The map of India works the same way on a bigger scale. The app works out which area a flood, cyclone or earthquake hits and who cannot stay at home there. Those people move to a sound building nearby if there is one, or drive along the main roads to shelters in other towns before the water, the wind or the next shock reaches them.
         </p>
         <p>For the mathematics, read <Link to="/science">Science</Link>.</p>
       </div>
@@ -148,17 +148,17 @@ function Guide() {
       <dl>
         <dt>The large time</dt><dd>When the last person is usually out. The building is emptied many times over, and this is the middle one.</dd>
         <dt>Worst case</dt><dd>Only one time in twenty does it take longer than this. Plan for this one.</dd>
-        <dt>AI insights</dt><dd>Advice written for your building by a small AI on your device. It can be wrong, so the app compares its figures with the measurements and leaves out anything that does not match. Without it you still get every measurement. Install or remove it in <Link to="/settings">Settings</Link>.</dd>
-        <dt>Crowd density</dt><dd>Above 3.5 people per square metre a crowd is dangerous.</dd>
+        <dt>What to change, and why</dt><dd>The app runs the evacuation again with one thing changed at a time, and a small AI on your device writes up what that shows. It can be wrong; the charts are the measured result. Without the AI you still get every measurement. Install it in <Link to="/settings">Settings</Link>.</dd>
+        <dt>Crowd density</dt><dd>{`Packed tighter than ${CROWD.crushDensity} people per square metre, a crowd is dangerous. It is the most a British standing terrace may hold.`}</dd>
         <dt>Measurements</dt><dd>Where people waited, which exit they used, and who was last out.</dd>
         <dt>What-if</dt><dd>Runs the same people through a changed building, so any difference comes from the change.</dd>
       </dl>
 
       <h2 id={sectionAnchor('map')}>Use the map</h2>
       <ol>
-        <li>Choose flood, cyclone or earthquake.</li>
+        <li>Choose a cyclone, a flood or an earthquake.</li>
         <li>Tap where it begins and set its strength.</li>
-        <li>Compute the affected area, then begin the simulation.</li>
+        <li>See the affected area, then run the evacuation.</li>
       </ol>
 
       <h2 id={sectionAnchor('settings')}>Settings</h2>
@@ -206,7 +206,7 @@ export function HelpBody({ focus }: { focus?: HelpSection }) {
   }, [focus]);
   return (
     <div ref={box}>
-      <div className="help-tabs" role="tablist" aria-label="Help sections">
+      <div className="choice tabs help-tabs" role="tablist" aria-label="Help sections">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? 'active' : ''}`} data-testid={`help-tab-${t.id}`} onClick={() => setTab(t.id)}>
             {t.label}

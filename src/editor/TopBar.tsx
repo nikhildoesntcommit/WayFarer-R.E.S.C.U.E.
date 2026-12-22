@@ -7,9 +7,9 @@ import { SNAP_TOGGLES, type SnapToggle } from '../draw/snap';
 import type { EditorMode, EditorTool, ToolId } from './types';
 
 /** The tools of the layer, a row under the plan (a column beside it in the people layer). */
-export function ToolStrip({ tools, active, vertical, pick }: { tools: EditorTool[]; active: ToolId; vertical: boolean; pick: (t: ToolId) => void }) {
+export function ToolStrip({ tools, active, pick }: { tools: EditorTool[]; active: ToolId; pick: (t: ToolId) => void }) {
   return (
-    <div className={`toolbar${vertical ? ' vertical' : ''}`} role="toolbar" aria-label="Tools">
+    <div className="toolbar vertical" role="toolbar" aria-label="Tools">
       {tools.map((t) => (
         <button key={t.id} className={`btn${active === t.id ? ' active' : ''}`} aria-pressed={active === t.id} data-testid={`tool-${t.id}`} onClick={() => pick(t.id)}
           aria-keyshortcuts={t.key?.toUpperCase()} title={t.key ? `${t.text} (${t.key.toUpperCase()})` : t.text}>{t.text}</button>
@@ -51,7 +51,7 @@ export function TopBar(p: TopBarProps) {
     <header className="topbar editor-topbar">
       <button className="btn small tb-back" onClick={p.back} aria-label="Back to your plans">Plans</button>
       <input aria-label="Plan name" className="plan-name" value={p.plan.name} onChange={(e) => p.rename(e.target.value)} />
-      <span className="seg layers tb-layers" role="group" aria-label="Layer">
+      <span className="choice layers tb-layers" role="group" aria-label="Layer">
         <button className={`btn small${p.mode === 'draw' ? ' active' : ''}`} aria-pressed={p.mode === 'draw'} onClick={() => p.layer('draw')} data-testid="layer-building">Building</button>
         <button className={`btn small${p.mode === 'mark' ? ' active' : ''}`} aria-pressed={p.mode === 'mark'} disabled={p.mode === 'draw' && !!p.peopleBlocked} title={p.peopleBlocked ?? undefined} onClick={() => p.layer('mark')} data-testid="layer-people">People<span className="long"> &amp; hazards</span></button>
       </span>
@@ -113,7 +113,7 @@ export function MoreBar(p: MoreBarProps) {
     <div className="subbar" data-testid="more-bar">
       {p.mode === 'draw' ? (
         <>
-          <span className="seg" role="group" aria-label="Snapping">
+          <span className="choice" role="group" aria-label="Snapping">
             <button className="btn small" onClick={p.cycleGrid} data-testid="grid-step">Grid: {p.gridStep > 0 ? `${p.gridStep} m` : 'off'}</button>
             <button className={`btn small${p.angleSnap ? ' active' : ''}`} aria-pressed={p.angleSnap} onClick={p.toggleAngle}>Angles 15°</button>
             <button className={`btn small${p.dims ? ' active' : ''}`} aria-pressed={p.dims} onClick={p.toggleDims}>Lengths</button>

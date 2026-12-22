@@ -331,8 +331,6 @@ export function Editor({ mode, guided = false }: { mode: EditorMode; guided?: bo
 
   const nextOk = mode === 'draw' ? !!validation?.canMark : !!validation?.canSimulate;
   const shown = validation ?? lastValidation;
-  const vertical = mode === 'mark';
-  const toolbar = <ToolStrip tools={tools} active={toolId} vertical={vertical} pick={changeTool} />;
 
   return (
     <div className={`screen${guided ? ' flow' : ''}`}>
@@ -358,7 +356,7 @@ export function Editor({ mode, guided = false }: { mode: EditorMode; guided?: bo
         />
       ) : null}
       <div className="editor">
-        {vertical ? toolbar : null}
+        <ToolStrip tools={tools} active={toolId} pick={changeTool} />
         <div className="editor-col">
           <div className="canvas-area" onContextMenu={(e) => setMenu(menuAt(e))}>
             <PlanView plan={plan} label="The plan in 3-D" testId="editor-view" floating only2d={guided} first={opens3d ? '3d' : undefined} onEdit={edit}><PlanCanvas ref={canvas} paint={paint} handlers={handlers} panMode={tool.id === 'pan'} initialFit={plan.buildingPerimeterWorld} fitPad={guided ? BAR_PAD : undefined} cursor={tool.cursor ?? 'crosshair'} ariaLabel="Floor plan editor" /></PlanView>
@@ -377,8 +375,7 @@ export function Editor({ mode, guided = false }: { mode: EditorMode; guided?: bo
             {/* EDIT-19: on a phone the primary action sits within reach of the thumb, beside the hint and never over the plan */}
             {guided ? null : <button className="btn primary fab-next" disabled={!nextOk} onClick={() => nav(mode === 'draw' ? '/mark' : '/simulate')} data-testid="next-fab">{mode === 'draw' ? 'Next: people' : 'Run simulation'}</button>}
           </div>
-          {!vertical ? toolbar : null}
-          {shown && !guided ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} /> : null}
+          {shown && !guided ? <ValidationBar shown={shown} nextOk={nextOk} quick={quick} mode={mode} blank={mode === 'draw' && plan.wallsWorld.length === 0} /> : null}
         </div>
         {menu && plan ? (
         <ContextMenu menu={menu} plan={plan} mode={mode} tol={tol()} close={() => setMenu(null)}

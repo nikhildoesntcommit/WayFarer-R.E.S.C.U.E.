@@ -4,7 +4,7 @@ import type { EditorTool } from '../types';
 
 export const erase: EditorTool = {
   id: 'erase', text: 'Eraser', snap: 'grid',
-  hint: (ctx) => (ctx.mode === 'draw' ? 'Tap a door, a wall, furniture or stairs to remove it.' : 'Tap an exit, area, hotspot, fire or hazard zone to delete it. On a blocked exit the first tap removes the block.'),
+  hint: (ctx) => (ctx.mode === 'draw' ? 'Tap something to remove it.' : 'Tap something to delete it.'),
   up: (ctx, e) => {
     const cur = ctx.plan();
     if (!cur) return;

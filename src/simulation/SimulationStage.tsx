@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { analyseBuilding, queueCounts } from '../analysis/analyse';
-import { Num } from '../components/Modal';
 import { BAR_PAD, PlanCanvas, type Gfx, type PlanCanvasHandle } from '../components/PlanCanvas';
 import { MONTE_CARLO } from '../constants';
 import { renderPlan, scaleBar } from '../draw/render';
@@ -126,14 +125,15 @@ export function SimulationStage() {
     renderPlan(g, plan, { clusters: false, labels: false });
     const now = frameAt(trace.current ?? (start.current ? [start.current] : null), clock.current);
     if (fireLayer) drawFire(g, fireLayer.grid, fireLayer.fires, now?.t ?? 0);
-    drawTraceFrame(g, now, start.current?.kinds);
+    drawTraceFrame(g, now, start.current?.kinds, false);
     scaleBar(g);
   };
 
   const runs = plan ? plannedRuns(plan) : MONTE_CARLO.defaultRuns;
   // the bar shows trials done against the most that may be needed; a run that settles early jumps to the end
   const pct = done ? 100 : progress ? Math.round((progress.completed / runs) * 100) : 0;
-  const counts = countOut(frameAt(trace.current, clock.current));
+  const now = frameAt(trace.current ?? undefined, clock.current);
+  const counts = countOut(now);
   void tick;
 
   if (error) {
@@ -156,39 +156,32 @@ export function SimulationStage() {
         <h2>Simulating</h2>
         <button className="btn small" onClick={() => nav(scan ?? '/mark')}>Cancel</button>
         <button className="btn primary" disabled={!done} onClick={() => nav('/results')} data-testid="view-results">
-          {done ? 'View results' : `${pct}%`}
+          View results
         </button>
       </header>
-      <div className="editor">
-        <div className="editor-col">
-          <div className="sim-view">
-            <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} fitPad={BAR_PAD} cursor="default" ariaLabel={`Evacuation preview (the first run)`} />
-            {previewEnded && !done ? <Finishing done={progress?.completed ?? 0} most={runs} /> : null}
-          </div>
-          <div className="subbar">
-            {trace.current ? (
-              <><span className="label">First run, {speed.current}× speed</span>
-                <span className="num" data-testid="sim-count">{counts.out} of {counts.total} out</span></>
-            ) : <span role="status" data-testid="sim-count">{waiting > 0 ? `Working out how ${waiting.toLocaleString('en-IN')} ${waiting === 1 ? 'person leaves' : 'people leave'}…` : 'Preparing the building…'}</span>}
-            <DotKey fire={!!fireLayer} />
-            {counts.dead > 0 ? <span className="danger num">{counts.dead} overcome</span> : null}
-            {previewEnded ? null : <button className="btn small" onClick={() => (done ? nav('/results') : undefined)} disabled={!done} data-testid="skip-preview">Skip preview</button>}
-          </div>
-          <div className="validation" aria-live="polite">
-            <span className="bar" style={{ flex: '1 1 160px' }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <span style={{ width: `${pct}%` }} />
-            </span>
-            <span className="row">
-              <span className="label">Runs</span> <Info topic="sim.trials" /> <span className="num">{done ? `${useApp.getState().result?.runs ?? progress?.completed ?? 0}, enough` : `${progress?.completed ?? 0} of up to ${runs}`}</span>
-            </span>
-            <span className="row">
-              <span className="label">Usual time</span> <Info topic="sim.p50" /> {progress && Number.isFinite(progress.p50) ? <Num v={progress.p50} unit="s" digits={0} className="roll" key={`a${progress.completed}`} /> : '—'}
-            </span>
-            <span className="row">
-              <span className="label">Worst case</span> <Info topic="sim.p95" /> {progress && Number.isFinite(progress.p95) ? <Num v={progress.p95} unit="s" digits={0} className="roll" key={`b${progress.completed}`} /> : '—'}
-            </span>
-          </div>
+      <div className="map-screen">
+        <div className="sim-view">
+          <PlanCanvas ref={canvas} paint={paint} initialFit={plan?.buildingPerimeterWorld} fitPad={BAR_PAD} cursor="default" ariaLabel="Evacuation preview (the first run)" />
+          {previewEnded && !done ? <Finishing done={progress?.completed ?? 0} most={runs} /> : null}
         </div>
+        <aside className="map-side sim-side">
+          <div>
+            {now ? (
+              <><p className="side-lead">First run, {speed.current}× speed</p>
+                <p className="side-big" data-testid="sim-clock">{Math.round(now.t)} s</p>
+                <p><span data-testid="sim-count">{counts.out} of {counts.total} out</span>{counts.dead > 0 ? <span className="danger">, {counts.dead} overcome</span> : null}</p></>
+            ) : <p role="status" data-testid="sim-count">{waiting > 0 ? `Working out how ${waiting.toLocaleString('en-IN')} ${waiting === 1 ? 'person leaves' : 'people leave'}…` : 'Preparing the building…'}</p>}
+          </div>
+          <DotKey fire={!!fireLayer} />
+          <div aria-live="polite">
+            <div className="side-lead">{done ? `${useApp.getState().result?.runs ?? progress?.completed ?? 0} runs, enough for a steady answer` : `Run ${progress?.completed ?? 0} of up to ${runs}`} <Info topic="sim.trials" /></div>
+            <div className="bar" role="progressbar" aria-label="Runs" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${pct}%` }} /></div>
+          </div>
+          <dl className="facts">
+            <div><dt>Usual time <Info topic="sim.p50" /></dt><dd>{progress && Number.isFinite(progress.p50) ? `${Math.round(progress.p50)} s` : '—'}</dd></div>
+            <div><dt>Worst case <Info topic="sim.p95" /></dt><dd>{progress && Number.isFinite(progress.p95) ? `${Math.round(progress.p95)} s` : '—'}</dd></div>
+          </dl>
+        </aside>
       </div>
     </div>
   );

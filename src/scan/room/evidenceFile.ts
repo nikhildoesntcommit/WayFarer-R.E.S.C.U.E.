@@ -20,7 +20,7 @@ interface EvidenceFileV1 {
   samples: number;
   /** [ix, iy, weight, mean x, mean y, ...] */
   wall: number[];
-  /** the same, above door height (absent in evidence stored before 4.5.0) */
+  /** the same, above door height (absent in evidence stored before 5.0.0) */
   high?: number[];
   /** [ix, iy, weight, ...] */
   low: number[];

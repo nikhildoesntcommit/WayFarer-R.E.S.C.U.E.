@@ -5,7 +5,7 @@ import type { EditorTool } from '../types';
 
 export const hotspot: EditorTool = {
   id: 'hotspot', text: 'Hotspot', snap: 'grid',
-  hint: () => 'Tap a point where extra people gather, such as a food stall.',
+  hint: () => 'Tap where extra people gather, such as a stall.',
   up: (ctx, e) => {
     const cur = ctx.plan();
     if (!cur) return;
@@ -33,7 +33,7 @@ export const fire: EditorTool = {
 
 export const block: EditorTool = {
   id: 'block', text: 'Block exit', snap: 'grid',
-  hint: () => 'Tap a final exit to put it out of use from a time you choose. Tap it again to change or remove the block.',
+  hint: () => 'Tap an exit to put it out of use.',
   up: (ctx, e) => {
     const cur = ctx.plan();
     if (!cur) return;

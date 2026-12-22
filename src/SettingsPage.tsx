@@ -13,7 +13,6 @@ function Toggle({ id, k, checked, onChange }: { id: string; k: keyof Settings; c
     <div className="setting">
       <h3 id={`${id}-t`}>{title}</h3>
       <div className="ctl">
-        <span className="switch-state" aria-hidden="true">{checked ? 'On' : 'Off'}</span>
         <input className="switch" type="checkbox" role="switch" id={id} data-testid={id} aria-labelledby={`${id}-t`} checked={checked} onChange={(e) => onChange(e.target.checked)} />
       </div>
       <p>{text}</p>
@@ -35,7 +34,7 @@ export function SettingsPage() {
         <div className="setting">
           <h3 id="ts-t">{about('textScale').title}</h3>
           <div className="ctl">
-            <div className="seg" role="group" aria-labelledby="ts-t">
+            <div className="choice" role="group" aria-labelledby="ts-t">
               {TEXT_SCALES.map((t) => (
                 <button key={t.value} className={`btn small ${s.textScale === t.value ? 'active' : ''}`} aria-pressed={s.textScale === t.value} data-testid={`text-${t.value}`} onClick={() => set({ textScale: t.value })}>
                   {t.label}
@@ -48,17 +47,14 @@ export function SettingsPage() {
 
         <Toggle id="set-contrast" k="highContrast" checked={s.highContrast} onChange={(v) => set({ highContrast: v })} />
         <Toggle id="set-cb" k="colourBlind" checked={s.colourBlind} onChange={(v) => set({ colourBlind: v })} />
+        <div className="sample" aria-label="Preview of the colours in use">
+          <span style={{ background: 'var(--olive)' }}>Exit, safe</span>
+          <span style={{ background: 'var(--brass)' }}>Caution</span>
+          <span style={{ background: 'var(--vermillion)' }}>Danger, fire</span>
+        </div>
         <Toggle id="set-motion" k="reducedMotion" checked={s.reducedMotion} onChange={(v) => set({ reducedMotion: v })} />
         <Toggle id="set-touch" k="largeTargets" checked={s.largeTargets} onChange={(v) => set({ largeTargets: v })} />
 
-        <div className="sample" aria-label="Preview of the colours in use">
-          <span className="label">Preview</span>
-          <div className="swatches">
-            <span style={{ background: 'var(--olive)' }}>Exit / safe</span>
-            <span style={{ background: 'var(--brass)' }}>Caution</span>
-            <span style={{ background: 'var(--vermillion)' }}>Danger / fire</span>
-          </div>
-        </div>
         <AISettings />
         <StorageSettings />
       </main>

@@ -22,7 +22,8 @@ export function estimateText(e: Estimate): string {
   return `usually empty after about ${t(e.p50)} ${min ? 'min' : 's'} (between ${t(e.p50Low)} and ${t(e.p50High)})`;
 }
 
-export function ValidationBar({ shown, nextOk, quick, mode }: { shown: Validation; nextOk: boolean; quick: Estimate | null; mode: EditorMode }) {
+export function ValidationBar({ shown, nextOk, quick, mode, blank }: { shown: Validation; nextOk: boolean; quick: Estimate | null; mode: EditorMode; /** nothing is drawn yet, so nothing can be wrong yet */ blank?: boolean }) {
+  if (blank) return <div className="validation" data-testid="validation"><span className="muted">Draw the outer walls first. This line then says what is still missing.</span></div>;
   const firstProblem = shown.checks.find((c) => !c.ok)?.detail;
   return (
     <div className="validation" data-testid="validation" aria-live="polite">
@@ -144,8 +145,8 @@ function ShapeNumbers({ plan, id, edit, remove }: { plan: Plan; id: string; edit
         <NumberField label="Depth" unit="m" value={d} min={0.05} max={1000} testId="shape-d" onSet={(v) => resize(1, v / Math.max(1e-9, d))} />
         <NumberField label="Turn by" unit="°" value={0} digits={0} min={-360} max={360} testId="shape-turn" onSet={(v) => edit((p) => rebuildPlan(rotate(p, [id], v)), `Turn ${Math.round(v)}°`)} />
       </> : null}
-      {k >= 0 ? <button className="btn small" onClick={() => edit((p) => addObstacles(p, [movePoly(p.obstaclesWorld[k]!, 0.5, -0.5)], p.obstacleLabels?.[k] ?? '', () => uid('obstacle')), 'Duplicate furniture')}>Duplicate</button> : null}
-      <button className="btn small danger" onClick={remove}>Delete</button>
+      {k >= 0 ? <button className="btn small own-action" onClick={() => edit((p) => addObstacles(p, [movePoly(p.obstaclesWorld[k]!, 0.5, -0.5)], p.obstacleLabels?.[k] ?? '', () => uid('obstacle')), 'Duplicate furniture')}>Duplicate</button> : null}
+      <button className="btn small danger own-action" onClick={remove}>Delete</button>
     </span>
   );
 }

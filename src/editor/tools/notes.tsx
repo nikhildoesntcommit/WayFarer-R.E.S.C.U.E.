@@ -59,7 +59,7 @@ export function notesTool(): EditorTool {
     paint: (_ctx, g, hover) => { if (first && hover) measuredLine(g, first, hover, { colour: COLOURS.brass, width: 1.2 }); },
     bar: (ctx) => (
       <>
-        <span className="seg" role="group" aria-label="Kind of note">
+        <span className="choice" role="group" aria-label="Kind of note">
           {MODES.map(({ k, t }) => <button key={k} className={`btn small${mode === k ? ' active' : ''}`} data-testid={`note-${k}`} onClick={() => { mode = k; first = null; ctx.refresh(); }}>{t}</button>)}
         </span>
         {mode === 'text' || mode === 'arrow' ? <TextInput value={text} onChange={(v) => { text = v; }} /> : null}

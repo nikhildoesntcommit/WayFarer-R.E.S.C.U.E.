@@ -11,14 +11,14 @@ import { boxTool } from './box';
 
 export const room = boxTool({
   id: 'room', text: 'Room', snap: 'wall', minSide: 1,
-  hint: () => 'Drag from one corner of a room to the opposite corner: four walls at once. Rooms can share walls.',
+  hint: () => 'Drag from one corner of a room to the other.',
   tap: (ctx) => ctx.say('Drag from one corner of the room to the opposite corner (at least 1 m each way).'),
   made: (ctx, _box, a, b) => ctx.edit((pl) => rebuildPlan(splitAtJunctions(addWalls(pl, rectangleWalls(a, b, () => uid('wall'))), () => uid('wall'))), 'Add room'),
 });
 
 const furnitureBox = boxTool({
   id: 'furniture', text: 'Furniture', snap: 'grid', minSide: 0.3,
-  hint: () => 'Drag a box where furniture or a fixed object stands: one block, or rows of desks, seats or benches from the library.',
+  hint: () => 'Drag a box where the furniture stands.',
   tap: (ctx) => ctx.say('Drag a box where the furniture stands.'),
   made: (ctx, box) => ctx.open({ k: 'furniture', poly: box }),
 });
@@ -38,7 +38,7 @@ export function furnitureTool(): EditorTool {
   };
   return {
     ...furnitureBox,
-    hint: (ctx) => (mode === 'box' ? furnitureBox.hint(ctx) : 'Tap the corners of the object, then tap the first corner again (or Finish).'),
+    hint: (ctx) => (mode === 'box' ? furnitureBox.hint(ctx) : 'Tap the corners, then the first one again.'),
     reset: () => { pts = []; },
     up: (ctx, e) => {
       if (mode === 'box') { furnitureBox.up!(ctx, e); return; }
@@ -54,7 +54,7 @@ export function furnitureTool(): EditorTool {
     },
     bar: (ctx) => (
       <>
-        <span className="seg" role="group" aria-label="Shape of the furniture">
+        <span className="choice" role="group" aria-label="Shape of the furniture">
           {(['box', 'poly'] as const).map((k) => (
             <button key={k} className={`btn small${mode === k ? ' active' : ''}`} data-testid={`furn-mode-${k}`} onClick={() => { mode = k; pts = []; ctx.refresh(); ctx.redraw(); }}>{k === 'box' ? 'Box or rows' : 'Polygon'}</button>
           ))}
@@ -67,14 +67,14 @@ export function furnitureTool(): EditorTool {
 
 export const stairs = boxTool({
   id: 'stairs', text: 'Stairs', snap: 'grid', minSide: 0.3,
-  hint: () => 'Drag a box over stairs, a ramp or rows of fixed seats. People cross it more slowly.',
+  hint: () => 'Drag a box over stairs, a ramp or fixed seats.',
   tap: (ctx) => ctx.say('Drag a box over the stairs or slow floor.'),
   made: (ctx, box) => ctx.open({ k: 'zoneNew', poly: box }),
 });
 
 export const nogo = boxTool({
   id: 'nogo', text: 'Hazard zone', snap: 'grid', minSide: 0.3,
-  hint: () => 'Drag a box over floor that closes, slows people or becomes dangerous at a time you choose. Tap a zone to edit it.',
+  hint: () => 'Drag a box over floor that closes or slows people.',
   // a tap on an existing zone edits it
   tap: (ctx, w) => {
     const hz = ctx.plan()?.hazards.find((x) => x.kind === 'no_go_zone' && x.polygonWorld && pointInPolygon(w, x.polygonWorld));
@@ -86,7 +86,7 @@ export const nogo = boxTool({
 
 export const assembly = boxTool({
   id: 'assembly', text: 'Assembly', snap: 'grid', minSide: 0.5,
-  hint: () => 'Drag a box outside the building where people gather once they are out. Tap one to rename it, set its capacity or remove it.',
+  hint: () => 'Drag a box outside, where people gather.',
   tap: (ctx, w) => {
     const a = (ctx.plan()?.assemblyAreas ?? []).find((x) => pointInPolygon(w, x.polygonWorld));
     if (a) ctx.open({ k: 'assembly', editId: a.id });

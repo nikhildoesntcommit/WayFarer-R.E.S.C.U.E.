@@ -4,7 +4,7 @@ import { parsePlanFile, planFileText } from '../model/load';
 import { downloadText } from '../utils/download';
 import { useApp } from '../store';
 
-const fmt = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} kB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+const fmt = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} kB` : b < 1024 ** 3 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.round(b / 1024 ** 3)} GB`);
 
 /** MODEL-09: what is stored, how much room is left, keeping it, backing it up, and removing it. */
 export function StorageSettings() {
@@ -61,7 +61,7 @@ export function StorageSettings() {
           <tbody>{rows.map((r) => <tr key={r.projectId}><th scope="row">{r.name}</th><td className="n">{r.plans}</td><td className="n">{r.results}</td><td className="n">{fmt(r.bytes)}</td></tr>)}</tbody>
         </table>
       ) : null}
-      <div className="ctl" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+      <div className="ctl storage-ctl">
         {persisted === false ? <button className="btn small" onClick={keep} data-testid="storage-persist">Ask the browser to keep it</button> : null}
         <button className="btn small" onClick={backup} data-testid="storage-backup">Back up everything</button>
         <button className="btn small" onClick={() => file.current?.click()} data-testid="storage-restore">Restore a backup…</button>

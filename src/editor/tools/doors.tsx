@@ -11,11 +11,11 @@ export function doorTool(asExit: boolean): EditorTool {
   let what: 'door' | 'window' = 'door';
   return {
     id: asExit ? 'exit' : 'door', text: asExit ? 'Exit' : 'Door', snap: 'grid',
-    hint: () => (asExit ? 'Tap an outer wall to place an exit. Tap an exit to change its width.'
-      : what === 'window' ? 'Tap a wall to put a 1.2 m window in it (people cannot pass a window). Select it to change its width or place.'
-        : 'Tap a wall to place a door. Tap a door to edit it. Use Select to slide it along the wall or drag its ends.'),
+    hint: () => (asExit ? 'Tap an outer wall to place an exit.'
+      : what === 'window' ? 'Tap a wall to put a window in it.'
+        : 'Tap a wall to place a door. Tap a door to edit it.'),
     bar: asExit ? undefined : (ctx) => (
-      <span className="seg" role="group" aria-label="Door or window">
+      <span className="choice" role="group" aria-label="Door or window">
         {(['door', 'window'] as const).map((k) => (
           <button key={k} className={`btn small${what === k ? ' active' : ''}`} data-testid={`opening-${k}`} onClick={() => { what = k; ctx.refresh(); }}>{k === 'door' ? 'Door' : 'Window'}</button>
         ))}
