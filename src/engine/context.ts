@@ -14,7 +14,8 @@ import type { ClusterInfo, SimContext } from './simTypes';
 
 /**
  * ENG-18. The grid and the routing fields depend only on the geometry, the hazards and whether anybody uses a wheelchair.
- * A change that leaves those alone (a head count, the reaction, the alarm time, an exit assignment) reuses them.
+ * A change that leaves those alone (a head count, the reaction, an exit assignment) reuses them. So does the alarm time,
+ * unless there is a fire: the exits let its smoke out from the alarm on.
  */
 interface Prepared { grid: ReturnType<typeof rasterize>; hazards: ReturnType<typeof buildHazardRuntime>; narrow: ReturnType<typeof linksClosedAtNarrowDoors> }
 const prepared = new Map<string, Prepared>();
@@ -26,7 +27,7 @@ export function preparedReuseCount(): number { return preparedHits; }
 function geometryKey(plan: Plan, anyChairs: boolean, hazardOpts: HazardOptions): string {
   return textHash(stableJson({
     m: plan.metresPerCell, per: plan.buildingPerimeterWorld, walls: plan.wallSegments ?? plan.wallsWorld, src: plan.source, obs: plan.obstaclesWorld,
-    doors: plan.doors, hz: plan.hazards, heights: plan.hazards.some((h) => h.kind === 'fire_origin') ? [plan.container?.heightM ?? null, (plan.rooms ?? []).map((q) => [q.at, q.heightM ?? null])] : null, zones: plan.zones ?? [], chairs: anyChairs, opts: { fa: hazardOpts.fireAvoidance !== false },
+    doors: plan.doors, hz: plan.hazards, fire: plan.hazards.some((h) => h.kind === 'fire_origin') ? [plan.alarmTimeSeconds, plan.container?.heightM ?? null, (plan.rooms ?? []).map((q) => [q.at, q.heightM ?? null])] : null, zones: plan.zones ?? [], chairs: anyChairs, opts: { fa: hazardOpts.fireAvoidance !== false },
   }));
 }
 

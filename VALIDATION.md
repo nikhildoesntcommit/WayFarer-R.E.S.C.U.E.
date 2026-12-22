@@ -1,4 +1,4 @@
-# What was measured: wayfarer-engine-6.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / people act on what they know and have seen)
+# What was measured: wayfarer-engine-6.1 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / people act on what they know and have seen)
 
 This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;
 nothing here is copied from a paper or estimated. `npm run validate` runs every case again and writes this file; `npm run check` fails if a figure has moved.

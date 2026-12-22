@@ -94,9 +94,13 @@ export function plumeFlow(q: number, z: number): number {
 }
 
 /** Walking speed in smoke as a share of free speed, from its optical density per metre (Purser 2003, fitted to Jin). */
+export const SMOKE_SPEED = { clear: 1.236, perDensity: 1.738 } as const;
 export function smokeSpeedShare(opticalDensity: number): number {
-  return Math.min(1, Math.max(0, 1.236 - 1.738 * Math.min(0.55, opticalDensity)));
+  return Math.min(1, Math.max(0, SMOKE_SPEED.clear - SMOKE_SPEED.perDensity * Math.min(0.55, opticalDensity)));
 }
+
+/** Share of an incapacitating dose of carbon monoxide per minute, at `ppm` parts per million (the first term of the dose below). */
+export const coDosePerMin = (ppm: number): number => 2.764e-5 * dpow(Math.max(1e-9, ppm), 1.036);
 
 /** Radius reached by the smoke under the ceiling, tabulated every FIRE.stepS (Alpert's ceiling-jet speed as the fire grows). */
 export function smokeFrontTable(ceilingM: number = ROOM_HEIGHT.defaultM): Float32Array {
@@ -220,7 +224,7 @@ export function fillRooms({ areas, heights, doorways, fireSpace, wanted = heatRe
       const c = T - 273;
       L.tempC[k] = c;
       L.speedShare[k] = smokeSpeedShare((FIRE.extinctionM2kg * FIRE.sootYield * perM3) / 2.303);
-      L.dosePerS[k] = (2.764e-5 * dpow(Math.max(1e-9, coPpm), 1.036) + dpow(Math.max(1, c), 3.4) / 5e7) / 60;
+      L.dosePerS[k] = (coDosePerMin(coPpm) + dpow(Math.max(1, c), 3.4) / 5e7) / 60;
       L.fluxKWm2[k] = 5.67e-11 * (T * T * T * T - AMBIENT_K ** 4);
     }
   };

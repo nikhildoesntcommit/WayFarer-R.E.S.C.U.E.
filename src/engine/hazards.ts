@@ -65,6 +65,9 @@ export interface HazardRuntime {
   /** travel-time fields of the building as people remember it, before anything went wrong */
   plain: Float32Array[];
   plainChair?: Float32Array[];
+  /** what those were made with, so that the run can remake them with the crowd taken into account */
+  plainSpeed: Float32Array;
+  plainChairDoors?: HazardOptions['chair'];
   /** per room: from when a fire, its smoke or a closed zone can be seen there */
   seenFrom: Float64Array;
   /** there is a fire, a zone or a locked inner door that people have to find out about */
@@ -94,6 +97,17 @@ export function baseSpeedField(grid: Grid): Float32Array {
   return out;
 }
 
+/** From when each blocked exit is shut, each door that is locked from a given time (ENG-12), and both together. */
+function shutTimes(plan: Plan, grid: Grid): { blockedExitAt: Map<string, number>; lockAt: Map<string, number>; shutAt: Map<string, number> } {
+  const blockedExitAt = new Map<string, number>();
+  for (const h of plan.hazards) if (h.kind === 'blocked_exit' && h.doorId) blockedExitAt.set(h.doorId, Math.min(h.activeAtSeconds, blockedExitAt.get(h.doorId) ?? Infinity));
+  const lockAt = new Map<string, number>();
+  for (const d of plan.doors) if (d.lockedFromS !== undefined && grid.doorLines.some((l) => l.id === d.id)) lockAt.set(d.id, d.lockedFromS);
+  const shutAt = new Map(blockedExitAt);
+  for (const [id, t] of lockAt) shutAt.set(id, Math.min(t, shutAt.get(id) ?? Infinity));
+  return { blockedExitAt, lockAt, shutAt };
+}
+
 /** The head start of the people close to a danger, by walking distance, in the room or rooms it is in. */
 function headStart(grid: Grid, inside: (cell: number) => boolean, dist: Float32Array): { inRoom: Uint8Array; lead: Float32Array } {
   const { spaceOf } = spacesOf(grid);
@@ -115,7 +129,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   const { rows, cols } = grid;
   const zones: ZoneHazard[] = [];
   const fires: FireHazard[] = [];
-  const blockedExitAt = new Map<string, number>();
+  const { blockedExitAt, lockAt, shutAt } = shutTimes(plan, grid);
 
   for (const h of plan.hazards) {
     if (h.kind === 'no_go_zone' && h.polygonWorld && h.polygonWorld.length >= 3) {
@@ -128,19 +142,9 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         speedFactor: Math.min(1, Math.max(0.1, h.speedFactor ?? 0.5)),
         lethalAfterS: effect === 'lethal' ? Math.max(0, h.lethalAfterS ?? 0) : 0,
       });
-    } else if (h.kind === 'blocked_exit' && h.doorId) {
-      const prev = blockedExitAt.get(h.doorId);
-      if (prev === undefined || h.activeAtSeconds < prev) blockedExitAt.set(h.doorId, h.activeAtSeconds);
     }
   }
-
-  // ENG-12: doors locked from a given time
-  const lockAt = new Map<string, number>();
-  for (const d of plan.doors) if (d.lockedFromS !== undefined && grid.doorLines.some((l) => l.id === d.id)) lockAt.set(d.id, d.lockedFromS);
-  // the fires, once it is known which doors are shut to their smoke
-  const shutAt = new Map(blockedExitAt);
-  for (const [id, t] of lockAt) shutAt.set(id, Math.min(t, shutAt.get(id) ?? Infinity));
-  for (const h of plan.hazards) if (h.kind === 'fire_origin') fires.push(buildFire(plan, grid, h.activeAtSeconds, fireOrigin(h), shutAt));
+  fires.push(...buildFires(plan, grid, shutAt));
   // Epoch boundaries
   const times = new Set<number>([0]);
   for (const t of lockAt.values()) times.add(t);
@@ -158,7 +162,8 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   const base = baseSpeedField(grid);
 
   const epochs: FieldEpoch[] = [];
-  for (const t of sorted) {
+  for (const [k, t] of sorted.entries()) {
+    const until = sorted[k + 1] ?? Infinity;
     const walk = grid.walk.slice();
     let slow: Float32Array | null = null;
     let shut: Uint8Array | null = null;
@@ -172,12 +177,13 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         for (let i = 0; i < walk.length; i++) if (z.mask[i] && walk[i]) { walk[i] = 0; shut[i] = 1; }
       }
     }
-    // nobody walks into the flames or the heat beside them; whoever is already that close walks out of it
+    // Nobody walks into the flames or the heat beside them; whoever is already that close walks out of it. A fire that
+    // runs out of air shrinks, but floor that has burnt stays closed: `inHazard` goes on counting it as deadly.
     const burning = fires.filter((f) => t >= f.activeAt);
     if (avoid) for (const f of burning) {
       const r = heatRadius(heatNow(f, t));
       shut ??= new Uint8Array(walk.length);
-      for (let i = 0; i < walk.length; i++) if (walk[i] && f.dist[i]! <= r) { walk[i] = 0; shut[i] = 1; }
+      for (let i = 0; i < walk.length; i++) if (walk[i] && (f.dist[i]! <= r || f.flameAt[i]! < until)) { walk[i] = 0; shut[i] = 1; }
     }
     const blocked = new Set<string>();
     for (const [id, at] of blockedExitAt) {
@@ -260,12 +266,12 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   const seenFrom = new Float64Array(count).fill(Infinity);
   for (const f of fires) for (let q = 0; q < count; q++) seenFrom[q] = Math.min(seenFrom[q]!, f.cueAt[q]!);
   for (const z of zones) for (let i = 0; i < z.mask.length; i++) if (z.mask[i] && spaceOf[i]! >= 0) seenFrom[spaceOf[i]!] = Math.min(seenFrom[spaceOf[i]!]!, z.activeAt);
-  return { epochs, zones, fires, seen, blockedExitAt, plain, plainChair, seenFrom, toLearn: zones.length > 0 || fires.length > 0 || lockAt.size > 0 };
+  return { epochs, zones, fires, seen, blockedExitAt, plain, plainChair, plainSpeed: base, plainChairDoors: chair, seenFrom, toLearn: zones.length > 0 || fires.length > 0 || lockAt.size > 0 };
 }
 
-/** Just the fires of a plan (no routing fields): used to draw flames and smoke, and to say when each room fills. */
-export function buildFires(plan: Plan, grid: Grid): FireHazard[] {
-  return plan.hazards.filter((h) => h.kind === 'fire_origin').map((h) => buildFire(plan, grid, h.activeAtSeconds, fireOrigin(h)));
+/** Just the fires of a plan (no routing fields): what the simulation burns, and what is drawn. */
+export function buildFires(plan: Plan, grid: Grid, shutAt = shutTimes(plan, grid).shutAt): FireHazard[] {
+  return plan.hazards.filter((h) => h.kind === 'fire_origin').map((h) => buildFire(plan, grid, h.activeAtSeconds, fireOrigin(h), shutAt));
 }
 
 /** Index of the epoch in force at time t. */

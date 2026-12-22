@@ -269,9 +269,12 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   // ENG-06: fields remade every few seconds with the crowd as it stands (null = the epoch's own fields still serve)
   let dynT: Float32Array[] | null = null;
   let dynTc: Float32Array[] | null = null;
+  // the same for those who have not met the hazard: the building as they remember it, with the crowd they can see
+  let dynP: Float32Array[] | null = null;
+  let dynPc: Float32Array[] | null = null;
   /** the routes person i has in mind, without and with the crowd */
   const mapOf = (i: number): Float32Array[] => (aware[i] ? (isChair[i] && epoch.believedChair ? epoch.believedChair : epoch.believed) : isChair[i] && hazards.plainChair ? hazards.plainChair : hazards.plain);
-  const fieldsOf = (i: number): Float32Array[] => (aware[i] ? (isChair[i] && epoch.believedChair ? (dynTc ?? epoch.believedChair) : (dynT ?? epoch.believed)) : mapOf(i));
+  const fieldsOf = (i: number): Float32Array[] => (aware[i] ? (isChair[i] && epoch.believedChair ? (dynTc ?? epoch.believedChair) : (dynT ?? epoch.believed)) : isChair[i] && hazards.plainChair ? (dynPc ?? hazards.plainChair) : (dynP ?? hazards.plain));
   // wheelchair users who have no way out a wheelchair can pass, although others standing where they stand do
   let chairBlocked = 0;
   if (chairNarrow) {
@@ -317,7 +320,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     blockCount.fill(0);
     heading.fill(0);
     wanted.fill(0);
+    let unaware = false;
     for (let i = 0; i < N; i++) {
+      if (!aware[i] && (status[i] === MOVING || status[i] === PENDING)) unaware = true;
       if (status[i] !== MOVING) continue;
       if (exitIdx[i]! >= 0) wanted[exitIdx[i]!] = 1;
       const c = cell[i]!;
@@ -336,7 +341,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (blockFactor[b]! < 1) slowed = true;
       if (Math.abs(blockFactor[b]! - builtFactor[b]!) > ROUTE.congestionRebuildChange) { changed = true; dirty |= heading[b]! | builtWith[b]!; }
     }
-    if (!slowed) { dynT = null; dynTc = null; builtFactor.fill(1); builtWith.fill(0); return; }
+    if (!slowed) { dynT = null; dynTc = null; dynP = null; dynPc = null; builtFactor.fill(1); builtWith.fill(0); return; }
     // the fields are remade only when the crowd picture has changed enough to matter, and only for exits someone is
     // heading to whose routes the change touches (the people in a changed square are heading there, or its field was
     // made with that square slowed)
@@ -348,11 +353,26 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       for (let e = 0; e < E; e++) if (redo(e)) mk = blockFactor[b]! < 1 ? mk | (1 << e) : mk & ~(1 << e);
       builtWith[b] = mk;
     }
-    const sp = epoch.speed.slice();
-    for (let i = 0; i < sp.length; i++) {
-      const f = blockFactor[(((i / cols) | 0) / bk | 0) * bCols + ((i % cols) / bk | 0)]!;
-      if (f < 1) sp[i] = sp[i]! * f;
+    const slowedBy = (speed: Float32Array): Float32Array => {
+      const sp = speed.slice();
+      for (let i = 0; i < sp.length; i++) {
+        const f = blockFactor[(((i / cols) | 0) / bk | 0) * bCols + ((i % cols) / bk | 0)]!;
+        if (f < 1) sp[i] = sp[i]! * f;
+      }
+      return sp;
+    };
+    if (unaware) {
+      const sp = slowedBy(hazards.plainSpeed);
+      const { plain, plainChair, plainChairDoors: cd } = hazards;
+      const prevP = dynP;
+      const prevPc = dynPc;
+      const nextP = ctx.exitIds.map((id, e) => (redo(e) ? exitField(grid, id, grid.walk, sp, grid.links, grid.diag, ROUTE.congestionScheme) : (prevP?.[e] ?? plain[e]!)));
+      dynPc = plainChair && cd
+        ? ctx.exitIds.map((id, e) => (redo(e) && !cd.narrowExits.has(id) ? exitField(grid, id, grid.walk, sp, cd.links, cd.diag, ROUTE.congestionScheme) : (prevPc?.[e] ?? plainChair[e]!)))
+        : null;
+      dynP = nextP;
     }
+    const sp = slowedBy(epoch.speed);
     const prev = dynT;
     dynT = ctx.exitIds.map((id, e) => (epoch.blockedExits.has(id) ? epoch.believed[e]! : redo(e) ? exitField(grid, id, epoch.walk, sp, epoch.links, epoch.diag, ROUTE.congestionScheme) : (prev?.[e] ?? epoch.believed[e]!)));
     const cl = epoch.chairLinks;
@@ -716,6 +736,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (dynamic && agents[i]!.replans && t >= nextThink[i]!) {
         nextThink[i] = t + ROUTE.thinkIntervalS;
         if (fieldAt(fieldsOf(i)[exitIdx[i]!]!, grid, ci) > ROUTE.commitTimeS) decide(i, t);
+        if (status[i] !== MOVING) continue; // cut off from every exit
       }
       e = exitIdx[i]!;
       const T = fieldsOf(i)[e]!;
