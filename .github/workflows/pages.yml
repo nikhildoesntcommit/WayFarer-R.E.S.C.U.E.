@@ -27,8 +27,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run golden:check
-      # vite.config.ts takes the base path from the repository name inside GitHub Actions
       - run: npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

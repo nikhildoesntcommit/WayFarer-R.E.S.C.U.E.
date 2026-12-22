@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/postbuild.mjs",
-    "build:pages": "VITE_BASE=${PAGES_BASE:-/wayfarer-rescue/} npm run build",
+    "build:pages": "BASE_PATH=/WayFarer-R.E.S.C.U.E./ npm run build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "prepare-data": "node scripts/prepare-data.mjs",

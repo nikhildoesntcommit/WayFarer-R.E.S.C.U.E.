@@ -2,10 +2,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// VITE_BASE=/repo-name/ for GitHub Pages project sites; defaults to '/' (root hosting, local preview).
-// Inside GitHub Actions the repository name is always known, so a project site works even if VITE_BASE was not passed.
-const REPO = process.env.GITHUB_ACTIONS ? process.env.GITHUB_REPOSITORY?.split('/')[1] : undefined;
-const BASE = (process.env.VITE_BASE ?? (REPO ? `/${REPO}/` : '/')).replace(/\/*$/, '/');
+// The path the app is served from. BASE_PATH=/repo-name/ for a GitHub Pages project site (.github/workflows/pages.yml);
+// '/' for a site of its own (Cloudflare Pages, the release zip, local preview). Everything else follows from it: the
+// addresses of the assets, the manifest's start_url and scope, the service worker's scope and the router's base.
+const BASE = `/${(process.env.BASE_PATH ?? '').replace(/^\/+|\/+$/g, '')}/`.replace('//', '/');
 
 /**
  * Opening the app, in the service worker: the page from the server if it answers within 4 s, else the saved copy. A page
@@ -26,7 +26,9 @@ const openApp = async ({ request }: { request: Request }): Promise<Response> => 
       if (!part.ok) throw new Error('incomplete');
       await part.blob();
     }));
-    return r;
+    // Cloudflare Pages answers index.html with a redirect to the folder, and a browser refuses a redirected answer to a
+    // page load: hand over the same page as a plain one
+    return r.redirected ? new Response(text, { status: r.status, headers: r.headers }) : r;
   };
   if (!kept) return latest().catch(() => fetch(request));
   return Promise.race([latest().catch(() => kept), new Promise<Response>((done) => { setTimeout(() => done(kept), 4000); })]);

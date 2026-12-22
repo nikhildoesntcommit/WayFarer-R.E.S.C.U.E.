@@ -24,7 +24,7 @@ jobs:
       # Built for the root path, so the zip can be served from anywhere (the Pages build uses the repository path)
       - run: npm run build
         env:
-          VITE_BASE: /
+          BASE_PATH: /
       - name: Package the build
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
