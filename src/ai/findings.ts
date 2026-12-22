@@ -1,4 +1,5 @@
 import { peopleSources } from '../utils/sources';
+import { markEveryday } from '../engine/knowledge';
 import { runMonteCarlo } from '../engine/montecarlo';
 import type { ProgressInfo } from '../engine/pipeline';
 import type { FindingAction, Plan, SimulationResult } from '../types';
@@ -9,7 +10,7 @@ import { exitLabels } from './rules';
 export function applyAction(plan: Plan, action: FindingAction): Plan {
   switch (action.kind) {
     case 'widen_exit': {
-      const doors = plan.doors.map((d) => {
+      const doors = markEveryday(plan.doors).map((d) => {
         if (d.id !== action.doorId) return d;
         const seg = (plan.wallSegments ?? []).find((s) => s.id === d.wallId);
         const cx = (d.startWorld.x + d.endWorld.x) / 2;
@@ -36,7 +37,7 @@ export function applyAction(plan: Plan, action: FindingAction): Plan {
     case 'reassign_cluster':
       return { ...plan, clusterExitAssignment: { ...(plan.clusterExitAssignment ?? {}), [action.clusterId]: action.toExitId } };
     case 'add_exit':
-      return { ...plan, doors: [...plan.doors.filter((d) => d.id !== action.door.id), action.door] };
+      return { ...plan, doors: [...markEveryday(plan.doors).filter((d) => d.id !== action.door.id), action.door] };
     case 'reassign_shelter':
       return plan; // map-path change: applied by the map simulation, not the plan
   }

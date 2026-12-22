@@ -1,9 +1,10 @@
 /**
  * Builds the training set for the estimator model: random rooms and buildings, each run through the real simulator.
- * usage: npx vite-node scripts/surrogate/generate.ts <seed> <count> <out.jsonl> [big|school|rooms|examples]
+ * usage: npx vite-node scripts/surrogate/generate.ts <seed> <count> <out.jsonl> [big|school|rooms|examples] [part/parts]
  *   (none)    single rooms, small and large        big       crowds of hundreds to thousands
  *   school    rooms of children or older people    rooms     rooms off a corridor
  *   examples  the app's example buildings with other crowds, door widths and reactions
+ * The last argument shares a set out over processes: `big 0/4` runs every fourth building starting with the first.
  * The set in data/training-set.jsonl is 400 + 400 of the first (seeds 1 and 11), the first 52 + 39 of 110 big ones (2, 12), 330 school (3),
  * 560 rooms (4) and 110 + 110 + 110 examples (5, 15, 25), one after the other.
  */
@@ -17,7 +18,8 @@ import { applyAction } from '../../src/ai/findings';
 import { validatePlan } from '../../src/marking/validation';
 import type { Plan } from '../../src/types';
 
-const [seedArg, countArg, out, mode] = process.argv.slice(2);
+const [seedArg, countArg, out, mode, partArg] = process.argv.slice(2);
+const [part, parts] = (partArg ?? '0/1').split('/').map(Number) as [number, number];
 const big = mode === 'big'; // crowds of hundreds to thousands (halls, venues)
 const school = mode === 'school'; // ordinary rooms, most of the people in them children or older people
 const rng = new SeededRandom(Number(seedArg));
@@ -27,7 +29,8 @@ const sides: Side[] = ['bottom', 'right', 'top', 'left'];
 const u = (a: number, b: number) => a + (b - a) * rng.next();
 let made = 0;
 let tries = 0;
-const RESPONSES = ['immediate', 'drilled', 'typical', 'typical', 'slow'] as const;
+const KNOWS = [undefined, undefined, 'all', 'regular', 'visitors'] as const; // undefined: follows from the reaction
+const RESPONSES = ['immediate', 'drilled', 'typical', 'typical', 'slow', 'asleep'] as const;
 const crowdMix = () => {
   const kids = rng.next() < 0.45 ? u(0, 1) : 0; const eld = rng.next() < 0.4 ? u(0, 0.4) * (1 - kids) : 0; const whl = rng.next() < 0.25 ? u(0, 0.07) * (1 - kids - eld) : 0;
   return { adult: 1 - kids - eld - whl, child: kids, elderly: eld, wheelchair: whl };
@@ -59,16 +62,25 @@ function exampleBuilding(): Plan {
   for (const d of plan.doors.filter((q) => q.isExit)) if (rng.next() < 0.5) plan = applyAction(plan, { kind: 'widen_exit', doorId: d.id, newWidthM: Math.round(d.widthM * u(0.8, 1.5) * 100) / 100 }) ?? plan;
   return plan;
 }
+/** what they know, and in one plan in eight an exit that turns out to be blocked */
+function people(plan: Plan): void {
+  const k = KNOWS[rng.int(5)];
+  if (k) plan.exitKnowledge = k;
+  const exits = plan.doors.filter((d) => d.isExit);
+  if (exits.length > 1 && rng.next() < 0.125) plan.hazards = [...plan.hazards, { id: 'b', kind: 'blocked_exit', doorId: exits[rng.int(exits.length)]!.id, activeAtSeconds: 0 }];
+}
 while (mode === 'rooms' || mode === 'examples' ? made < count && tries < count * 4 : false) {
   tries++;
   try {
     const plan = mode === 'rooms' ? corridorBuilding() : exampleBuilding();
     plan.alarmTimeSeconds = rng.next() < 0.7 ? 0 : [15, 30, 60][rng.int(3)]!;
-    if (mode === 'rooms' || rng.next() < 0.5) plan.response = RESPONSES[rng.int(5)]!;
+    if (mode === 'rooms' || rng.next() < 0.5) plan.response = RESPONSES[rng.int(RESPONSES.length)]!;
+    people(plan);
     const v = validatePlan(plan);
     if (!v.canSimulate || v.unreachableZones.length) continue;
     const f = planFeatures(plan);
     if (!f) continue;
+    if (made % parts !== part) { made++; continue; }
     const r = runMonteCarloSync(plan, plan.clusters.reduce((s, c) => s + c.people, 0) > 250 ? 16 : 40, 1000 + made).result;
     appendFileSync(out!, JSON.stringify({ f, p50: r.p50, p95: r.p95, lost: (r.casualties + r.remaining) / (r.runs * r.totalPeople!) }) + '\n');
     made++;
@@ -124,11 +136,13 @@ while (mode !== 'rooms' && mode !== 'examples' && made < count && tries < count 
   try {
     const plan = makeRoomPlan({ w, h, exits, clusters, hazards, metresPerCell: Math.max(0.3, Math.sqrt((w * h) / 6000)) });
     plan.alarmTimeSeconds = [0, 15, 30, 60][rng.int(4)]!;
-    plan.response = RESPONSES[rng.int(5)]!;
+    plan.response = RESPONSES[rng.int(RESPONSES.length)]!;
+    people(plan);
     const f = planFeatures(plan);
     if (!f) continue;
     const total = clusters.reduce((s, c) => s + c.people, 0);
     if (total > 4200) continue;
+    if (made % parts !== part) { made++; continue; }
     const r = runMonteCarloSync(plan, big ? 10 : 40, 1000 + made).result;
     const lost = (r.casualties + r.remaining) / (r.runs * r.totalPeople!);
     appendFileSync(out!, JSON.stringify({ f, p50: r.p50, p95: r.p95, lost }) + '\n');

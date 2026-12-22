@@ -1,6 +1,6 @@
 /**
  * Trains the estimator model on simulator output and writes it as JSON for the browser. Plain TypeScript, no ML library:
- * a 14 -> 32 -> 32 -> 3 network with ReLU, trained with Adam and early stopping, plus a ridge-regression baseline.
+ * a 17 -> 32 -> 32 -> 3 network with ReLU, trained with Adam and early stopping, plus a ridge-regression baseline.
  * usage: npx vite-node scripts/surrogate/train.ts src/ai/surrogate-weights.json ds1.jsonl ds2.jsonl ...
  */
 import { readFileSync, writeFileSync } from 'node:fs';
