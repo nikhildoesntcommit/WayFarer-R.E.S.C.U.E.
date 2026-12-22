@@ -131,12 +131,20 @@ export interface MapSimInput {
   edgeBlockProb: number[];
   /** seconds after which the edge is impassable; -1 = never */
   edgeBlockTimeS: number[];
+  /** people at each node who have to travel out of the danger */
   people: number[];
+  /** people at each node who leave home for a sound building in the same place: they need no road out */
+  local?: number[];
   accessS: number[];
-  /** seconds after which the people at this node are caught where they stand; -1 = never */
-  homeBlockTimeS: number[];
+  /**
+   * When the danger reaches the homes that use this node: at `t[k]` seconds it has reached `share[k]` of their people
+   * (rising). Empty = never. A node gathers people from many cells, and the first to be reached does not speak for all.
+   */
+  homeBlock: { t: number[]; share: number[] }[];
+  /** seconds from the warning to the danger; undefined when there is none */
+  warningS?: number;
   shelters: { id: string; name: string; node: number; capacity: number }[];
-  /** Road nodes just outside the hazard footprint: reaching one means being out of danger (assembly points). */
+  /** Road nodes just outside the ground where nobody can stay: reaching one means being out of danger (assembly points). */
   refuges: number[];
   towns: { name: string; lat: number; lon: number }[];
   /** affected population with no road within reach of its cell: never modelled as moving */
@@ -145,6 +153,10 @@ export interface MapSimInput {
   evacPopulation: number;
   regionName: string;
   masterSeed: number;
+  /** what-if: people take this many times as long to set off (1 when absent) */
+  departFactor?: number;
+  /** what-if: every road carries this many times the traffic, as when both carriageways run outwards (1 when absent) */
+  roadFactor?: number;
 }
 
 /**
@@ -156,11 +168,11 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
   const raw = rawGraphOf(data);
   const index = nodeIndexOf(data);
   const n = g.rows * g.cols;
-  const affectedMask = new Uint8Array(n);
-  for (const i of analysis.affectedCellIndices) affectedMask[i] = 1;
+  const unsafe = new Uint8Array(n);
+  for (const i of analysis.affectedCellIndices) unsafe[i] = analysis.unsafeByCell ? analysis.unsafeByCell[i]! : 1;
 
   // ---- anchors
-  const popAt = new Map<number, { people: number; accessKmSum: number; home: number }>();
+  const popAt = new Map<number, { people: number; local: number; accessKmSum: number; home: { t: number; p: number }[] }>();
   let noAccess = 0;
   let evac = 0;
   for (const i of analysis.affectedCellIndices) {
@@ -169,35 +181,37 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
     evac += p;
     const hit = index.nearest(g.lat[i]!, g.lon[i]!, MAP.roads.maxAccessKm);
     if (!hit) { noAccess += p; continue; }
-    const rec = popAt.get(hit.node) ?? { people: 0, accessKmSum: 0, home: Infinity };
-    rec.people += p;
-    rec.accessKmSum += hit.km * p;
+    const rec = popAt.get(hit.node) ?? { people: 0, local: 0, accessKmSum: 0, home: [] };
+    if (unsafe[i]) {
+      rec.people += p;
+      rec.accessKmSum += hit.km * p;
+    } else rec.local += p;
     const bt = analysis.blockTimeByCell?.[i];
-    if (bt !== undefined && bt < rec.home) rec.home = bt;
+    if (bt !== undefined && Number.isFinite(bt)) rec.home.push({ t: bt, p });
     popAt.set(hit.node, rec);
   }
   const shelterAt = new Map<number, { id: string; name: string; capacity: number }>();
   for (const s of data.shelters) {
     const ci = cellIndexOf(g, s.lat, s.lon);
-    if (ci < 0 || affectedMask[ci]) continue; // a shelter inside the hazard is not a shelter
+    if (ci < 0 || unsafe[ci]) continue; // a shelter inside the hazard is not a shelter
     const hit = index.nearest(s.lat, s.lon, MAP.roads.maxAccessKm);
     if (!hit) continue;
     const prev = shelterAt.get(hit.node);
     if (!prev || prev.capacity < s.capacity) shelterAt.set(hit.node, { id: s.id, name: s.name, capacity: s.capacity });
   }
 
-  // ---- refuges: unaffected road nodes that touch the footprint, one per ~0.2 degree so the count stays manageable
+  // ---- refuges: road nodes on safe ground that touch the unsafe part, one per ~0.2 degree so the count stays manageable
   const refugeRaw: number[] = [];
   {
     const seen = new Set<string>();
     for (let u = 0; u < raw.lat.length; u++) {
       const cu = cellIndexOf(g, raw.lat[u]!, raw.lon[u]!);
-      if (cu < 0 || affectedMask[cu] || !g.landMask[cu]) continue;
+      if (cu < 0 || unsafe[cu] || !g.landMask[cu]) continue;
       let touches = false;
       for (const e of raw.adj[u]!) {
         const v = raw.edgeFrom[e] === u ? raw.edgeTo[e]! : raw.edgeFrom[e]!;
         const cv = cellIndexOf(g, raw.lat[v]!, raw.lon[v]!);
-        if (cv >= 0 && affectedMask[cv]) { touches = true; break; }
+        if (cv >= 0 && unsafe[cv]) { touches = true; break; }
       }
       if (!touches) continue;
       const key = `${Math.floor(raw.lat[u]! / 0.2)}:${Math.floor(raw.lon[u]! / 0.2)}`;
@@ -207,10 +221,10 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
     }
   }
 
-  // people whose nearest road node already lies outside the footprint are out of danger once they reach it
+  // people whose nearest road node is already on safe ground are out of danger once they reach it
   for (const k of popAt.keys()) {
     const ci = cellIndexOf(g, raw.lat[k]!, raw.lon[k]!);
-    if (ci >= 0 && !affectedMask[ci] && g.landMask[ci] && !refugeRaw.includes(k)) refugeRaw.push(k);
+    if (ci >= 0 && !unsafe[ci] && g.landMask[ci] && !refugeRaw.includes(k)) refugeRaw.push(k);
   }
 
   // ---- contraction: keep anchors and junctions (degree != 2)
@@ -237,11 +251,12 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
     kind: analysis.scenario.disasterKind,
     nodeLat, nodeLon,
     edgeFrom: [], edgeTo: [], edgeLenKm: [], edgeBlockProb: [], edgeBlockTimeS: [],
-    people: [], accessS: [], homeBlockTimeS: [], shelters: [], refuges: [],
+    people: [], local: [], accessS: [], homeBlock: [], shelters: [], refuges: [],
     towns: data.shelters.map((s) => ({ name: s.name, lat: s.lat, lon: s.lon })),
     noAccessPopulation: noAccess,
     evacPopulation: evac,
     regionName: analysis.regionName,
+    warningS: analysis.warningS,
     masterSeed: analysis.scenario.masterSeed,
   };
   for (let u = 0; u < raw.lat.length; u++) {
@@ -286,13 +301,30 @@ export function buildMapSimInput(analysis: MapAnalysis, data: IndiaData): MapSim
   for (const k of refugeRaw) cid(k);
   const N = nodeLat.length;
   out.people = new Array<number>(N).fill(0);
+  out.local = new Array<number>(N).fill(0);
   out.accessS = new Array<number>(N).fill(0);
-  out.homeBlockTimeS = new Array<number>(N).fill(-1);
+  out.homeBlock = Array.from({ length: N }, () => ({ t: [], share: [] }));
   for (const [rawNode, rec] of popAt) {
     const c = compact.get(rawNode)!;
     out.people[c] = Math.round(rec.people);
-    out.accessS[c] = (rec.accessKmSum / rec.people / MAP.roads.accessSpeedKmh) * 3600;
-    out.homeBlockTimeS[c] = Number.isFinite(rec.home) ? rec.home : -1;
+    out.local[c] = Math.round(rec.local);
+    out.accessS[c] = rec.people > 0 ? (rec.accessKmSum / rec.people / MAP.roads.accessSpeedKmh) * 3600 : 0;
+    const all = rec.people + rec.local;
+    let reached = 0;
+    for (const h of rec.home.sort((x, y) => x.t - y.t)) {
+      reached += h.p;
+      const hb = out.homeBlock[c]!;
+      if (hb.t[hb.t.length - 1] === h.t) hb.share[hb.share.length - 1] = reached / all;
+      else { hb.t.push(h.t); hb.share.push(reached / all); }
+    }
+  }
+  // whole people at every node, and the same total as before the rounding
+  {
+    const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
+    const over = Math.round(evac) - Math.round(noAccess) - sum(out.people) - sum(out.local);
+    const into = sum(out.people) > 0 ? out.people : out.local;
+    const big = into.indexOf(Math.max(...into));
+    if (big >= 0 && Math.abs(over) <= N + 1) into[big] = Math.max(0, into[big]! + over);
   }
   out.refuges = refugeRaw.map((k) => compact.get(k)!);
   for (const [rawNode, s] of shelterAt) out.shelters.push({ id: s.id, name: s.name, node: compact.get(rawNode)!, capacity: s.capacity });

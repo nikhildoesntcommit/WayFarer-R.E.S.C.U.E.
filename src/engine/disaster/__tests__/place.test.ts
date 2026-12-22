@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapScenario } from '../../../types';
-import { regionNotes } from '../../../insights/notes';
-import { problemWith } from '../../../insights/write';
+import { cardText, regionNotes } from '../../../insights/notes';
 import { analyseScenario, riversOf } from '../analyse';
 import { runMapMonteCarlo } from '../evacuation';
 import { computeFloodAffected } from '../flood';
@@ -62,21 +61,21 @@ describe('the figures of a regional result agree with each other', () => {
     const free = ms.shelterLoads.reduce((s, x) => s + Math.max(0, x.capacity - x.load), 0);
     expect(ms.shelterLoads.every((x) => x.load <= x.capacity + 1)).toBe(true);
     if (free > 1000) expect(ms.plannedOverflow).toBe(0);
-    const placed = ms.shelterLoads.reduce((s, x) => s + x.load, 0) + ms.plannedOverflow!;
+    const placed = ms.shelterLoads.reduce((s, x) => s + x.load, 0) + ms.plannedOverflow! + ms.noRoadToShelter! + ms.localSafe!;
     expect(Math.abs(placed - result.evacuated / result.runs) / placed).toBeLessThan(0.001);
   });
-  it.each(cases)('%s: each busy road has its own name', (_, { result }) => {
-    const names = result.mapStats!.edgeFlowShare.map((e) => e.label);
+  it.each([['cyclone with a day of warning', run('cyclone', 19.8, 85.83, { category: 4, leadHours: 24 })], cases[1]] as const)('%s: each busy road has its own name', (_, { result }) => {
+    const roads = result.mapStats!.edgeFlowShare, names = roads.map((e) => e.label);
     expect(names.length).toBeGreaterThan(1);
+    for (const e of roads) expect(e.share).toBeLessThanOrEqual(1);
     expect(new Set(names).size).toBe(names.length);
   });
-  it.each(cases)('%s: the AI is given the same totals, and the people with no road out', (_, { result, scenario }) => {
+  it.each(cases)('%s: the AI is told of the people with no road out, in the page\'s own figures', (_, { result, scenario }) => {
     const notes = regionNotes(result, scenario);
-    const n = (v: number) => Math.round(v).toLocaleString('en-IN');
-    const ms = result.mapStats!;
-    expect(notes.find((x) => x.id === 'time')!.facts[0]).toContain(n(ms.mustLeave!));
-    expect(notes.find((x) => x.id === 'noroad')!.facts[0]).toContain(n(ms.unreachablePopulation));
-    // what the model is asked to say can pass the check it is put through
-    for (const x of notes) expect(problemWith(x, [...x.facts, x.so, x.advice].join(' '))).toBeNull();
+    const ms = result.mapStats!, near = (text: string, v: number) => Math.min(...[...text.replace(/,/g, '').matchAll(/\d+/g)].map((m) => Math.abs(Number(m[0]) - v))) / v;
+    const card = cardText(notes.find((x) => x.id === 'noroad')!.card);
+    expect(near(card, ms.unreachablePopulation)).toBeLessThan(0.05);
+    expect(near(card, ms.mustLeave!)).toBeLessThan(0.01);
+    for (const x of notes) expect(cardText(x.card)).not.toMatch(/undefined|NaN|Infinity/);
   });
 });

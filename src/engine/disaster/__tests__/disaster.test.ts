@@ -8,7 +8,8 @@ import { assessMagnitude, computeEarthquake, computeEarthquakeAffected, mmiFromP
 import { drainageOf } from '../hydrology';
 import { runMapMonteCarlo, normInv } from '../evacuation';
 import { computeFloodAffected, computeRainFlood, rasterizeRivers } from '../flood';
-import { buildMapSimInput } from '../roadGraph';
+import { buildMapSimInput, type MapSimInput } from '../roadGraph';
+import { cellAreaKm2, cellIndexOf } from '../geo';
 import { loadFromDisk } from './disk';
 
 const data = loadFromDisk();
@@ -190,6 +191,19 @@ describe('rainfall flood', () => {
     expect(Math.max(...t)).toBeGreaterThan(3600);
     expect(Math.min(...t)).toBeLessThanOrEqual(Math.max(...t));
   });
+  it('the water on the land is the water that ran off: a large flood is a metre or two deep, and holds no more than the surplus', () => {
+    const r = computeRainFlood(25.6, 85.1, 450, data.grid, rivers);
+    if (!r.ok) throw new Error(r.reason);
+    let deepest = 0;
+    let volume = 0;
+    for (const i of r.base.floodedCellIndices) {
+      deepest = Math.max(deepest, r.base.depthByCell[i]!);
+      volume += r.base.depthByCell[i]! * cellAreaKm2(data.grid, data.grid.lat[i]!) * 1e6;
+    }
+    expect(deepest).toBeGreaterThan(0.5);
+    expect(deepest).toBeLessThan(3); // the highest flood on record at Patna stood about 2 m over the danger level
+    expect(volume).toBeLessThan(r.runoffMm * 1e-3 * Math.min(20_000, r.catchmentKm2) * 1e6);
+  });
   it('light rain stays inside the banks', () => {
     const r = computeRainFlood(25.6, 85.1, 30, data.grid, rivers);
     expect(r.ok).toBe(false);
@@ -231,8 +245,13 @@ describe('road-network evacuation', () => {
     const a = analyseScenario(sc('earthquake', 28.6, 77.2, { magnitude: 7 }), data);
     if (a.status !== 'ok') throw new Error(a.reason);
     const input = buildMapSimInput(a.data, data);
-    const inside = new Set(a.data.settlements.map((s) => s.name));
-    for (const s of input.shelters) expect(inside.has(s.name)).toBe(false);
+    // (since 21 December 2026 a town that is shaken but where a sound building stands does count: only strong shaking rules it out)
+    const at = new Map(data.shelters.map((s) => [s.id, s]));
+    expect(input.shelters.length).toBeGreaterThan(0);
+    for (const s of input.shelters) {
+      const t = at.get(s.id)!, i = cellIndexOf(data.grid, t.lat, t.lon);
+      expect(a.data.fieldByCell![i]!).toBeLessThan(MAP.earthquake.unsafePgaG);
+    }
   });
 });
 
@@ -250,6 +269,17 @@ describe('evacuation orders and warning time', () => {
     expect(a.data.evacPopulation!).toBeGreaterThan(0);
     expect(a.data.evacPopulation!).toBeLessThan(0.5 * a.data.totalPopulation);
   });
+  it('the scale of real events: Fani (2019, 1.2 to 1.55 million moved) and Phailin (2013, about 1 million), within a third', () => {
+    const leave = (lat: number, lon: number) => {
+      const a = analyseScenario(sc('cyclone', lat, lon, { category: 4 }), data);
+      if (a.status !== 'ok') throw new Error(a.reason);
+      return a.data.evacPopulation!;
+    };
+    expect(leave(19.8, 85.83)).toBeGreaterThan(0.9e6);
+    expect(leave(19.8, 85.83)).toBeLessThan(2.0e6);
+    expect(leave(19.26, 84.9)).toBeGreaterThan(0.67e6);
+    expect(leave(19.26, 84.9)).toBeLessThan(1.33e6);
+  });
   it('more warning saves lives: a day and a half of notice beats six hours', () => {
     expect(casualtyShare(36)).toBeLessThan(casualtyShare(6));
   });
@@ -262,5 +292,33 @@ describe('evacuation orders and warning time', () => {
     // either nothing is overloaded, or the system is genuinely short of room (little spare capacity left in range)
     expect(overloaded.length === 0 || (r.mapStats?.plannedOverflow ?? 0) > 0).toBe(true);
     expect(spare).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('a road network that can be worked out by hand', () => {
+  /** one town, three stretches of 35 km in a row, safe ground at the end */
+  const line = (people: number, over: Partial<MapSimInput> = {}): MapSimInput => ({
+    kind: 'cyclone', nodeLat: [20, 20.3, 20.6, 20.9], nodeLon: [80, 80, 80, 80],
+    edgeFrom: [0, 1, 2], edgeTo: [1, 2, 3], edgeLenKm: [35, 35, 35], edgeBlockProb: [0, 0, 0], edgeBlockTimeS: [-1, -1, -1],
+    people: [people, 0, 0, 0], accessS: [0, 0, 0, 0], homeBlock: [], shelters: [], refuges: [3], towns: [],
+    noAccessPopulation: 0, evacPopulation: people, regionName: 'Test', masterSeed: 1, ...over,
+  });
+  it('a huge column takes the drive plus people / capacity once, not once for every stretch of road', () => {
+    // 600,000 people over a road that takes 60,000 an hour: the last is through 10 h after the first; the drive is 3 h
+    const r = runMapMonteCarlo(line(600_000, { warningS: 4 }), 20, 1); // everybody leaves at once
+    expect(r.evacuated / 20).toBe(600_000);
+    expect(r.p50 / 3600).toBeGreaterThan(0.95 * 10 + 3 - 0.2);
+    expect(r.p50 / 3600).toBeLessThan(0.95 * 10 + 3 + 0.2);
+  });
+  it('a road that closes half-way through lets the first half through', () => {
+    // it closes 8 h in at the far end: whoever has entered the last stretch by 7 h is across
+    const r = runMapMonteCarlo(line(600_000, { warningS: 4, edgeBlockTimeS: [-1, -1, 8 * 3600] }), 20, 1);
+    expect(r.evacuated / 20 / 600_000).toBeGreaterThan(0.45);
+    expect(r.evacuated / 20 / 600_000).toBeLessThan(0.55);
+    expect(r.conservationPass).toBe(true);
+  });
+  it('a danger that reaches a third of the homes at once catches a third of the people, not all of them', () => {
+    const r = runMapMonteCarlo(line(90_000, { homeBlock: [{ t: [0], share: [1 / 3] }] }), 20, 1);
+    expect(r.casualties / 20 / 90_000).toBeCloseTo(1 / 3, 2);
   });
 });

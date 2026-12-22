@@ -2,7 +2,7 @@ import { MAP } from '../../constants';
 import type { DataStatus, MapAnalysis, MapScenario } from '../../types';
 import type { IndiaData } from '../../map/data/loader';
 import { computeCyclone } from './cyclone';
-import { assessMagnitude, computeEarthquake, mmiRoman, roadBlockProbability } from './earthquake';
+import { assessMagnitude, computeEarthquake, mmiFromPga, mmiRoman, roadBlockProbability } from './earthquake';
 import { computeRainFlood, rasterizeRivers } from './flood';
 import { cellAreaKm2, cellIndexOf, hav, sumPopulation } from './geo';
 import { checkPlace } from './place';
@@ -41,6 +41,7 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
   let depth: Float32Array | null = null;
   let arrival: Float32Array | null = null;
   let durationS = 0;
+  let warningS: number | undefined;
   let track: MapAnalysis['track'];
   const facts: string[] = [];
   const notes: string[] = [];
@@ -66,7 +67,7 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
     for (const i of affected) blockProb[i] = roadBlockProbability(r.pgaByCell[i]!);
     facts.push(
       `The rupture is about ${Math.round(r.ruptureKm)} km long (Wells & Coppersmith), running ${Math.round(r.strikeDeg)}° from north through the epicentre.`,
-      `The strongest shaking on land reaches intensity ${mmiRoman(r.peakMmi)} on the Mercalli scale; shaking above 0.1 g (about intensity VII) is counted as damaging.`,
+      `The strongest shaking on land reaches intensity ${mmiRoman(r.peakMmi)} on the Mercalli scale; shaking above 0.1 g (about intensity ${mmiRoman(mmiFromPga(MAP.earthquake.damageThresholdPGA))}) is counted as damaging.`,
       `The strong shaking travels at about ${MAP.earthquake.sWaveKmS} km/s, so it reaches the edge of the damaged area after about ${Math.round(durationS)} s.`,
     );
   } else if (s.disasterKind === 'flood') {
@@ -79,11 +80,12 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
     blockTime = r.arrivalByCell;
     arrival = r.arrivalByCell;
     for (const i of affected) durationS = Math.max(durationS, r.arrivalByCell[i]!);
+    warningS = affected.reduce((a, i) => Math.min(a, r.arrivalByCell[i]!), Infinity);
     notes.push(r.assessment.note);
     facts.push(
-      `${Math.round(rain)} mm of rain in 24 h on soil that sheds about ${Math.round(r.runoffMm)} mm of it as runoff (SCS Curve Number).`,
+      `${Math.round(rain)} mm of rain in 24 h, a little less over the whole catchment, on soil that sheds about ${Math.round(r.runoffMm)} mm of it as runoff (SCS Curve Number).`,
       `The river here collects from about ${Math.round(r.catchmentKm2).toLocaleString('en-IN')} km² (found by routing water across the elevation grid) and peaks at about ${Math.round(r.peakDischargeM3s).toLocaleString('en-IN')} m³/s about ${r.timeToPeakH.toFixed(0)} h after the rain starts.`,
-      `That lifts the river about ${r.stageRiseM.toFixed(1)} m above its banks. The water then spreads over connected low ground, and its surface falls away from the river, to nothing ${MAP.flood.reachKm} km from it.`,
+      `What the banks cannot hold stands about ${r.stageRiseM.toFixed(1)} m deep beside the river and thins out over connected low ground, by ${MAP.flood.lateralFallMPerKm} m for every km from the river.`,
     );
   } else {
     const r = computeCyclone(s.originLat, s.originLon, s.category ?? 3, g, { headingDeg: s.headingDeg, speedKmh: s.speedKmh, leadHours: s.leadHours });
@@ -96,6 +98,7 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
     arrival = r.blockTimeByCell;
     track = r.track.map(({ t, lat, lon, vmax, rmaxKm }) => ({ t, lat, lon, vmax, rmaxKm }));
     durationS = r.leadS + 4 * 3600;
+    warningS = r.leadS;
     const lf = r.track.find((p) => p.t >= r.leadS)!;
     facts.push(
       `The storm moves ${r.headingDeg}° from north at ${Math.round(r.speedKmh)} km/h and makes landfall ${hours(r.leadS)} after the alert, with its strongest winds on the right of its track.`,
@@ -115,15 +118,22 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
   for (const i of affected) mask[i] = 1;
   // who leaves
   const share = new Float32Array(n);
+  const unsafe = new Uint8Array(n);
   let evacPop = 0;
+  let travelPop = 0;
   for (const i of affected) {
     share[i] =
       s.disasterKind === 'earthquake' ? quakeShare(field?.[i] ?? 0)
       : s.disasterKind === 'flood' ? floodShare(depth?.[i] ?? 0)
       : cycloneShare(field?.[i] ?? 0, depth?.[i] ?? 0);
     evacPop += g.population[i]! * share[i]!;
+    unsafe[i] =
+      s.disasterKind === 'earthquake' ? ((field?.[i] ?? 0) >= MAP.earthquake.unsafePgaG ? 1 : 0)
+      : s.disasterKind === 'flood' ? ((depth?.[i] ?? 0) >= MAP.flood.unsafeDepthM ? 1 : 0)
+      : (field?.[i] ?? 0) >= MAP.cyclone.unsafeWindMS || (depth?.[i] ?? 0) > 0.1 ? 1 : 0;
+    if (unsafe[i]) travelPop += g.population[i]! * share[i]!;
   }
-  facts.push(`${Math.round(evacPop).toLocaleString('en-IN')} of the ${Math.round(sumPopulation(g, affected)).toLocaleString('en-IN')} people in the footprint are ordered or forced to leave; the rest are assumed to shelter in place.`);
+  facts.push(`${Math.round(evacPop).toLocaleString('en-IN')} of the ${Math.round(sumPopulation(g, affected)).toLocaleString('en-IN')} people in the footprint have to leave their homes: ${Math.round(travelPop).toLocaleString('en-IN')} have to travel out of the danger, and the others can go to a sound building in the same place. Everybody else is assumed to stay indoors.`);
   const settlements = data.shelters
     .filter((t) => {
       const i = cellIndexOf(g, t.lat, t.lon);
@@ -154,6 +164,9 @@ export function analyseScenario(s: MapScenario, data: IndiaData): DataStatus<Map
       notes,
       evacShareByCell: share,
       evacPopulation: evacPop,
+      travelPopulation: travelPop,
+      unsafeByCell: unsafe,
+      warningS: warningS !== undefined && Number.isFinite(warningS) ? warningS : undefined,
     },
   };
 }

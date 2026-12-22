@@ -120,6 +120,8 @@ interface Plan {
   /** per shelter: the edge each node takes towards it (null if no one is assigned to it) */
   towards: (Int32Array | null)[];
   overflow: number;
+  /** of the overflow, people with no road to any shelter at all */
+  noRoad: number;
 }
 
 /**
@@ -175,11 +177,13 @@ function planAssignments(input: Pick<MapSimInput, 'shelters' | 'people' | 'nodeL
     }
   }
   let overflow = 0;
+  let noRoad = 0;
   for (const n of unplaced) {
     const left = rem.get(n)!;
     if (left <= 0) continue;
     overflow += left; // every shelter in reach is full, or there is none
     const s = order.get(n)![0] ?? -1;
+    if (s < 0) noRoad += left;
     if (s >= 0) gotOver.set(`${n}:${s}`, (gotOver.get(`${n}:${s}`) ?? 0) + left);
   }
   const assignments: Assignment[] = [];
@@ -198,7 +202,7 @@ function planAssignments(input: Pick<MapSimInput, 'shelters' | 'people' | 'nodeL
   }
   assignments.sort((a, b) => a.node - b.node || dist[a.shelter]![a.node]! - dist[b.shelter]![b.node]!);
   const towards = nextEdge.map((t, s) => (used.has(s) ? t : null));
-  return { assignments, towards, overflow };
+  return { assignments, towards, overflow, noRoad };
 }
 
 /**
@@ -224,10 +228,25 @@ function edgeLabel(input: MapSimInput, e: number): string {
 
 export class MapSimError extends Error {}
 
+/** Share of a node's people whose homes the danger has reached by time t. */
+export function reachedBy(h: { t: number[]; share: number[] } | undefined, t: number): number {
+  if (!h) return 0;
+  let v = 0;
+  for (let k = 0; k < h.t.length && h.t[k]! <= t; k++) v = h.share[k]!;
+  return v;
+}
+
+const CURVE_BIN_S = 300;
+const CURVE_POINTS = 2000;
+
 /**
- * Road-network evacuation (spec §9.5, "MVP" model): cohorts of people leave each population node after a lognormal
- * delay, follow the fastest route to the nearest reachable shelter, queue FIFO at every road edge and at the shelter
- * entrance, and are lost if an edge closes before they have crossed it. Individual agents are not simulated.
+ * Road-network evacuation: columns of people leave each population node after a lognormal delay and follow the fastest
+ * route to safe ground. Individuals are not simulated. A column has a head (when its first person passes a point) and a
+ * length in time (how long until its last one does). A road passes no more than its capacity, so a column that arrives
+ * faster than that is stretched, and columns that want the same road take turns; but its head goes on as soon as the road
+ * is free, and does not wait for its tail. (Until 21 December 2026 every column had to finish loading each road before its
+ * first person could enter the next, which paid the loading time again on every one of the many stretches of a route.)
+ * If a road closes while a column is on it, those who are through are through and the rest are overtaken.
  */
 export function runMapMonteCarlo(
   input: MapSimInput,
@@ -248,7 +267,7 @@ export function runMapMonteCarlo(
   const adj = csr(N, input.edgeFrom, input.edgeTo);
   const travelS = new Float64Array(M);
   for (let e = 0; e < M; e++) travelS[e] = (input.edgeLenKm[e]! / R.roadSpeedKmh) * 3600;
-  const capPerS = R.roadCapacityPerHour / 3600;
+  const capPerS = (R.roadCapacityPerHour / 3600) * (input.roadFactor ?? 1);
   const intakePerS = input.shelters.map((sh) => (Number.isFinite(sh.capacity) ? Math.max(R.shelterIntakeMinPerHour, R.shelterIntakeCapacityFractionPerHour * sh.capacity) / 3600 : Infinity));
 
   // baseline connectivity (no random blocking): who can ever get out?
@@ -264,10 +283,15 @@ export function runMapMonteCarlo(
       hopSum += base.hops[n]!;
     }
   }
-  if (totalPeople === 0) throw new MapSimError('Nobody in the affected area has a road route to a shelter.');
+  if (totalPeople === 0 && !input.local?.some((p) => p > 0)) throw new MapSimError('Nobody in the affected area has a road route to a shelter.');
   // whoever is not in the simulation had no road out; taken as the difference, so that the two always add up to everybody
-  const mustLeave = Math.max(totalPeople, Math.round(input.evacPopulation));
-  const unreachablePop = mustLeave - totalPeople;
+  const mustLeave = Math.max(totalPeople + (input.local ?? []).reduce((a, p) => a + p, 0), Math.round(input.evacPopulation));
+  const local = input.local ?? [];
+  const localNodes = local.flatMap((p, n) => (p > 0 ? [n] : []));
+  const localPeople = localNodes.reduce((a, n) => a + local[n]!, 0);
+  const unreachablePop = Math.max(0, mustLeave - totalPeople - localPeople);
+  totalPeople += localPeople;
+  const departMedian = Math.min(E.preMovementMedianS, input.warningS === undefined ? Infinity : E.departShareOfWarning * input.warningS) * (input.departFactor ?? 1);
   const cohorts = Math.max(1, Math.min(E.maxCohortsPerNode, Math.floor(E.eventBudgetPerTrial / Math.max(1, hopSum))));
   // the plan: who goes to which shelter (capacity-aware), on the roads that are open at the start
   const plan = planAssignments(input, adj, travelS, reachable, (e) => input.edgeBlockTimeS[e]! !== 0);
@@ -280,14 +304,15 @@ export function runMapMonteCarlo(
 
   const S = input.shelters.length;
   const exitTimes: number[] = [];
-  const completion: number[] = [];
+  const arrivedIn = new Float64Array(Math.ceil(E.maxTimeS / CURVE_BIN_S) + 2); // people reaching safety in each five minutes, over all trials
   const t90s: number[] = [];
   let evacuated = 0;
   let casualties = 0;
   let remaining = 0;
+  let cutOff = 0;
+  let localOut = 0;
   let conservation = true;
   const shelterLoad = new Float64Array(S);
-  const shelterWaitSum = new Float64Array(S);
   const edgeFlow = new Float64Array(M);
   const edgeEverUsed = new Uint8Array(M);
   const progressEvery = MONTE_CARLO.progressEvery;
@@ -315,15 +340,41 @@ export function runMapMonteCarlo(
     const cNode: number[] = [];
     const cSize: number[] = [];
     const cShelter: number[] = [];
+    const cLen: number[] = []; // s from the column's first person to its last
     const cFallback: number[] = [];
     const heap = new MinHeap();
     let caught = 0;
     let stuck = 0;
+    let out = 0;
+    let lastFinish = 0;
+    const arrivals: { t0: number; t: number; m: number }[] = [];
+    /** `m` people reach safety evenly between two moments */
+    const arrive = (from: number, to: number, m: number): void => {
+      out += m;
+      const b0 = Math.floor(from / CURVE_BIN_S), b1 = Math.floor(to / CURVE_BIN_S);
+      for (let b = b0; b <= b1; b++) arrivedIn[b]! += m / (b1 - b0 + 1);
+      arrivals.push({ t0: from, t: to, m });
+      if (to > lastFinish) lastFinish = to;
+    };
+    // those whose own town still stands: from home to a sound building there
+    for (const n of localNodes) {
+      const jitter = E.nodeJitterSigma * rng.normal();
+      const P = local[n]!;
+      const k = Math.min(E.maxCohortsPerNode, P);
+      const at = (z: number): number => departMedian * trialFactor * Math.exp(E.preMovementSigma * z + jitter);
+      for (let q = 0; q < k; q++) {
+        const size = Math.floor(P / k) + (q < P % k ? 1 : 0);
+        const lost = Math.round(size * reachedBy(input.homeBlock[n], at(normInv((q + 0.5) / k))));
+        caught += lost;
+        const from = at(normInv((q + 0.05) / k)) + E.localMoveS, to = at(normInv((q + 0.95) / k)) + E.localMoveS;
+        if (size > lost) { if (from <= E.maxTimeS) { arrive(from, Math.min(to, E.maxTimeS), size - lost); localOut += size - lost; } else stuck += size - lost; }
+      }
+    }
     for (const n of reachable) {
       const P = input.people[n]!;
       const k = Math.min(cohorts, P);
       const jitter = E.nodeJitterSigma * rng.normal();
-      const home = input.homeBlockTimeS[n]!;
+      const home = input.homeBlock[n];
       const slots = byNode.get(n) ?? [];
       let ai = 0;
       let aLeft = slots[0]?.people ?? 0;
@@ -331,21 +382,27 @@ export function runMapMonteCarlo(
         const size = Math.floor(P / k) + (q < P % k ? 1 : 0);
         if (size === 0) continue;
         const z = normInv((q + 0.5) / k);
-        const depart = E.preMovementMedianS * trialFactor * Math.exp(E.preMovementSigma * z + jitter);
+        // the k-th part of the node's people leaves between two quantiles of the departure curve
+        const at = (z1: number): number => departMedian * trialFactor * Math.exp(E.preMovementSigma * z1 + jitter);
+        const depart = at(z);
+        const first = k > 1 ? at(normInv((q + 0.05) / k)) : depart;
+        const length = k > 1 ? at(normInv((q + 0.95) / k)) - first : 0;
+        const late = reachedBy(home, depart); // the share whose homes the danger reaches before they set off
         let left = size;
         while (left > 0 && ai < slots.length) {
           const take = Math.min(left, aLeft);
           left -= take;
           aLeft -= take;
-          if (home >= 0 && home <= depart) {
-            caught += take; // the hazard reached them before they left
-          } else {
+          const lost = Math.round(take * late);
+          caught += lost;
+          if (take > lost) {
             const c = cNode.length;
             cNode.push(n);
-            cSize.push(take);
+            cSize.push(take - lost);
+            cLen.push(length);
             cShelter.push(slots[ai]!.shelter);
             cFallback.push(0);
-            heap.push(depart + input.accessS[n]!, c);
+            heap.push(first + input.accessS[n]!, c);
           }
           if (aLeft === 0) { ai++; aLeft = slots[ai]?.people ?? 0; }
         }
@@ -353,9 +410,6 @@ export function runMapMonteCarlo(
       }
     }
 
-    let out = 0;
-    let lastFinish = 0;
-    const arrivals: { t: number; m: number }[] = [];
     while (heap.size > 0) {
       const { key: t, val: c } = heap.pop();
       const n = cNode[c]!;
@@ -382,54 +436,56 @@ export function runMapMonteCarlo(
         const s = arrivedAt;
         if (s < 0) {
           stuck += m; // this trial's blocked roads cut the node off
+          cutOff += m;
           continue;
         }
         const start = Math.max(t, shelterFree[s]!);
-        const finish = start + m / intakePerS[s]!;
-        if (finish > E.maxTimeS) {
-          stuck += m; // still queueing at the shelter gate when the time cap is reached
-          continue;
-        }
-        shelterFree[s] = finish;
-        shelterLoad[s]! += m;
-        shelterWaitSum[s]! += (start - t) * m;
-        out += m;
-        completion.push(shelterFree[s]!);
-        arrivals.push({ t: shelterFree[s]!, m });
-        if (shelterFree[s]! > lastFinish) lastFinish = shelterFree[s]!;
-        continue;
-      }
-      if (blockT[e]! <= t) {
-        caught += m;
+        shelterFree[s] = start + m / intakePerS[s]!;
+        const finish = Math.max(t + cLen[c]!, shelterFree[s]!);
+        // whoever is not in by the time cap has not finished
+        const inTime = finish <= E.maxTimeS ? m : finish > start ? Math.floor(m * Math.max(0, (E.maxTimeS - start) / (finish - start))) : 0;
+        stuck += m - inTime;
+        if (inTime === 0) continue;
+        const end = Math.min(finish, E.maxTimeS);
+        shelterLoad[s]! += inTime;
+        arrive(start, end, inTime);
         continue;
       }
       const dir = input.edgeFrom[e] === n ? 0 : 1;
       const slot = 2 * e + dir;
       const start = Math.max(t, free[slot]!);
-      if (blockT[e]! <= start) {
-        caught += m;
-        continue;
-      }
       free[slot] = start + m / capPerS;
-      const arrive = free[slot]! + travelS[e]!;
-      if (blockT[e]! < arrive) {
-        caught += m; // the road closed while they were on it
-        continue;
-      }
-      edgeFlow[e]! += m;
+      const tail = Math.max(t + cLen[c]!, free[slot]!); // when the last person of the column enters the road
+      // the road closes at blockT: only those who entered early enough to be across by then get through
+      const lastEntry = blockT[e]! - travelS[e]!;
+      let through = m;
+      if (lastEntry < tail) through = lastEntry <= start ? 0 : Math.floor(m * ((lastEntry - start) / (tail - start)));
+      caught += m - through;
+      if (through === 0) continue;
+      edgeFlow[e]! += through;
       edgeEverUsed[e] = 1;
-      const next = input.edgeFrom[e] === n ? input.edgeTo[e]! : input.edgeFrom[e]!;
-      cNode[c] = next;
-      heap.push(arrive, c);
+      cSize[c] = through;
+      cLen[c] = Math.min(tail, lastEntry) - start;
+      cNode[c] = input.edgeFrom[e] === n ? input.edgeTo[e]! : input.edgeFrom[e]!;
+      heap.push(start + travelS[e]!, c);
     }
 
     evacuated += out;
     casualties += caught;
     remaining += stuck;
     if (out + caught + stuck !== totalPeople) conservation = false;
+    // people arriving evenly along each column: when are `doneShare` of those who get out, out?
     if (out > 0) {
-      exitTimes.push(lastFinish);
-      sortedSoFar.push(lastFinish);
+      let lo = 0;
+      let hi = lastFinish;
+      for (let k = 0; k < 24; k++) {
+        const mid = (lo + hi) / 2;
+        let n = 0;
+        for (const a of arrivals) n += a.m * (a.t <= mid ? 1 : a.t0 >= mid ? 0 : (mid - a.t0) / (a.t - a.t0));
+        if (n < E.doneShare * out) lo = mid; else hi = mid;
+      }
+      exitTimes.push(hi);
+      sortedSoFar.push(hi);
     }
     arrivals.sort((a, b) => a.t - b.t);
     let cum = 0;
@@ -449,7 +505,18 @@ export function runMapMonteCarlo(
   if (evacuated + casualties + remaining !== runs * totalPeople) conservation = false;
   const sortedExit = Float64Array.from(exitTimes).sort();
   const ci = bootstrapPercentileCI(sortedExit, masterSeed ^ 0x9e3779b9, MONTE_CARLO.bootstrapIterations);
-  const completionSorted = Float32Array.from(completion).sort();
+  // the arrival curve, as evenly spaced quantiles over the people who got there
+  const completionSorted = new Float32Array(evacuated > 0 ? CURVE_POINTS : 0);
+  {
+    const step = evacuated / CURVE_POINTS;
+    let b = 0;
+    let before = 0;
+    for (let q = 0; q < completionSorted.length; q++) {
+      const want = (q + 0.5) * step;
+      while (b < arrivedIn.length - 1 && before + arrivedIn[b]! < want) before += arrivedIn[b++]!;
+      completionSorted[q] = (b + (arrivedIn[b]! > 0 ? (want - before) / arrivedIn[b]! : 0.5)) * CURVE_BIN_S;
+    }
+  }
 
   // ---- where everybody sleeps: the people who reach safety, from the place where they reach it, to the nearest shelter
   // with a free place, however far that is. (Until 20 December 2026 the places were handed out from people's homes and
@@ -458,7 +525,9 @@ export function runMapMonteCarlo(
   const exitUtilisation: Record<string, number> = {};
   const exitQueueTimes: Record<string, number> = {};
   const shelterLoads: { shelterId: string; name: string; load: number; capacity: number; lat?: number; lon?: number }[] = [];
+  const onward = new Float64Array(M); // people on each road between safe ground and a shelter
   let plannedOverflow = 0;
+  let noRoadToShelter = 0;
   let farFromShelter = 0;
   let totalCapacity = 0;
   if (formal.shelters.length > 0) {
@@ -481,8 +550,18 @@ export function runMapMonteCarlo(
         loadOf[a.shelter]! += a.people;
         left[a.shelter]!.capacity -= a.people;
         if (a.travelS > E.farShelterS) farFromShelter += a.people;
+        // the drive on from safe ground to the shelter uses the roads as well
+        const way = sp.towards[a.shelter]!;
+        const goal = left[a.shelter]!.node;
+        for (let n = a.node, hop = 0; n !== goal && hop < N; hop++) {
+          const e = way[n]!;
+          if (e < 0) break;
+          onward[e]! += a.people;
+          n = input.edgeFrom[e] === n ? input.edgeTo[e]! : input.edgeFrom[e]!;
+        }
       }
-      plannedOverflow += sp.overflow;
+      plannedOverflow += sp.overflow - sp.noRoad;
+      noRoadToShelter += sp.noRoad;
     });
     totalCapacity = formal.shelters.reduce((a, sh) => a + Math.floor(sh.capacity), 0);
     formal.shelters.forEach((s, i) => {
@@ -504,8 +583,8 @@ export function runMapMonteCarlo(
   // the busiest stretches of road, one line for each name: a long road is many stretches, and nearly the same people use them all
   const byLabel = new Map<string, { edgeId: string; share: number; label: string }>();
   for (let e = 0; e < M; e++) {
-    const share = edgeFlow[e]! / runs / totalPeople;
-    if (share < 0.05) continue;
+    const share = (edgeFlow[e]! / runs + onward[e]!) / totalPeople;
+    if (share < 0.02) continue;
     const label = edgeLabel(input, e);
     if (share > (byLabel.get(label)?.share ?? 0)) byLabel.set(label, { edgeId: `e${e}`, share, label });
   }
@@ -551,11 +630,15 @@ export function runMapMonteCarlo(
       shelterLoads,
       unreachablePopulation: unreachablePop,
       mustLeave,
-      unfinished: remaining / runs,
+      unfinished: (remaining - cutOff) / runs,
+      cutOff: cutOff / runs,
       farFromShelter,
       floodTimingGapMin: gap,
       floodRegion: input.regionName,
       plannedOverflow,
+      noRoadToShelter,
+      localPeople,
+      localSafe: localOut / runs,
       totalShelterCapacity: totalCapacity,
     },
   };

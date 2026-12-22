@@ -187,12 +187,17 @@ export function computeCyclone(
   const py = ry * rmL;
   const sigma = 1.5 * rmL;
   const level = new Float32Array(n).fill(-Infinity);
+  const [least, most] = MAP.cyclone.inhabitedGroundM;
+  const ground = (i: number): number => {
+    const e = grid.elevationM[i]!;
+    return Math.max(least, grid.coastMask[i] ? Math.min(most, e) : e);
+  };
   const heap = new MinHeap();
   for (let i = 0; i < n; i++) {
     if (!grid.coastMask[i]) continue;
     const d = Math.hypot(toX(grid.lon[i]!) - px, toY(grid.lat[i]!) - py);
     const s = s0 * Math.exp(-(d * d) / (2 * sigma * sigma));
-    if (s < 0.3 || s <= grid.elevationM[i]!) continue;
+    if (s < 0.3 || s <= ground(i)) continue;
     level[i] = s;
     heap.push(-s, i);
   }
@@ -203,7 +208,7 @@ export function computeCyclone(
     const { val: i } = heap.pop();
     if (done[i]) continue;
     done[i] = 1;
-    surgeDepth[i] = level[i]! - grid.elevationM[i]!;
+    surgeDepth[i] = level[i]! - ground(i);
     surge.push(i);
     const r = (i / grid.cols) | 0;
     const c = i - r * grid.cols;
@@ -214,7 +219,7 @@ export function computeCyclone(
       const j = rr2 * grid.cols + cc;
       if (done[j] || !grid.landMask[j]) continue;
       const lv = level[i]! - MAP.cyclone.surgeDecayMPerKm * hav(grid.lat[i]!, grid.lon[i]!, grid.lat[j]!, grid.lon[j]!);
-      if (lv > grid.elevationM[j]! && lv > level[j]!) {
+      if (lv > ground(j) && lv > level[j]!) {
         level[j] = lv;
         heap.push(-lv, j);
       }
