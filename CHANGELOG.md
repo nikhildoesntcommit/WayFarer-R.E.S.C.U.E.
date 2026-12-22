@@ -8,6 +8,30 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [7.0.2] — 2026-12-22
+
+Buildings without a fire, a closed zone or a door that is locked during the evacuation give the same results as before. With
+one of them, single runs differ and results stored earlier are marked out of date. The usual time of the example building is
+the same.
+
+### Fixed
+- The simulation could stop with an error when a door inside the building was locked during the evacuation and cut people off
+  from every exit.
+- People who had not yet met a fire, a closed zone or a locked door did not steer round crowds. A hazard that nobody met could
+  change everybody's route.
+- When a fire ran short of air, people could walk back onto floor that the simulation still counted as deadly.
+- Replay and Simulate drew smoke passing through blocked exits and locked doors. They now draw the smoke that was simulated.
+- After a change of the alarm time alone, a fire kept the smoke of the old alarm time.
+- **Remove everything** could leave the plans and results behind while another tab had the app open, without saying so. If
+  something cannot be removed, the app now says it.
+- **Verify a report** turned down unaltered reports from before version 6.
+- For a cyclone or a flood, the results could say that nobody was still in danger next to the number of people who stayed at
+  home.
+- The PDF report of a region counted people who were cut off or still on the road among those caught. They have a line of
+  their own.
+- The AI could recommend a change that was quicker only because more people were lost.
+- The worked sums on Home take all their figures from the simulator.
+
 ## [7.0.1] — 2026-12-22
 
 ### Changed
