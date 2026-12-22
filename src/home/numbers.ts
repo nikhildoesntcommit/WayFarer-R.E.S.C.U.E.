@@ -4,7 +4,7 @@
  * else than the app does.
  */
 import { DOOR, FIRE, MAP, MONTE_CARLO, PRE_MOVEMENT, WALKING_SPEED, WEIDMANN } from '../constants';
-import { heatRelease, plumeFlow, radiantFlux, smokeSpeedShare } from '../engine/fire';
+import { SMOKE_SPEED, coDosePerMin, heatRelease, plumeFlow, radiantFlux, smokeSpeedShare } from '../engine/fire';
 import { hollandB, hollandWindMS, rmaxKm } from '../engine/disaster/cyclone';
 import { pgaG, ruptureLengthKm } from '../engine/disaster/earthquake';
 import { scsRunoffMm } from '../engine/disaster/hydrology';
@@ -43,8 +43,8 @@ const STORM = { v: 58, lat: 20 };
 const eye = rmaxKm(STORM.v, STORM.lat);
 const wind = (km: number) => hollandWindMS(STORM.v, km, eye, hollandB(STORM.v));
 const surge = 6;
-/** minutes until the dose of carbon monoxide reaches 1 (the first term of the dose in engine/fire.ts) */
-const coMinutes = (ppm: number) => 1 / (2.764e-5 * ppm ** 1.036);
+/** minutes until the dose of carbon monoxide reaches 1 */
+const coMinutes = (ppm: number) => 1 / coDosePerMin(ppm);
 const reach = (deg: number) => 1.4 / Math.tan((deg * Math.PI) / 180);
 const walk = (m: number) => m / WEIDMANN.v0;
 /** ten metres of corridor, five of stairs at half speed, ten more of corridor */
@@ -65,14 +65,14 @@ export const IDEAS: Idea[] = [
   },
   {
     id: 'door', title: 'A door has a speed limit', link: wiki('Emergency_evacuation'),
-    text: `People keep clear of the frame, so 15 cm on each side of a door goes unused. What is left lets ${DOOR.specificFlowDefault} people through each second for every metre.`,
-    sum: `(0.9 − 0.3) × ${DOOR.specificFlowDefault} = ${door(0.9).toFixed(2)} people a second`,
+    text: `People keep clear of the frame, so ${Math.round(100 * DOOR.boundaryLayerPerSide)} cm on each side of a door goes unused. What is left lets ${DOOR.specificFlowDefault} people through each second for every metre.`,
+    sum: `(0.9 − ${2 * DOOR.boundaryLayerPerSide}) × ${DOOR.specificFlowDefault} = ${door(0.9).toFixed(2)} people a second`,
     from: 0.6, to: 2.4, f: door, at: 0.9, x: 'width of the door, m', y: 'people a second', point: `${door(0.9).toFixed(2)} at 0.9 m`,
   },
   {
     id: 'reaction', title: 'Big rooms are slow to start', link: wiki('Pre-movement_time'),
     text: `Three people in an office see each other get up and go. In a hall, word has to spread. The delay grows with the floor area and levels off at about ${PRE_MOVEMENT.roomMostS} seconds.`,
-    sum: `Classroom of ${CLASS_M2} m²: 30 × (1 − e^(−${CLASS_M2}/${PRE_MOVEMENT.roomFullM2})) = ${roomReactionS('typical', CLASS_M2).toFixed(0)} s`,
+    sum: `Classroom of ${CLASS_M2} m²: ${PRE_MOVEMENT.roomMostS} × (1 − e^(−${CLASS_M2}/${PRE_MOVEMENT.roomFullM2})) = ${roomReactionS('typical', CLASS_M2).toFixed(0)} s`,
     from: 0, to: HALL_M2, f: (a) => roomReactionS('typical', a), at: CLASS_M2, x: 'floor area, m²', y: 'delay', point: `${roomReactionS('typical', CLASS_M2).toFixed(0)} s in a classroom`,
   },
   {
@@ -138,7 +138,7 @@ export const IDEAS: Idea[] = [
   {
     id: 'visibility', title: 'Smoke slows you down first', link: wiki('Absorbance'),
     text: 'Smoke soaks up light, and people who cannot see feel their way along. WayFarer slows each person by how thick the smoke is where they are.',
-    sum: `Optical density 0.3 per metre: 1.236 − 1.738 × 0.3 = ${Math.round(smokeSpeedShare(0.3) * 100)} % of normal speed`,
+    sum: `Optical density 0.3 per metre: ${SMOKE_SPEED.clear} − ${SMOKE_SPEED.perDensity} × 0.3 = ${Math.round(smokeSpeedShare(0.3) * 100)} % of normal speed`,
     from: 0, to: 0.55, f: smokeSpeedShare, at: 0.3, x: 'optical density, per metre', y: 'speed', point: `${Math.round(smokeSpeedShare(0.3) * 100)} %`,
   },
   {
