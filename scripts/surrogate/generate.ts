@@ -4,11 +4,11 @@
  *   (none)    single rooms, small and large        big       crowds of hundreds to thousands
  *   school    rooms of children or older people    rooms     rooms off a corridor
  *   examples  the app's example buildings with other crowds, door widths and reactions
- * The set in data/training-set.jsonl is 400 + 400 of the first (seeds 1 and 11), 110 + 110 big (2, 12), 330 school (3),
+ * The set in data/training-set.jsonl is 400 + 400 of the first (seeds 1 and 11), the first 52 + 39 of 110 big ones (2, 12), 330 school (3),
  * 560 rooms (4) and 110 + 110 + 110 examples (5, 15, 25), one after the other.
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
-import { makeRoomPlan, type Side } from '../../src/engine/__tests__/helpers';
+import { makeRoomPlan, type Side } from '../../src/engine/vv/rooms';
 import { runMonteCarloSync } from '../../src/engine/pipeline';
 import { planFeatures } from '../../src/ai/surrogateFeatures';
 import { SeededRandom } from '../../src/utils/seeds';

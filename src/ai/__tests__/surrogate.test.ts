@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeRoomPlan } from '../../engine/__tests__/helpers';
+import { makeRoomPlan } from '../../engine/vv/rooms';
 import { runMonteCarloSync } from '../../engine/pipeline';
 import { estimatePlan, estimatorInfo, predictFromFeatures } from '../surrogate';
 import { planFeatures } from '../surrogateFeatures';

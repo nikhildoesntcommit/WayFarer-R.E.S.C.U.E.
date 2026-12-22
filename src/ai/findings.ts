@@ -1,22 +1,9 @@
 import { peopleSources } from '../utils/sources';
 import { runMonteCarlo } from '../engine/montecarlo';
 import type { ProgressInfo } from '../engine/pipeline';
-import type { Finding, FindingAction, Plan, SimulationResult } from '../types';
+import type { FindingAction, Plan, SimulationResult } from '../types';
 import { dist } from '../utils/geo';
-import { exitLabels, generateFindings } from './rules';
-
-export { generateFindings };
-
-export type Status = 'PASS' | 'PASS WITH MODIFICATIONS' | 'CRITICAL';
-
-/** Report stamp: any critical finding, any casualty or anyone left inside => CRITICAL. */
-export function overallStatus(result: SimulationResult, findings: Finding[]): Status {
-  const trapped = result.trapped ?? result.remaining;
-  if (findings.some((f) => f.severity === 'critical') || result.casualties > 0 || trapped > 0) return 'CRITICAL';
-  if ((result.notFinished ?? 0) > 0) return 'PASS WITH MODIFICATIONS';
-  if (findings.some((f) => f.severity === 'warning')) return 'PASS WITH MODIFICATIONS';
-  return 'PASS';
-}
+import { exitLabels } from './rules';
 
 /** Apply a finding's recommended change to a copy of the plan. */
 export function applyAction(plan: Plan, action: FindingAction): Plan {
@@ -58,13 +45,13 @@ export function applyAction(plan: Plan, action: FindingAction): Plan {
 export function describeAction(action: FindingAction, plan: Plan | null): string {
   switch (action.kind) {
     case 'widen_exit':
-      return `Widen ${exitLabels(plan)[action.doorId] ?? 'the exit'} to ${action.newWidthM.toFixed(2)} m`;
+      return `${exitLabels(plan)[action.doorId] ?? 'The exit'} widened to ${action.newWidthM.toFixed(2)} m`;
     case 'reassign_cluster': {
       const c = (plan ? peopleSources(plan) : []).find((x) => x.id === action.clusterId);
-      return `Send ${c?.label ?? 'the zone'} to the other exit`;
+      return `${c?.label ?? 'The area'} told to use ${exitLabels(plan)[action.toExitId] ?? 'the other exit'}`;
     }
     case 'add_exit':
-      return `Add a ${action.door.widthM.toFixed(1)} m exit on the nearest wall`;
+      return `A new ${action.door.widthM.toFixed(1)} m exit in the nearest wall`;
     case 'reassign_shelter':
       return `Redirect ${action.people.toLocaleString('en-IN')} people to the other shelter`;
   }
@@ -78,14 +65,8 @@ export interface WhatIfOutcome {
   deltaP50: number;
 }
 
-/** Re-run with the recommended change applied, with the SAME master seed and run count, so the comparison is paired. */
-export async function evaluateWhatIf(
-  plan: Plan,
-  before: SimulationResult,
-  action: FindingAction,
-  onProgress?: (p: ProgressInfo) => void,
-): Promise<WhatIfOutcome> {
-  const changed = applyAction(plan, action);
-  const after = await runMonteCarlo(changed, before.runs, plan.masterSeed, onProgress);
+/** Runs the changed plan with the SAME master seed and run count as before, so the comparison is paired. */
+export async function evaluateWhatIf(changed: Plan, before: SimulationResult, seed: number, onProgress?: (p: ProgressInfo) => void): Promise<WhatIfOutcome> {
+  const after = await runMonteCarlo(changed, before.runs, seed, onProgress);
   return { plan: changed, before, after, deltaP95: after.p95 - before.p95, deltaP50: after.p50 - before.p50 };
 }

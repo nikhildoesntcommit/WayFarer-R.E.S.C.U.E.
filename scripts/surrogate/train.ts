@@ -190,7 +190,7 @@ const band = resid[Math.floor(0.8 * (resid.length - 1))]!;
 const q = (j: number, p: number) => { const v = X.map((x) => x[j]!).sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.max(0, Math.round(p * (v.length - 1))))]!; };
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
 writeFileSync(out!, JSON.stringify({
-  version: 3, engine: 'wayfarer-engine-4.1', n_train: tr.length, n_test: te.length, features: [...FEATURE_NAMES],
+  version: 3, engine: 'wayfarer-engine-5.0', n_train: tr.length, n_test: te.length, features: [...FEATURE_NAMES],
   mean: mx.map(r6), std: sx.map(r6), outMean: my.map(r6), outStd: sy.map(r6),
   layers: net.W.map((w, l) => ({ W: Array.from({ length: SIZES[l + 1]! }, (_, j) => Array.from(w.slice(j * SIZES[l]!, (j + 1) * SIZES[l]!), r6)), b: Array.from(net.b[l]!, r6) })),
   lo: Array.from({ length: D }, (_, j) => r6(q(j, 0.005))), hi: Array.from({ length: D }, (_, j) => r6(q(j, 0.995))),

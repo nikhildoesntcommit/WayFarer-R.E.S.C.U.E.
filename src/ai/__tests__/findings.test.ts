@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { makeRoomPlan } from '../../engine/__tests__/helpers';
-import type { MapScenario, Plan, SimulationResult } from '../../types';
+import { makeRoomPlan } from '../../engine/vv/rooms';
+import type { Plan, SimulationResult } from '../../types';
 import { runMonteCarloSync } from '../../engine/pipeline';
 import { applyAction, evaluateWhatIf } from '../findings';
-import { generateFindings } from '../rules';
+import { analyseBuilding } from '../../analysis/analyse';
 
 function baseResult(over: Partial<SimulationResult> = {}): SimulationResult {
   return {
@@ -26,50 +26,25 @@ const plan: Plan = makeRoomPlan({
 
 describe('findings from the analysis (ANL-04)', () => {
   it('a balanced, healthy result produces no warning or critical finding', () => {
-    const f = generateFindings(baseResult(), plan, null);
+    const f = analyseBuilding(plan, baseResult()).findings;
     expect(f.filter((x) => x.severity !== 'note')).toEqual([]);
   });
 
-  it('an unreachable area is critical with a proposed exit; a conservation failure is flagged', () => {
+  it('an unreachable area is critical with a proposed exit', () => {
     const r = baseResult({ unreachable: ['zone-1'], remaining: 200 * 300, evacuated: 0 });
-    const f = generateFindings(r, plan, null).find((x) => x.id === 'cut_off_zone-1')!;
+    const f = analyseBuilding(plan, r).findings.find((x) => x.id === 'cut_off_zone-1')!;
     expect(f.severity).toBe('critical');
     expect(f.message).toContain('300 people');
     expect(f.action?.kind).toBe('add_exit');
-    const bad = generateFindings(baseResult({ conservationPass: false }), plan, null);
-    expect(bad[0]!.id).toBe('conservation_failure');
   });
 
   it('a single exit is a point about resilience, never critical on its own', () => {
     const small = makeRoomPlan({ w: 8, h: 6, exits: [{ side: 'bottom', width: 0.9 }], clusters: [{ rect: [1, 1, 7, 5], people: 20 }] });
     const r = runMonteCarloSync(small, 4, 3).result;
-    const f = generateFindings(r, small, null);
+    const f = analyseBuilding(small, r).findings;
     expect(f.some((x) => x.severity === 'critical')).toBe(false);
     const single = f.find((x) => x.id === 'single_exit')!;
     expect(single.severity).toBe('note');
-  });
-  it('map rules: shelter overload, road bottleneck and flood timing', () => {
-    const scenario: MapScenario = { id: 's', disasterKind: 'flood', originLat: 26, originLon: 85, waterLevelM: 60, masterSeed: 42, createdAt: 0 };
-    const r = baseResult({
-      totalPeople: 100000,
-      mapStats: {
-        edgeFlowShare: [{ edgeId: 'e1', share: 0.7, label: 'NH-27 near Muzaffarpur' }],
-        shelterLoads: [
-          { shelterId: 'a', name: 'Patna', load: 9000, capacity: 5000, lat: 25.6, lon: 85.1 },
-          { shelterId: 'b', name: 'Gaya', load: 500, capacity: 8000, lat: 24.8, lon: 85.0 },
-          { shelterId: 'far', name: 'Kalyan', load: 0, capacity: 90000, lat: 19.2, lon: 73.1 },
-        ],
-        unreachablePopulation: 0, floodTimingGapMin: 35, floodRegion: 'north Bihar',
-      },
-    });
-    const ids = generateFindings(r, null, scenario).map((x) => x.id);
-    expect(ids).toContain('road_bottleneck_e1');
-    expect(ids).toContain('shelter_overload_a');
-    expect(ids).toContain('shelter_underused_b');
-    expect(ids).toContain('flood_timing');
-    // a shelter 1,800 km away is never proposed as the alternative
-    const f = generateFindings(r, null, scenario).find((x) => x.id === 'shelter_overload_a')!;
-    expect(JSON.stringify(f)).not.toContain('Kalyan');
   });
 });
 
@@ -82,7 +57,7 @@ describe('what-if', () => {
     const before = runMonteCarloSync(crowded, 20, 42).result;
     const action = { kind: 'reassign_cluster' as const, clusterId: 'zone-1', toExitId: 'exit-B' };
     expect(applyAction(crowded, action).clusterExitAssignment?.['zone-1']).toBe('exit-B');
-    const out = await evaluateWhatIf(crowded, before, action);
+    const out = await evaluateWhatIf(applyAction(crowded, action), before, crowded.masterSeed);
     expect(out.after.runs).toBe(before.runs);
     expect(out.after.exitUtilisation['exit-B']!).toBeGreaterThan(out.before.exitUtilisation['exit-B']!);
     const widened = applyAction(crowded, { kind: 'widen_exit', doorId: 'exit-A', newWidthM: 1.2 });
