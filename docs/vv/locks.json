@@ -1,4 +1,28 @@
 {
+ "case.affiliation.all": {
+  "value": 0.5175,
+  "tol": 0.025875
+ },
+ "case.affiliation.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.affiliation.regular": {
+  "value": 0.56375,
+  "tol": 0.0281875
+ },
+ "case.affiliation.visitors": {
+  "value": 0.715625,
+  "tol": 0.0357813
+ },
+ "case.blocked-exit-found.pass": {
+  "value": 1,
+  "tol": 0
+ },
+ "case.blocked-exit-found.seconds": {
+  "value": 21.841,
+  "tol": 1.09205
+ },
  "case.bottleneck-length.longFlow": {
   "value": 1.1399,
   "tol": 0.0533981
@@ -147,6 +171,38 @@
   "value": 1,
   "tol": 0
  },
+ "case.doorway-smoke-flow.door_2_6": {
+  "value": 0.240485,
+  "tol": 0.0120243
+ },
+ "case.doorway-smoke-flow.door_3_6": {
+  "value": 0.29971,
+  "tol": 0.0149855
+ },
+ "case.doorway-smoke-flow.door_4_6": {
+  "value": 0.34199,
+  "tol": 0.0170995
+ },
+ "case.doorway-smoke-flow.door_5_6": {
+  "value": 0.374151,
+  "tol": 0.0187076
+ },
+ "case.doorway-smoke-flow.door_6_6": {
+  "value": 0.399719,
+  "tol": 0.0199859
+ },
+ "case.doorway-smoke-flow.door_7_6": {
+  "value": 0.420708,
+  "tol": 0.0210354
+ },
+ "case.doorway-smoke-flow.door_8_6": {
+  "value": 0.438361,
+  "tol": 0.0219181
+ },
+ "case.doorway-smoke-flow.pass": {
+  "value": 1,
+  "tol": 0
+ },
  "case.dynamic-exit.choseExit1First": {
   "value": 39,
   "tol": 1.9
@@ -236,7 +292,7 @@
   "tol": 0.0110555
  },
  "case.large-room-doors.fourS": {
-  "value": 292.238,
+  "value": 292.807,
   "tol": 15.1685
  },
  "case.large-room-doors.pass": {
@@ -244,11 +300,11 @@
   "tol": 0
  },
  "case.large-room-doors.ratio": {
-  "value": 2.03586,
+  "value": 2.00588,
   "tol": 0.0910722
  },
  "case.large-room-doors.twoS": {
-  "value": 594.957,
+  "value": 587.336,
   "tol": 27.6285
  },
  "case.premovement-assigned.pass": {
@@ -261,6 +317,10 @@
  },
  "case.premovement-assigned.worstLateS": {
   "value": 0,
+  "tol": 0.01
+ },
+ "case.premovement-distribution.ks_asleep": {
+  "value": 0.0147492,
   "tol": 0.01
  },
  "case.premovement-distribution.ks_drilled": {
@@ -279,8 +339,12 @@
   "value": 0.0147492,
   "tol": 0.01
  },
+ "case.premovement-distribution.max_asleep": {
+  "value": 407.576,
+  "tol": 20.3788
+ },
  "case.premovement-distribution.max_drilled": {
-  "value": 10.5737,
+  "value": 10.328,
   "tol": 0.100191
  },
  "case.premovement-distribution.max_person": {
@@ -288,11 +352,11 @@
   "tol": 0.127981
  },
  "case.premovement-distribution.max_slow": {
-  "value": 104.918,
+  "value": 73.1999,
   "tol": 0.994149
  },
  "case.premovement-distribution.max_typical": {
-  "value": 21.1474,
+  "value": 20.656,
   "tol": 0.200382
  },
  "case.premovement-distribution.pass": {
@@ -320,7 +384,7 @@
   "tol": 3.32072
  },
  "case.two-exit-choice.lastS": {
-  "value": 621.356,
+  "value": 573.948,
   "tol": 36.6794
  },
  "case.two-exit-choice.pass": {
@@ -328,15 +392,15 @@
   "tol": 0
  },
  "case.two-exit-choice.shareFar": {
-  "value": 0.439,
+  "value": 0.482,
   "tol": 0.0169
  },
  "case.two-exit-choice.shareNear": {
-  "value": 0.561,
+  "value": 0.518,
   "tol": 0.0331
  },
  "case.two-exit-choice.waitNear": {
-  "value": 301.273,
+  "value": 278.227,
   "tol": 16.2878
  },
  "door.0.8.capped": {
@@ -404,35 +468,35 @@
   "tol": 0.0110555
  },
  "grid.0.125.last": {
-  "value": 106.717,
+  "value": 107.166,
   "tol": 5.40406
  },
  "grid.0.125.mean": {
-  "value": 52.0374,
+  "value": 52.0957,
   "tol": 2.60154
  },
  "grid.0.25.last": {
-  "value": 106.009,
+  "value": 107.918,
   "tol": 5.3424
  },
  "grid.0.25.mean": {
-  "value": 52.0332,
+  "value": 52.0505,
   "tol": 2.59734
  },
  "grid.0.5.last": {
-  "value": 106.172,
+  "value": 108.317,
   "tol": 5.30723
  },
  "grid.0.5.mean": {
-  "value": 52.0679,
+  "value": 52.1931,
   "tol": 2.60238
  },
  "pacing.classroom": {
-  "value": 0.751698,
+  "value": 0.845455,
   "tol": 0.0375849
  },
  "pacing.hall": {
-  "value": 0.0677639,
+  "value": 0.0843634,
   "tol": 0.01
  },
  "routing.block-graze.errorPct": {
@@ -516,55 +580,55 @@
   "tol": 0.01
  },
  "step.0.05.last": {
-  "value": 105.868,
+  "value": 108.452,
   "tol": 5.33364
  },
  "step.0.05.mean": {
-  "value": 52.0153,
+  "value": 52.152,
   "tol": 2.60189
  },
  "step.0.1.last": {
-  "value": 106.009,
+  "value": 107.918,
   "tol": 5.3424
  },
  "step.0.1.mean": {
-  "value": 52.0332,
+  "value": 52.0505,
   "tol": 2.59734
  },
  "step.0.2.last": {
-  "value": 106.926,
+  "value": 109.07,
   "tol": 17.2037
  },
  "step.0.2.mean": {
-  "value": 52.3486,
+  "value": 52.4615,
   "tol": 2.97114
  },
  "step.0.4.last": {
-  "value": 115.344,
+  "value": 117.129,
   "tol": 5.76722
  },
  "step.0.4.mean": {
-  "value": 56.0979,
+  "value": 56.5682,
   "tol": 2.8049
  },
  "trials.160.p95": {
-  "value": 155.813,
+  "value": 165.234,
   "tol": 15.4209
  },
  "trials.320.p95": {
-  "value": 156.016,
+  "value": 165.775,
   "tol": 15.3706
  },
  "trials.40.p95": {
-  "value": 156.361,
+  "value": 168.001,
   "tol": 15.3568
  },
  "trials.80.p95": {
-  "value": 155.642,
+  "value": 162.928,
   "tol": 15.5043
  },
  "trials.slope": {
-  "value": -0.702747,
+  "value": -0.704258,
   "tol": 0.0317565
  },
  "walk.level.s": {
