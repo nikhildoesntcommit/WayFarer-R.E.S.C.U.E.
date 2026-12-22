@@ -1,7 +1,7 @@
 import type { Gfx } from '../components/PlanCanvas';
 import { COLOURS, label } from '../draw/render';
 import type { TraceFrame } from '../engine/agents';
-import { flameRadius, heatRadius, type FireHazard } from '../engine/fire';
+import { flameRadius, heatNow, heatRadius, type FireHazard } from '../engine/fire';
 import type { Grid } from '../engine/grid';
 import { CSM, FIRE } from '../constants';
 import { KINDS } from '../engine/sampling';
@@ -136,18 +136,18 @@ export function drawFire(g: Gfx, grid: Grid | null, fires: FireHazard[], t: numb
   ctx.drawImage(layerCanvas, a.x, a.y, b.x - a.x, b.y - a.y);
   for (const f of lit) {
     const c = g.w2s({ x: f.x, y: f.y });
-    const s = t - f.activeAt;
+    const q = heatNow(f, t);
     ctx.strokeStyle = COLOURS.vermillion;
     ctx.globalAlpha = 0.7;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.arc(c.x, c.y, Math.max(9, heatRadius(s) * g.scale), 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, Math.max(9, heatRadius(q) * g.scale), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 0.92;
     ctx.fillStyle = COLOURS.vermillion;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, Math.max(5, flameRadius(s) * g.scale), 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, Math.max(5, flameRadius(q) * g.scale), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();

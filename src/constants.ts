@@ -25,15 +25,18 @@ export const WALKING_SPEED = {
  * pre-evacuation database of Lovreglio, Kuligowski, Gwynne & Boyce (2019) records school drills by classroom for this
  * reason: "the students belonging to the same classroom evacuate as a single group".
  *
- * Calibrated to that database, whose sixteen school cases have means of 8 to 40 s: an ordinary classroom (49 m²) sets
- * off about 17 s after a typical alarm and about 10 s after it in a practised drill. A larger room takes longer, because
- * word has farther to travel; how much longer is ASSUMED. (Before 21 December 2026 a classroom took 3.5 s, quicker than
- * any recorded drill, so every small-room result was too short and the start hardly counted.)
+ * A few people in a small room see and hear the same thing and go almost at once; in a large one word has to spread. The
+ * delay follows the floor area A and levels off: `roomMostS` x (1 - exp(-A / roomFullM2)). The two numbers are fitted to the
+ * means in that database, taking a school classroom as 55 m² and a cinema as 250 m² (ASSUMED, it does not give the areas):
+ *   sixteen school drills, by classroom     20 s measured    21 s here (with the personal delay below)
+ *   ten cinema and theatre evacuations      31 s             34 s
+ *   four department stores, 1000s of m²     25 to 37 s       34 s
+ * Rooms under about 40 m² have not been measured: there the curve is all there is.
  */
 export const PRE_MOVEMENT = {
-  /** median delay of a room on the `typical` setting: roomBaseS + roomPerMetreS x the side of a square of its floor area */
-  roomBaseS: 6,
-  roomPerMetreS: 1.2,
+  /** median delay of a room on the `typical` setting: roomMostS x (1 - exp(-floor area / roomFullM2)) */
+  roomMostS: 30,
+  roomFullM2: 65,
   /** each person's own delay after their room starts to move (standing up, getting round a desk): lognormal. ASSUMED */
   personMedian: 2,
   personSigma: 0.5,
@@ -123,12 +126,12 @@ export const ROUTE = {
   /** Each person misjudges each exit's travel time by a fixed lognormal factor (sigma), so near-equal exits are split. */
   perceptionSigma: 0.1,
   thinkIntervalS: 2, // s between a re-planner's reconsiderations
-  viewTimeS: 20, // s of walking: an exit's queue is only visible (and counted) from this close
+  viewTimeS: 20, // s of walking: an exit's queue is only visible (and counted) from this close, and from the same room
   commitTimeS: 4, // s from the door: nobody changes their mind this close
   switchMargin: 0.15, // the new exit must look at least this much (fraction) quicker...
   switchMinGainS: 4, // ...and at least this many seconds quicker (hysteresis against flip-flopping)
   switchPenaltyS: 3, // s, the cost of turning around
-  maxSwitches: 2, // a person changes their mind at most this often
+  maxSwitches: 3, // a person changes their mind for a quicker way at most this often; being blocked by a crowd or a shut door does not count
   enRouteWeight: 0.5, // people walking toward an exit count this much (each) as if already waiting in its queue
   // ENG-06: routes refreshed with the crowd as it stands, so people go round a jammed inner door
   congestionAware: true,
@@ -140,6 +143,26 @@ export const ROUTE = {
   congestionMinDensity: 1.25, // people/m²: below this a crowd is moving, not jammed, and routes ignore it (Fruin level E starts at 1.08)
   congestionExitZoneS: 5, // s of walking from a final exit inside which crowding is left to the exit-queue estimate
   congestionRebuildChange: 0.1, // the fields are remade only when some square's speed factor has moved by more than this
+} as const;
+
+/**
+ * What people know about the exits (engine/knowledge.ts). The shares are worked back from two observed evacuations in which
+ * the entrance and the other exit were equally far, so that everybody who knew both would have split evenly:
+ *  - people who use the building: 55 % of a lecture theatre left by the entrance and 45 % by the fire exit (Sime & Kimura
+ *    1988). A share s that thinks only of the entrance gives s + (1 - s) / 2 = 0.55, so s = 0.10.
+ *  - visitors: 71 % of the people in a mock shop went back to the door they had come in by, so s = 0.42.
+ */
+export const KNOWLEDGE = {
+  onlyEverydayShare: { all: 0, regular: 0.1, visitors: 0.42 },
+  mainDoorWidth: 0.9, // ASSUMED: with no door marked, exits at least this share of the widest one's width are the everyday doors
+  shutSeenS: 2, // s of walking (under 3 m): this close to a blocked exit a person sees that it is shut. ASSUMED
+  tellM: 2, // m: how far somebody who has turned back is heard. ASSUMED
+  tellAfterS: 1, // s: before they pass it on. ASSUMED
+} as const;
+export const KNOWLEDGE_LABELS = {
+  all: { label: 'They know every exit', detail: 'Shown in a drill, or led by staff' },
+  regular: { label: 'They use the building', detail: 'About 1 in 10 thinks only of the main door' },
+  visitors: { label: 'Visitors', detail: 'About 4 in 10 go back to the main door' },
 } as const;
 
 // ---- Simulation numerics (not in the original table; named here so nothing is magic) ----
@@ -178,6 +201,10 @@ export const FIRE = {
   sootYield: 0.07, // ASSUMED: kg of soot per kg burnt
   coYield: 0.04, // ASSUMED: kg of carbon monoxide per kg burnt
   extinctionM2kg: 8700, // m² per kg of soot, flaming wood and plastics (FDS User Guide, section on visibility)
+  airHeatKJkg: 3000, // kJ per kg of air: 13.1 MJ per kg of oxygen (NIST SP 1026), 23% of air by mass
+  usableAirShare: 0.29, // flames go out when the oxygen has fallen from 21% to about 15% (ASSUMED limit), so this much of a room's air feeds them
+  flowCoefficient: 0.7, // smoke and air through a doorway (NIST SP 1026, section 3.4.3)
+  selfClosingShare: 0.1, // ASSUMED: a door that closes by itself lets smoke through like an opening of this share of its width
   doorHeadM: 2.0, // m, top of a doorway: smoke below this runs through it
   lowestLayerM: 0.3, // m, the layer is not followed closer to the floor than this
   headHeightM: 1.8, // m, smoke below this is breathed
@@ -230,10 +257,9 @@ export const CSM = {
   // a person who has not got `heldMoveM` from where they were for `heldAfterS`, with at most two people near, steps
   // straight along the route (a standoff at the end of a row of seats; not a queue, which is dense)
   heldAfterS: 5,
-  giveWayAfterS: 8, // ASSUMED, s: somebody who has got no nearer their exit for this long, face to face with a person heading for another exit, may turn round and go with them
-  giveWayGapM: 0.6, // m: only where there is something solid this close on both sides, so that the two cannot simply walk round each other
-  streamM: 1.2, // m: the people around somebody whose direction counts when they are caught in a crowd going the other way
-  giveWayMax: 2, // a person gives way like this at most this often
+  heldUpS: 8, // ASSUMED, s: somebody who has got no nearer their exit for this long, because of people heading for another, thinks about going with them
+  narrowM: 0.6, // m: something solid this close on both sides means that two people cannot walk round each other
+  streamM: 1.2, // m: how far ahead somebody who is held up looks to see where the people in the way are heading
   heldMoveM: 0.3,
   exitAimM: 0.75, // m from the target door within which a person walks straight at the opening
 } as const;
@@ -256,8 +282,10 @@ export const UNCERTAINTY = {
 
 /**
  * How quickly a room starts to move once the alarm sounds, as a user choice: a factor on the delay its size gives it
- * (PRE_MOVEMENT). The factors keep the proportions of the case studies in Lovreglio et al. (2019), table 12: the quickest
- * schools take about half as long as the sixteen school cases together, libraries about three and a half times as long.
+ * (PRE_MOVEMENT). The factors keep the proportions of the case studies in Lovreglio et al. (2019): the quickest schools take
+ * about half as long as the sixteen school cases together, and libraries (mean 78 s) two and a half times as long as other
+ * large rooms. Sleeping people have to wake first, and the size of the room has nothing to do with that: `medianS` is from
+ * three hotels at night in the same database (means of 90 to 137 s, with a long tail).
  * Sigma is the spread between rooms of one building; how quick the whole building is varies as well
  * (UNCERTAINTY.preMovementSigma). `immediate` adds no room delay: everybody already knows they have to leave.
  */
@@ -265,7 +293,8 @@ export const RESPONSE_PRESETS = {
   immediate: { label: 'At once', detail: 'Everyone already knows to leave', factor: 0, sigma: 0 },
   drilled: { label: 'Practised drill', detail: 'Staff or a teacher lead people out', factor: 0.5, sigma: 0.2 },
   typical: { label: 'Typical', detail: 'An alarm in a school or office', factor: 1, sigma: 0.2 },
-  slow: { label: 'Slow', detail: 'Visitors, no staff, an unclear alarm', factor: 3.5, sigma: 0.35 },
+  slow: { label: 'Slow', detail: 'Visitors, no staff, an unclear alarm', factor: 2.5, sigma: 0.35 },
+  asleep: { label: 'Asleep', detail: 'Night, woken by the alarm', factor: 1, sigma: 0.7, medianS: 80 },
 } as const;
 export type ResponsePreset = keyof typeof RESPONSE_PRESETS;
 
@@ -329,7 +358,6 @@ export const EXPERIMENTS = {
 } as const;
 
 export const MAP = {
-  gridResolutionDeg: 0.05, // ~5.5 km cells
   earthquake: {
     depthKmDefault: 10,
     magnitudeMin: 5.0,
@@ -337,13 +365,15 @@ export const MAP = {
     maxOffLandKm: 150, // an epicentre may lie this far outside Indian land; farther away its shaking does no damage here
     damageThresholdPGA: 0.1, // g, above this is "damaging"
     pgaThresholdsG: [0.05, 0.1, 0.2, 0.4, 0.8, 1.6],
-    // Simplified GMPE: log10(PGA_g) = a + b*M - c*log10(Rh + d*exp(e*M))
-    // DEVIATION (see docs/design-decisions.md): the set first specified a=-0.5, b=0.3, c=1.1, d=10, e=0.5 can never reach the 0.1 g damage
-    // threshold (its peak is 0.082 g, at M8.5 directly above the source), so no earthquake would affect anyone. d and e
-    // follow Campbell (1981)'s near-source saturation h = 0.0606*exp(0.7M) km; a, b, c were fitted by hand to
-    // M7 ≈ 0.35 g at 10 km and ≈ 0.1 g at ~55 km, M8 ≈ 0.5 g at 10 km. Indicative only, not a calibrated Indian GMPE.
-    pgaCoefficients: { a: -1.424, b: 0.318, c: 1.0, d: 0.0606, e: 0.7 },
-    specLiteralCoefficients: { a: -0.5, b: 0.3, c: 1.1, d: 10, e: 0.5 },
+    // Median peak ground acceleration, from the published equation for the kind of crust (coefficients as printed in the
+    // OpenQuake engine). Old, hard crust carries shaking much farther than the broken crust of a plate boundary.
+    // Stable India and Kachchh, Raghukanth & Iyengar (2007), R = distance to the hypocentre, km, on bedrock:
+    //   ln(g) = c1 + c2 (M-6) + c3 (M-6)^2 - ln R - c4 R, then the ground on top multiplies it by exp(a1 y + a2)
+    stable: { c1: 1.6858, c2: 0.9241, c3: -0.076, c4: 0.0057, a1: -0.89, a2: 0.66 },
+    // Himalaya, North-East, Andaman and Nicobar: Akkar & Bommer (2010) with the coefficients of Bommer et al. (2012), reverse
+    // faulting:  log10(cm/s²) = b1 + b2 M + b3 M² + (b4 + b5 M) log10 sqrt(Rjb² + b6²) + soil + fault
+    active: { b1: 1.43525, b2: 0.74866, b3: -0.0652, b4: -2.7295, b5: 0.25139, b6: 7.74959, soil: 0.00766, fault: 0.07087 },
+    // Both for stiff soil (ASSUMED everywhere: the map has no soil data; soft river mud shakes harder, rock less)
     unsafePgaG: 0.2, // g, about intensity VII: from here ordinary buildings are damaged, so people make for ground shaken less
     roadBlockPgaG: 0.2, // g, below this a road is never blocked
     roadBlockPgaFullG: 1.0, // g, at/above this the blocking probability reaches roadBlockMaxProb
@@ -373,10 +403,22 @@ export const MAP = {
     leadHoursDefault: 24, // warning time between the alert and landfall (IMD issues a cyclone alert about 48 h and a warning about 24 h ahead; V2 used 12 h)
     galeWindMS: 20, // m/s: travel is unsafe from here (IMD gale >= 17.5 m/s; 20 m/s allows for gusts)
     decay: { vb: 13.7, alphaPerHour: 0.095, landfallReduction: 0.9 }, // Kaplan & DeMaria (1995), V_b = 26.7 kt
-    surgePeakM: [1.4, 2.1, 3.2, 4.7, 6.0], // peak coastal surge by category: mid-points of the Saffir-Simpson ranges
+    // Peak surge on the coast (m) = the height the coast can produce in the worst storms x how much of it this strength raises.
+    // The heights are the storm-surge risk zones of INCOIS (Indian National Centre for Ocean Information Services), middle of
+    // each range: a long shallow shelf piles the water up, a steep one does not. [south, north, west, east, m], first match
+    surgeCoasts: [
+      [21, 23, 87.5, 90, 11.5], // Bengal, 10 to 13 m
+      [20.2, 21.8, 86.3, 87.5, 6], // Paradip to Balasore, 5 to 7 m
+      [15.8, 17.05, 80, 82.5, 6], // Bapatla to Kakinada, 5 to 7 m
+      [9.2, 10.9, 78.5, 80.5, 4], // Pamban to Nagapattinam, 3 to 5 m
+      [20, 24.5, 68, 73.2, 2.5], // Gujarat, 2 to 3 m
+    ] as readonly (readonly [number, number, number, number, number])[],
+    surgeElsewhereM: 2.25, // the other coasts, which INCOIS does not name: the middle of its moderate zone, 1.5 to 3 m (ASSUMED)
+    surgeShare: [0.23, 0.35, 0.53, 0.78, 1], // by category: the Saffir-Simpson surge ranges as a share of the highest
     // m: people do not live at sea level. The elevation grid is about 18 km coarse and puts whole coastal cities at 0 m, so
-    // the ground they live on is taken as at least the first of these. It also smears the hills behind a shore over the
-    // shore itself (the beach at Puri stands at 60 m in it), so in a cell on the sea it is taken as at most the second. ASSUMED
+    // the ground they live on starts at the first of these beside the shore. The grid also smears the hills behind a shore
+    // over the shore itself (the beach at Puri stands at 60 m in it), so the mean height of a cell on the sea is taken as at
+    // most the second. ASSUMED
     inhabitedGroundM: [1.5, 3],
     surgeDecayMPerKm: 0.35, // inland attenuation; Odisha 1999 (~7 m surge, reached 15-20 km inland)
   },
@@ -396,13 +438,18 @@ export const MAP = {
   },
   evac: {
     farShelterS: 4 * 3600, // s of driving: people whose nearest free shelter place is farther than this are reported (ASSUMED)
-    // Warning to departure. A household hears, checks, packs and gathers. Evacuation planners in the United States load
-    // the roads over 3, 6 or 9 hours (quick, medium and slow response curves of the Army Corps of Engineers' hurricane
-    // studies); a median of 4 h with this spread puts nearly everybody on the road within about 10 h, the slow curve.
-    // With less warning than that people leave sooner: the median is never more than `departShareOfWarning` of it (ASSUMED).
-    preMovementMedianS: 4 * 3600,
-    preMovementSigma: 0.6,
+    // Warning to departure: a household hears, checks, packs and gathers. The median is this share of the warning. For a
+    // day's warning that puts 95 of 100 on the way within 16 h, as in Odisha before Fani in 2019 (1.2 million people moved in
+    // less than 24 h); for one hour, half within 15 minutes, as in the flash flood at Liulimiao, Beijing, in 2025 (43% of
+    // 197 households left within 15 minutes and 61% within 30, but 21% took more than two hours or stayed).
     departShareOfWarning: 0.25,
+    departMedianMaxS: 9 * 3600, // a longer warning than 36 h (Phailin, 2013) does not make people take longer
+    // After an earthquake there is no warning. People whose homes are ruined gather what is left and go. ASSUMED, between the
+    // 10 minutes in which half of Toyama's coast left before the Noto tsunami of 2024 and the first night
+    noWarningMedianS: 3600,
+    // Lognormal spread: wide when the warning is sudden (the Liulimiao survey), narrow when there is a day to organise it (the
+    // response curves of the US Army Corps of Engineers), and in between by the logarithm of the warning
+    departSpread: { shortS: 2 * 3600, short: 1.25, longS: 24 * 3600, long: 0.6 },
     // people whose homes are lost but whose town still stands go to a school or another sound building there: this long on the
     // way. ASSUMED. (For Fani in 2019 Odisha opened about 9,000 such shelters.)
     localMoveS: 1800,
@@ -434,8 +481,8 @@ export const CONTOUR = {
 
 export const APP = {
   name: 'WayFarer R.E.S.C.U.E.',
-  version: '5.0.0',
-  modelVersion: 'wayfarer-engine-5.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)',
+  version: '6.0.0',
+  modelVersion: 'wayfarer-engine-6.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / people act on what they know and have seen)',
   /** The exhibition the project was made for: shown in Help (Exhibition details). */
   exhibition: {
     name: 'CBSE Science Exhibition 2026',
@@ -446,4 +493,3 @@ export const APP = {
     team: 'Nikhil Shukla and Hitarth Bisht (Class IX)',
   },
 } as const;
-

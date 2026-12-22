@@ -42,7 +42,7 @@ const SAFE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
  * an old plan: missing lists become empty, old names are mapped, ids are made safe. It does not judge the values; the
  * strict validation that follows does.
  */
-const DOOR_KEYS = ['doorType', 'leaves', 'swing', 'lockedFromS', 'selfClosing', 'capacityBasis', 'capacityPps', 'capacitySource'] as const;
+const DOOR_KEYS = ['doorType', 'leaves', 'swing', 'lockedFromS', 'selfClosing', 'entrance', 'capacityBasis', 'capacityPps', 'capacitySource'] as const;
 
 function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
   const version = fin(raw.version, 0);
@@ -110,7 +110,7 @@ function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
   if (renamed > 0) notes.push(`${renamed} object(s) had identifiers this version does not accept and were given new ones.`);
   const source = raw.source === 'draw' ? 'draw' : 'camera';
   const now = Date.now();
-  const response = raw.response === 'immediate' || raw.response === 'drilled' || raw.response === 'slow' ? raw.response : 'typical';
+  const response = raw.response === 'immediate' || raw.response === 'drilled' || raw.response === 'slow' || raw.response === 'asleep' ? raw.response : 'typical';
   return {
     version: 3,
     id: typeof raw.id === 'string' && SAFE_ID.test(raw.id) ? raw.id : `plan-${now.toString(36)}`,
@@ -136,6 +136,7 @@ function legacyPlan(raw: Record<string, unknown>, notes: string[]): Plan {
     clusterExitAssignment: assign,
     zones,
     response,
+    ...(raw.exitKnowledge === 'all' || raw.exitKnowledge === 'regular' || raw.exitKnowledge === 'visitors' ? { exitKnowledge: raw.exitKnowledge } : {}),
     ...(typeof raw.maxTimeS === 'number' && raw.maxTimeS > 0 ? { maxTimeS: raw.maxTimeS } : {}),
     ...(typeof raw.targetTimeS === 'number' && raw.targetTimeS > 0 ? { targetTimeS: raw.targetTimeS } : {}),
     ...(typeof raw.targetSource === 'string' ? { targetSource: text(raw.targetSource, '', LIMITS.label) } : {}),

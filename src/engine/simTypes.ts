@@ -39,6 +39,8 @@ export interface SimContext {
   unreachableClusters: string[];
   /** ENG-07: per door (indexed like grid.doorLines), 1 where a wheelchair cannot pass; null when every door is wide enough or nobody uses a wheelchair */
   narrowForChair: Uint8Array | null;
+  /** the exits people normally come in by, 1 per exit; null when that is all of them (engine/knowledge.ts) */
+  everyday: Uint8Array | null;
   /** ENG-10: assembly areas (centre, capacity); empty when none is drawn */
   assembly: { id: string; label: string; x: number; y: number; capacity: number; capacityAssumed: boolean }[];
   totalPeople: number;
@@ -62,6 +64,8 @@ export interface AgentSampling {
   perceive: number[];
   /** Keeps reconsidering the exit while walking (false for people following a manual cluster -> exit assignment). */
   replans: boolean;
+  /** thinks only of the doors people normally come in by, as long as one of them is left (engine/knowledge.ts) */
+  habit?: boolean;
   /** body radius, m */
   radius: number;
   /** 0 adult, 1 child, 2 older adult, 3 wheelchair user (the order of KINDS in sampling.ts) */

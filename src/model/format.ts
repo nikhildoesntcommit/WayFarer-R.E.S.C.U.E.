@@ -53,11 +53,12 @@ const opening = obj({
   leaves: int(1, 2, 'Number of leaves.'),
   swing: oneOf(['left', 'right', 'none'], 'Side the leaf swings into, walking from the wall\'s start to its end.'),
   lockedFromS: time('Locked or shut from this many seconds after the start; nobody passes after it.'),
-  selfClosing: bool('Closes by itself (matters for smoke).'),
+  selfClosing: bool('Closes by itself, so that it holds back smoke.'),
+  entrance: bool('An exit that people normally come in by. Absent on every exit: the widest ones are taken.'),
   capacityBasis: oneOf(['sfpe', 'emergent', 'measured', 'code'], 'Where the capacity comes from. Absent: the default for the door type.'),
   capacityPps: num(0.01, 100, 'Measured or code basis: persons per second through the whole door.'),
   capacitySource: str(LIMITS.label, 'Measured or code basis: where the value comes from.'),
-}, ['doorType', 'leaves', 'swing', 'lockedFromS', 'selfClosing', 'capacityBasis', 'capacityPps', 'capacitySource'], 'A door or other opening. Whether it is a final exit is worked out from where it sits, never stored.');
+}, ['doorType', 'leaves', 'swing', 'lockedFromS', 'selfClosing', 'entrance', 'capacityBasis', 'capacityPps', 'capacitySource'], 'A door or other opening. Whether it is a final exit is worked out from where it sits, never stored.');
 const obstacle = obj({ id: id(), label: str(LIMITS.label), polygon: polygon(), heightM: num(0.05, 100, 'How high it stands (only drawn, never used by the simulation).') }, ['heightM'], 'Furniture or a fixed object that people walk round.');
 const slowZone = obj({
   id: id(), kind: oneOf(['stairs', 'ramp', 'seating', 'rough']), label: str(LIMITS.label), polygon: polygon(),
@@ -137,13 +138,14 @@ export const projectSchema: Desc = obj({
   }), 1, 'Exactly one building in format version 3.', 1),
   scenario: obj({
     alarmTimeS: time('Seconds after the start at which the alarm sounds.'),
-    response: oneOf(['immediate', 'drilled', 'typical', 'slow'], 'How quickly people start to move.'),
+    response: oneOf(['immediate', 'drilled', 'typical', 'slow', 'asleep'], 'How quickly people start to move.'),
+    exitKnowledge: oneOf(['all', 'regular', 'visitors'], 'Which exits people know: all of them, those of a building they use, or mostly the door they came in by. Absent: follows from the response.'),
     maxTimeS: num(60, 8 * 3600, 'Stop each run after this long. Absent: chosen from the building and the crowd.'),
     targetTimeS: num(1, 8 * 3600, 'A clearance time to judge the result against.'),
     targetSource: str(LIMITS.label, 'Where the target time comes from (a clause, a guide, a decision).'),
     masterSeed: int(0, 4294967295, 'Seed of the random numbers: the same seed gives the same result.'),
     exitAssignment: map(id(), LIMITS.areas + LIMITS.hotspots, 'People area or hotspot id -> the exit its people are told to use.', ID),
-  }, ['maxTimeS', 'targetTimeS', 'targetSource']),
+  }, ['exitKnowledge', 'maxTimeS', 'targetTimeS', 'targetSource']),
   extras: json(LIMITS.extrasBytes, 'Anything a later version stored here. Kept, never interpreted.'),
 }, ['extras'], 'A WayFarer R.E.S.C.U.E. project, format version 3.');
 
@@ -161,7 +163,7 @@ export interface FileLevel {
   wallPolygons?: FilePoint[][];
   openings: {
     id: string; wallId: string; a: FilePoint; b: FilePoint; widthM: number;
-    doorType?: import('../types').DoorType; leaves?: 1 | 2; swing?: 'left' | 'right' | 'none'; lockedFromS?: number; selfClosing?: boolean;
+    doorType?: import('../types').DoorType; leaves?: 1 | 2; swing?: 'left' | 'right' | 'none'; lockedFromS?: number; selfClosing?: boolean; entrance?: boolean;
     capacityBasis?: import('../types').CapacityBasis; capacityPps?: number; capacitySource?: string;
   }[];
   obstacles: { id: string; label: string; polygon: FilePoint[]; heightM?: number }[];
@@ -186,6 +188,6 @@ export interface ProjectFile {
   app: { name: string; version: string };
   project: { id: string; name: string; createdAt: number; updatedAt: number };
   buildings: { id: string; name: string; levels: FileLevel[] }[];
-  scenario: { alarmTimeS: number; response: 'immediate' | 'drilled' | 'typical' | 'slow'; maxTimeS?: number; targetTimeS?: number; targetSource?: string; masterSeed: number; exitAssignment: Record<string, string> };
+  scenario: { alarmTimeS: number; response: 'immediate' | 'drilled' | 'typical' | 'slow' | 'asleep'; exitKnowledge?: 'all' | 'regular' | 'visitors'; maxTimeS?: number; targetTimeS?: number; targetSource?: string; masterSeed: number; exitAssignment: Record<string, string> };
   extras?: unknown;
 }

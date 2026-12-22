@@ -1,4 +1,3 @@
-import { datan2 } from './dmath';
 /**
  * Marching squares on a regular scalar field (row-major, `rows` x `cols`).
  * Vertices are the field samples; output coordinates are in sample units: x = column, y = row (fractional).
@@ -98,12 +97,4 @@ export function chainSegments(segments: Segment[]): [number, number][][] {
     lines.push(back.length ? [...back.reverse(), ...fwd] : fwd);
   }
   return lines;
-}
-
-/** Midpoint (by vertex count) of a polyline, with the local direction, for label placement. */
-export function labelAnchor(line: [number, number][]): { x: number; y: number; angle: number } {
-  const i = Math.floor((line.length - 1) / 2);
-  const a = line[i]!;
-  const b = line[Math.min(line.length - 1, i + 1)]!;
-  return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, angle: datan2(b[1] - a[1], b[0] - a[0]) };
 }

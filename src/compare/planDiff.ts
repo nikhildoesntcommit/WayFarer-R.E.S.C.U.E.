@@ -2,7 +2,8 @@
  * RES-07: "what changed" between two versions of a plan, in sentences a person can check on the drawing, and "what it
  * did", from the paired comparison of their results. Pure functions, so the wording is tested.
  */
-import { RESPONSE_PRESETS } from '../constants';
+import { KNOWLEDGE_LABELS, RESPONSE_PRESETS } from '../constants';
+import { exitKnowledgeOf } from '../engine/knowledge';
 import type { Plan, SimulationResult } from '../types';
 import { exitNames } from '../analysis/analyse';
 import type { PairedComparison } from '../uq/paired';
@@ -59,6 +60,9 @@ export function planChanges(a: Plan, b: Plan): string[] {
   const ra = a.response ?? 'typical';
   const rb = b.response ?? 'typical';
   if (ra !== rb) out.push(`Reaction to the alarm: ${RESPONSE_PRESETS[ra].label} before, ${RESPONSE_PRESETS[rb].label} after.`);
+  const ka = KNOWLEDGE_LABELS[exitKnowledgeOf(a)].label;
+  const kb = KNOWLEDGE_LABELS[exitKnowledgeOf(b)].label;
+  if (ka !== kb) out.push(`Knowing the exits: "${ka}" before, "${kb}" after.`);
   if (a.alarmTimeSeconds !== b.alarmTimeSeconds) out.push(`The alarm sounds at ${b.alarmTimeSeconds} s instead of ${a.alarmTimeSeconds} s.`);
   const ha = a.hazards.map((h) => h.kind).sort().join(',');
   const hb = b.hazards.map((h) => h.kind).sort().join(',');

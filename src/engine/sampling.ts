@@ -1,9 +1,10 @@
 /** Who is in the building in one trial: where each person stands, how fast they walk, when they start, which exit they favour. */
-import { CSM, GROUPS, PRE_MOVEMENT, RESPONSE_PRESETS, ROUTE, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
+import { CSM, GROUPS, KNOWLEDGE, PRE_MOVEMENT, RESPONSE_PRESETS, ROUTE, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
 import type { GroupMix } from '../types';
 import { dcos, dexp, dsin, D_PI } from '../utils/dmath';
 import { deriveSeed, SeededRandom } from '../utils/seeds';
 import { fieldAt } from './fields';
+import { exitKnowledgeOf } from './knowledge';
 import { moveBlocked } from './geometry';
 import { cellOfPoint } from './grid';
 import { roomReactionS, spaceAreas } from './reaction';
@@ -83,7 +84,7 @@ function formGroups(out: AgentSampling[], start: number, rng: SeededRandom, noPr
           a.y = spot.y;
           // a wheelchair user with no way out keeps that (-1) rather than following companions through a door it cannot pass
           if (!(a.kind === 3 && ctx.narrowForChair && a.exitIdx < 0)) { a.exitChoice = lead.exitChoice; a.exitIdx = lead.exitIdx; }
-          a.perceive = lead.perceive; a.replans = lead.replans;
+          a.perceive = lead.perceive; a.replans = lead.replans; a.habit = lead.habit;
         }
       }
     }
@@ -175,7 +176,9 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
     const median = roomReactionS(plan.response, areas[s - 1] ?? 0);
     return median > 0 ? new SeededRandom(deriveSeed(roomStream, s)).lognormalCapped(median, response.sigma, PRE_MOVEMENT.tailZ) * params.preMovement : 0;
   });
-  const T0 = ctx.hazards.epochs[0]!.T;
+  // Who thinks only of the everyday doors: again a stream of its own, so nothing else about a trial changes with it.
+  const onlyEveryday = ctx.everyday && opts.staticRouting !== true ? KNOWLEDGE.onlyEverydayShare[exitKnowledgeOf(plan)] : 0;
+  const knowing = new SeededRandom(deriveSeed(roomStream, 1_000_003));
   const m = grid.metresPerCell;
   const out: AgentSample = [];
   out.params = params;
@@ -220,22 +223,25 @@ export function sampleAgents(ctx: SimContext, rng: SeededRandom, opts: SimOption
       const staticMode = opts.staticRouting === true;
       const perceive = staticMode ? perceiveRaw.map(() => 1) : perceiveRaw;
       // ENG-07: a wheelchair user only considers ways out that a wheelchair can pass
-      const Tk = kind === 'wheelchair' ? (ctx.hazards.epochs[0]!.Tchair ?? T0) : T0;
+      const chair = kind === 'wheelchair' && ctx.hazards.plainChair !== undefined;
+      const Tk = chair ? ctx.hazards.plainChair! : ctx.hazards.plain; // the building as they remember it
       const forced = cl.preferredExitIdx >= 0 && Number.isFinite(fieldAt(Tk[cl.preferredExitIdx]!, grid, idx));
       let exitIdx = -1;
+      const habit = knowing.next() < onlyEveryday && ctx.everyday!.some((v, e) => v === 1 && Number.isFinite(fieldAt(Tk[e]!, grid, idx)));
       if (forced) exitIdx = cl.preferredExitIdx;
       else {
         let best = Infinity;
         for (let e = 0; e < ctx.exitIds.length; e++) {
+          if (habit && ctx.everyday![e] === 0) continue;
           const v = fieldAt(Tk[e]!, grid, idx) * perceive[e]!;
           if (v < best) { best = v; exitIdx = e; }
         }
       }
-      const replans = !staticMode && !forced && replanRoll < ROUTE.replannerShare;
+      const replans = !staticMode && !forced && !habit && replanRoll < ROUTE.replannerShare;
       out.push({
         clusterId: cl.id, clusterIdx: ci, startCell: { row, col }, x, y, freeSpeed,
         preMovementDelay: plan.alarmTimeSeconds + delay, ownDelay: own,
-        exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans, radius: CSM.radius[kind], kind: KINDS.indexOf(kind),
+        exitChoice: exitIdx >= 0 ? ctx.exitIds[exitIdx]! : '', exitIdx, perceive, replans, ...(habit ? { habit } : {}), radius: CSM.radius[kind], kind: KINDS.indexOf(kind),
       });
     }
     if (cl.cells.length > 0 && opts.noGroups !== true) formGroups(out, clusterStart, rng, opts.noPreMovement === true, ctx, new Set(cl.cells));

@@ -42,7 +42,7 @@ project file
 │            ├─ scan?             how a scanned level was captured: method, device, sensor, coverage, wall scatter, inferred walls, calibration
 │            ├─ scanEvidence?     the room scan's evidence grids (text, format wayfarer-scan-evidence), to draw the walls again; never a picture
 │            └─ extras?           kept, never interpreted
-├─ scenario          { alarmTimeS, response, maxTimeS?, masterSeed, exitAssignment }
+├─ scenario          { alarmTimeS, response, exitKnowledge?, maxTimeS?, masterSeed, exitAssignment }
 └─ extras?           kept, never interpreted
 ```
 
@@ -61,7 +61,9 @@ without moving anything that is already here.
 | `mix` | Shares of adults, children, older adults and wheelchair users. Normalised when used. |
 | `hazards[].kind` | `fire_origin` needs `at`; `blocked_exit` needs `openingId`; `no_go_zone` needs `polygon`. |
 | `hazards[].effect` | For a `no_go_zone`: `closed` (nobody may enter; people inside walk out), `slow` (passable at `speedFactor`), `lethal` (closed, and fatal after `lethalAfterS` seconds inside). **Absent means lethal at once**, which is what files written before this field existed always meant. |
-| `scenario.response` | `drilled`, `typical` or `slow`: how quickly people start to move. |
+| `scenario.response` | `immediate`, `drilled`, `typical`, `slow` or `asleep`: how quickly people start to move. |
+| `scenario.exitKnowledge` | Optional (from version 6.0.0): `all`, `regular` or `visitors`: how well people know the exits. Absent: follows from `response`. |
+| `openings[].entrance` | Optional (from version 6.0.0): people normally come in by this exit. Absent on every exit: the widest ones are taken. |
 | `scenario.maxTimeS` | Stop each run after this long. Absent: chosen from the size of the building and the crowd. |
 | `scenario.masterSeed` | The same seed gives the same result. |
 | `scenario.exitAssignment` | People area or hotspot id → the exit its people are told to use. |

@@ -370,7 +370,11 @@
                         "maximum": 86400
                       },
                       "selfClosing": {
-                        "description": "Closes by itself (matters for smoke).",
+                        "description": "Closes by itself, so that it holds back smoke.",
+                        "type": "boolean"
+                      },
+                      "entrance": {
+                        "description": "An exit that people normally come in by. Absent on every exit: the widest ones are taken.",
                         "type": "boolean"
                       },
                       "capacityBasis": {
@@ -1394,7 +1398,16 @@
             "immediate",
             "drilled",
             "typical",
-            "slow"
+            "slow",
+            "asleep"
+          ]
+        },
+        "exitKnowledge": {
+          "description": "Which exits people know: all of them, those of a building they use, or mostly the door they came in by. Absent: follows from the response.",
+          "enum": [
+            "all",
+            "regular",
+            "visitors"
           ]
         },
         "maxTimeS": {

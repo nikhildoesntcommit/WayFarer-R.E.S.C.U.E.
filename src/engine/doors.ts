@@ -19,12 +19,6 @@ export function doorCapacity(widthM: number, specificFlow: number = DOOR.specifi
   return wEff * specificFlow;
 }
 
-export interface QueueState {
-  capacity: number; // persons/s
-  accumulated: number; // fractional tokens carried
-  nextAvailableAt: number; // time when next person can pass
-}
-
 /** FIFO single-server queue: arrivals (any order) are served one per 1/capacity seconds. */
 export function processQueue(arrivals: number[], capacity: number): { completionTimes: number[]; lastCompletion: number } {
   const sorted = [...arrivals].sort((a, b) => a - b);

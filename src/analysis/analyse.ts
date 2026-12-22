@@ -349,7 +349,7 @@ export function analyseBuilding(
           ? `Tell ${mover.label} to use ${labels[o.doorId]} (signage, a steward, the drill briefing). Try it: the comparison shows whether it helps or only moves the queue.`
           : `Direct some people to ${labels[o.doorId]}.`,
         action: mover ? { kind: 'reassign_cluster', clusterId: mover.id, toExitId: o.doorId } : undefined,
-        summary: 'One way out stands almost empty while another has a queue. People choose the exit that looks quickest from where they are, and this one does not.',
+        summary: 'One way out stands almost empty while another has a queue. Either people do not think of this exit, or another looks quicker from where they are.',
         basis: `Share of people leaving by each exit and their mean wait, over ${runs} trials.`,
         rows: [
           { label: `Share using ${labels[o.doorId]}`, value: pct(share), bar: share },

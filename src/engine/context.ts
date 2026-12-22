@@ -1,5 +1,6 @@
 /** Everything about a plan that is the same in every trial: the grid, the routing fields, the capacities, where people start. */
 import { ACCESS, ASSEMBLY, DOOR, PRE_MOVEMENT, RESPONSE_PRESETS, SIM, UNCERTAINTY, WALKING_SPEED, WEIDMANN } from '../constants';
+import { everydayExits } from './knowledge';
 import type { Plan } from '../types';
 import { dexp } from '../utils/dmath';
 import { pointInPolygon, polygonArea, polygonCentroid } from '../utils/geo';
@@ -148,6 +149,7 @@ export function buildSimContext(plan: Plan, hazardOpts: HazardOptions = {}): Sim
   return {
     plan, grid, exitIds, exitIndex, capacity, exitCellFlag, exitDoor, doorCapacity: doorCap, hazards, clusters, unreachableClusters,
     narrowForChair: narrow ? narrow.narrow : null,
+    everyday: everydayExits(plan, exitIds),
     assembly: (plan.assemblyAreas ?? []).filter((a) => a.polygonWorld.length >= 3).map((a) => {
       const c = polygonCentroid(a.polygonWorld);
       return { id: a.id, label: a.label, x: c.x, y: c.y, capacity: a.capacity ?? Math.floor(Math.abs(polygonArea(a.polygonWorld)) * ASSEMBLY.standingDensity), capacityAssumed: a.capacity === undefined };

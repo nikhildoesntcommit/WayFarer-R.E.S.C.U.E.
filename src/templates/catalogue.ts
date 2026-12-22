@@ -23,6 +23,7 @@ export interface TemplateSpec {
   obstacles?: { label: string; rect: Rect }[];
   zones?: { label: string; kind: SpeedZone['kind']; rect: Rect; speedFactor: number }[];
   response?: Plan['response'];
+  exitKnowledge?: Plan['exitKnowledge'];
   alarmS?: number;
   hazards?: Hazard[];
 }
@@ -72,6 +73,7 @@ export function buildFromSpec(name: string, spec: TemplateSpec, base: GroupMix =
   plan.hotspots = (spec.hotspots ?? []).map((h) => ({ id: sid('hotspot'), label: h.label, at: { x: h.at[0], y: h.at[1] }, people: h.people, radiusM: h.radiusM, groupMix: { ...base, ...h.mix } }));
   plan.zones = (spec.zones ?? []).map((z) => ({ id: sid('zone'), kind: z.kind, label: z.label, polygonWorld: rectPoly(z.rect), speedFactor: z.speedFactor }));
   plan.response = spec.response ?? 'typical';
+  if (spec.exitKnowledge) plan.exitKnowledge = spec.exitKnowledge;
   plan.alarmTimeSeconds = spec.alarmS ?? 0;
   plan.hazards = spec.hazards ?? [];
   plan.masterSeed = SEEDS.master;
@@ -134,12 +136,13 @@ export const TEMPLATES: Template[] = [
   {
     id: 'hostel', name: 'Hostel corridor', forWhom: 'Facility manager, school safety officer',
     description: 'Ten bedrooms of 3 m × 4 m either side of a 1.5 m corridor, with an exit at each end.',
-    scenario: 'Two residents per room at night: slow response. Try: one end blocked by smoke.',
+    scenario: 'Two residents per room, asleep when the alarm sounds. Try: one end blocked by smoke.',
     build: () => buildFromSpec('Hostel corridor', {
       walls: {
         ...box(0, 0, 15, 9.5, 'o'), cs: [0, 4, 15, 4], cn: [0, 5.5, 15, 5.5],
         ...Object.fromEntries([3, 6, 9, 12].flatMap((x) => [[`s${x}`, [x, 0, x, 4]], [`n${x}`, [x, 5.5, x, 9.5]]])),
       },
+      exitKnowledge: 'regular',
       doors: [
         ...[0, 1, 2, 3, 4].flatMap((k) => [{ id: `s-room-${k + 1}`, wall: 'cs', at: [k * 3 + 1.5, 4] as [number, number], width: 0.8 }, { id: `n-room-${k + 1}`, wall: 'cn', at: [k * 3 + 1.5, 5.5] as [number, number], width: 0.8 }]),
         { id: 'exit-w', wall: 'o-w', at: [0, 4.75], width: 1.0 }, { id: 'exit-e', wall: 'o-e', at: [15, 4.75], width: 1.0 },
@@ -148,7 +151,7 @@ export const TEMPLATES: Template[] = [
         { label: `Room ${k + 1}`, rect: [k * 3 + 0.4, 0.4, k * 3 + 2.6, 3.6] as Rect, people: 2 },
         { label: `Room ${k + 6}`, rect: [k * 3 + 0.4, 5.9, k * 3 + 2.6, 9.1] as Rect, people: 2 },
       ]),
-      response: 'slow',
+      response: 'asleep',
     }, ADULTS),
   },
   {
@@ -157,6 +160,7 @@ export const TEMPLATES: Template[] = [
     scenario: 'Patients with more older adults and wheelchair users than usual. Try: what the 0.8 m consulting-room doors do to wheelchair users.',
     build: () => buildFromSpec('Clinic', {
       walls: { ...box(0, 0, 30, 14, 'o'), wr: [12, 0, 12, 14], c1: [12, 5, 30, 5], c2: [12, 8, 30, 8], ...Object.fromEntries([18, 24].flatMap((x) => [[`a${x}`, [x, 0, x, 5]], [`b${x}`, [x, 8, x, 14]]])) },
+      exitKnowledge: 'visitors',
       doors: [
         { id: 'entrance', wall: 'o-w', at: [0, 7], width: 1.8 }, { id: 'rear', wall: 'o-e', at: [30, 6.5], width: 1.0 }, { id: 'to-corridor', wall: 'wr', at: [12, 6.5], width: 1.5 },
         ...[0, 1, 2].flatMap((k) => [{ id: `c-${k + 1}`, wall: 'c1', at: [15 + k * 6, 5] as [number, number], width: 0.8 }, { id: `c-${k + 4}`, wall: 'c2', at: [15 + k * 6, 8] as [number, number], width: 0.8 }]),
@@ -170,9 +174,10 @@ export const TEMPLATES: Template[] = [
   {
     id: 'cinema', name: 'Cinema auditorium', forWhom: 'Facility manager, fire engineer',
     description: 'A 16 m × 22 m auditorium with stepped seating, two exits beside the screen and one at the rear.',
-    scenario: '220 seated, typical response in the dark. Try: the rear exit blocked, or the slow response preset.',
+    scenario: '220 seated, typical response in the dark. Try: the rear exit blocked, or people who react slowly.',
     build: () => buildFromSpec('Cinema auditorium', {
       walls: box(0, 0, 16, 22, 'o'),
+      exitKnowledge: 'visitors',
       doors: [{ id: 'front-l', wall: 'o-w', at: [0, 2], width: 1.5 }, { id: 'front-r', wall: 'o-e', at: [16, 2], width: 1.5 }, { id: 'rear', wall: 'o-n', at: [8, 22], width: 1.8 }],
       obstacles: [{ label: 'Screen', rect: [2, 0, 14, 1] }, ...rows('Seat row', 1.5, 14.5, 5, 14, 0.5, 1.1)],
       areas: [{ label: 'Audience', rect: [1.2, 4.5, 14.8, 20.5], people: 220 }],
@@ -182,9 +187,10 @@ export const TEMPLATES: Template[] = [
   {
     id: 'place-of-worship', name: 'Place of worship', forWhom: 'Facility manager, community volunteer',
     description: 'A 26 m × 18 m hall with a 3 m main door and two 1.2 m side doors.',
-    scenario: '420 people at a festival service, many older adults and children. Try: everyone sent to the main door, as people tend to leave the way they came.',
+    scenario: '420 people at a festival service, many older adults and children. Many will leave by the main door, the way they came. Try: people who know every exit, or the main door blocked.',
     build: () => buildFromSpec('Place of worship', {
       walls: box(0, 0, 26, 18, 'o'),
+      exitKnowledge: 'visitors',
       doors: [{ id: 'main', wall: 'o-s', at: [13, 0], width: 3.0 }, { id: 'side-w', wall: 'o-w', at: [0, 13], width: 1.2 }, { id: 'side-e', wall: 'o-e', at: [26, 13], width: 1.2 }],
       obstacles: [{ label: 'Platform', rect: [9, 15.5, 17, 18] }],
       areas: [{ label: 'Congregation', rect: [1, 1, 25, 15], people: 420 }],
@@ -196,6 +202,7 @@ export const TEMPLATES: Template[] = [
     scenario: '480 guests, a crowd at the buffet and in front of the stage. Try: a fire in the kitchen corner.',
     build: () => buildFromSpec('Wedding hall', {
       walls: box(0, 0, 30, 20, 'o'),
+      exitKnowledge: 'visitors',
       doors: [{ id: 'main', wall: 'o-s', at: [15, 0], width: 2.4 }, { id: 'garden', wall: 'o-e', at: [30, 10], width: 1.8 }, { id: 'service', wall: 'o-n', at: [4, 20], width: 1.0 }],
       obstacles: [
         { label: 'Stage', rect: [10, 17, 20, 20] }, { label: 'Buffet', rect: [1, 8, 2.5, 16] },
@@ -211,6 +218,7 @@ export const TEMPLATES: Template[] = [
     scenario: '160 shoppers on a busy afternoon. Try: the main entrance blocked by a delivery.',
     build: () => buildFromSpec('Shop floor', {
       walls: box(0, 0, 28, 20, 'o'),
+      exitKnowledge: 'visitors',
       doors: [{ id: 'entrance', wall: 'o-s', at: [6, 0], width: 3.0 }, { id: 'fire-exit', wall: 'o-n', at: [24, 20], width: 1.2 }],
       obstacles: [...Array.from({ length: 6 }, (_, k) => ({ label: `Shelving ${k + 1}`, rect: [4 + k * 3.6, 6, 5.2 + k * 3.6, 18] as Rect })), ...Array.from({ length: 4 }, (_, k) => ({ label: `Checkout ${k + 1}`, rect: [12 + k * 3, 2, 13.2 + k * 3, 3.6] as Rect }))],
       areas: [{ label: 'Shoppers', rect: [1, 4.5, 27, 19], people: 140 }, { label: 'At the checkouts', rect: [11, 0.5, 26, 4.2], people: 20 }],
@@ -234,6 +242,7 @@ export const TEMPLATES: Template[] = [
     scenario: '600 people, mostly on the platform side of the gates. Try: gate line as the bottleneck; open the wide service gate.',
     build: () => buildFromSpec('Metro concourse', {
       walls: box(0, 0, 48, 18, 'o'),
+      exitKnowledge: 'visitors',
       doors: [{ id: 'street-1', wall: 'o-s', at: [8, 0], width: 3.0 }, { id: 'street-2', wall: 'o-s', at: [40, 0], width: 3.0 }, { id: 'street-3', wall: 'o-w', at: [0, 4], width: 2.0 }, { id: 'street-4', wall: 'o-e', at: [48, 4], width: 2.0 }],
       // a gate line at y = 8 to 9: 14 cabinets with 0.6 m passages, and a wider service gate
       obstacles: [{ label: 'Gate line west wall', rect: [0, 8, 12, 9] }, ...Array.from({ length: 14 }, (_, k) => ({ label: `Gate ${k + 1}`, rect: [12.6 + k * 1.2, 8, 13.2 + k * 1.2, 9] as Rect })), { label: 'Gate line east wall', rect: [30.6, 8, 48, 9] }],

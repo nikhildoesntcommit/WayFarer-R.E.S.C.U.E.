@@ -8,7 +8,7 @@
  */
 import { FIRE } from '../constants';
 import { buildSimContext } from '../engine/context';
-import { flameRadius } from '../engine/fire';
+import { flameRadius, heatNow } from '../engine/fire';
 import type { Grid } from '../engine/grid';
 import { peopleSources } from '../utils/sources';
 import { polygonCentroid } from '../utils/geo';
@@ -111,6 +111,6 @@ export function smokeAt(plan: Plan, tS: number): Smoke | null {
       if (!sheet.reached[i]) { sheet.reached[i] = 1; cells++; }
     }
   }
-  const fires = ctx.hazards.fires.filter((f) => tS >= f.activeAt).map((f) => ({ x: f.x, y: f.y, flameM: Math.max(0.15, flameRadius(tS - f.activeAt)) }));
+  const fires = ctx.hazards.fires.filter((f) => tS >= f.activeAt).map((f) => ({ x: f.x, y: f.y, flameM: Math.max(0.15, flameRadius(heatNow(f, tS))) }));
   return { frame: ctx.grid, sheets: [...sheets.values()], cells, fires };
 }

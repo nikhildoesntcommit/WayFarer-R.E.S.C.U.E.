@@ -183,7 +183,8 @@ export function renderPlan(g: Gfx, plan: Plan | null, o: RenderOpts = {}): void 
     ctx.lineWidth = sel ? 2.5 : 1;
     ctx.strokeStyle = COLOURS.inkSoft;
     ctx.stroke();
-    if (o.labels !== false) label(g, `${z.label} ×${z.speedFactor.toFixed(2)}`, polygonCentroid(z.polygonWorld), { colour: COLOURS.inkSoft, size: 10 });
+    // along its upper edge: the middle is where the people area on it has its name
+    if (o.labels !== false) label(g, `${z.label} ×${z.speedFactor.toFixed(2)}`, { x: polygonCentroid(z.polygonWorld).x, y: Math.max(...z.polygonWorld.map((p) => p.y)) }, { colour: COLOURS.inkSoft, size: 10, dy: 9 });
   }
 
   // ENG-10: assembly areas outside the building

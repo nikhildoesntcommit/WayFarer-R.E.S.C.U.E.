@@ -6,8 +6,6 @@ export interface Cell {
   col: number;
 }
 
-export type CellType = 'WALKABLE' | 'WALL' | 'OBSTACLE' | 'DOOR' | 'EXIT' | 'HAZARD';
-
 export type DoorType = 'opening' | 'hinged' | 'double' | 'sliding' | 'revolving' | 'turnstile' | 'roller-shutter' | 'gate';
 export type CapacityBasis = 'sfpe' | 'emergent' | 'measured' | 'code';
 
@@ -26,6 +24,8 @@ export interface Door {
   /** locked (or otherwise shut) from this many seconds after the start: no one passes after it */
   lockedFromS?: number;
   selfClosing?: boolean;
+  /** people normally come in by this door, so it is the exit they think of first (engine/knowledge.ts) */
+  entrance?: boolean;
   /** where the door's capacity comes from; absent = the type's default (doors.ts) */
   capacityBasis?: CapacityBasis;
   /** measured or code basis: persons per second through the whole door */
@@ -234,7 +234,9 @@ export interface Plan {
   /** Stairs, ramps and other slow floor. */
   zones?: SpeedZone[];
   /** How quickly people react to the alarm (constants.RESPONSE_PRESETS). Absent = 'typical'. */
-  response?: 'immediate' | 'drilled' | 'typical' | 'slow';
+  response?: 'immediate' | 'drilled' | 'typical' | 'slow' | 'asleep';
+  /** Which exits people know. Absent = worked out from `response` (engine/knowledge.ts). */
+  exitKnowledge?: 'all' | 'regular' | 'visitors';
   /** Labels for obstacles, parallel to obstaclesWorld (furniture, pillars, a stage). */
   obstacleLabels?: string[];
   underlay?: Underlay;
@@ -323,6 +325,7 @@ export interface SimulationResult {
   exitQueueMaxTimes?: Record<string, number>;
   peakDensity?: number;
   peakDensityCell?: Cell;
+  /** where the crowd is packed past the crush limit for longest, and for how long in an average run */
   bottleneckSeconds?: number;
   bottleneckCell?: Cell;
   casualtyHotspot?: { x: number; y: number; meanPerRun: number };
@@ -468,10 +471,12 @@ export interface MapAnalysis {
   facts?: string[];
   /** Plausibility notes (rarity of the event at this place). */
   notes?: string[];
-  /** Share of each cell's residents who are ordered or forced to leave (the rest shelter in place). */
+  /** Share of each cell's residents who leave their homes (the rest stay, safely or not). */
   evacShareByCell?: Float32Array | null;
-  /** People who evacuate (the footprint population weighted by the shares). */
+  /** People who leave (the footprint population weighted by the shares). */
   evacPopulation?: number;
+  /** People who should leave and do not */
+  stayPopulation?: number;
   /** of those, the people whose own place is not safe and who have to travel out of it */
   travelPopulation?: number;
   /** 1 where nobody can stay: people have to reach a road outside these cells. The rest of the footprint is damaged, but a sound building there is shelter. */
@@ -484,8 +489,10 @@ export interface MapSimStats {
   edgeFlowShare: { edgeId: string; share: number; label: string }[];
   shelterLoads: { shelterId: string; name: string; load: number; capacity: number; lat?: number; lon?: number }[];
   unreachablePopulation: number;
-  /** everybody who has to leave: those with a road out (`totalPeople`) and those without one (`unreachablePopulation`) */
+  /** everybody who has to leave: those with a road out (`totalPeople`), those without one (`unreachablePopulation`) and those who stay all the same (`stayed`) */
   mustLeave?: number;
+  /** people who should leave and do not: they do not believe the warning, never hear it, or guard their home */
+  stayed?: number;
   /** people whose every road out is blocked by the earthquake in a trial, mean per run */
   cutOff?: number;
   /** people still inside when the simulation stops at 72 hours, per run */

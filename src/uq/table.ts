@@ -18,8 +18,6 @@ export function column(t: TrialTable, name: string): number[] {
   return out;
 }
 
-export const columnsStarting = (t: TrialTable, prefix: string): string[] => t.columns.filter((c) => c.startsWith(prefix));
-
 export function meanOf(v: number[]): number {
   let s = 0;
   let n = 0;

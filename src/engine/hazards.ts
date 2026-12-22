@@ -5,7 +5,7 @@ import { cellCentre, closeLinksAtDoors, type Grid } from './grid';
 import { fastMarchingFlat } from './fmm';
 import { hazardLeadS } from './reaction';
 import { spacesOf } from './spaces';
-import { buildFire, flameRadius, heatRadius, speedInSmoke, type FireHazard } from './fire';
+import { buildFire, flameRadius, heatNow, heatRadius, speedInSmoke, type FireHazard } from './fire';
 
 /**
  * Routing state valid from time `t` until the next epoch.
@@ -20,6 +20,9 @@ export interface FieldEpoch {
   lockedDoors: Set<string>;
   /** Travel-time field per exit, indexed like `exitIds`. All Infinity for a blocked exit. */
   T: Float32Array[];
+  /** The same for somebody who has met the hazards but not a blocked exit, which still looks open until it is found shut. */
+  believed: Float32Array[];
+  believedChair?: Float32Array[];
   /** ENG-07: the same for wheelchair users, with doors narrower than a wheelchair closed (absent when no door is that narrow). */
   Tchair?: Float32Array[];
   /** Inside a closed or lethal zone: walking distance (m) to the nearest floor outside it, so that people caught inside walk out. */
@@ -59,6 +62,13 @@ export interface HazardRuntime {
   seen: { activeAt: number; inRoom: Uint8Array; lead: Float32Array }[];
   /** time at which each blocked_exit hazard fires */
   blockedExitAt: Map<string, number>;
+  /** travel-time fields of the building as people remember it, before anything went wrong */
+  plain: Float32Array[];
+  plainChair?: Float32Array[];
+  /** per room: from when a fire, its smoke or a closed zone can be seen there */
+  seenFrom: Float64Array;
+  /** there is a fire, a zone or a locked inner door that people have to find out about */
+  toLearn: boolean;
 }
 
 function fireOrigin(h: Hazard): WorldPoint {
@@ -118,9 +128,6 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         speedFactor: Math.min(1, Math.max(0.1, h.speedFactor ?? 0.5)),
         lethalAfterS: effect === 'lethal' ? Math.max(0, h.lethalAfterS ?? 0) : 0,
       });
-    } else if (h.kind === 'fire_origin') {
-      const o = fireOrigin(h);
-      fires.push(buildFire(plan, grid, h.activeAtSeconds, o));
     } else if (h.kind === 'blocked_exit' && h.doorId) {
       const prev = blockedExitAt.get(h.doorId);
       if (prev === undefined || h.activeAtSeconds < prev) blockedExitAt.set(h.doorId, h.activeAtSeconds);
@@ -130,6 +137,10 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
   // ENG-12: doors locked from a given time
   const lockAt = new Map<string, number>();
   for (const d of plan.doors) if (d.lockedFromS !== undefined && grid.doorLines.some((l) => l.id === d.id)) lockAt.set(d.id, d.lockedFromS);
+  // the fires, once it is known which doors are shut to their smoke
+  const shutAt = new Map(blockedExitAt);
+  for (const [id, t] of lockAt) shutAt.set(id, Math.min(t, shutAt.get(id) ?? Infinity));
+  for (const h of plan.hazards) if (h.kind === 'fire_origin') fires.push(buildFire(plan, grid, h.activeAtSeconds, fireOrigin(h), shutAt));
   // Epoch boundaries
   const times = new Set<number>([0]);
   for (const t of lockAt.values()) times.add(t);
@@ -164,7 +175,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     // nobody walks into the flames or the heat beside them; whoever is already that close walks out of it
     const burning = fires.filter((f) => t >= f.activeAt);
     if (avoid) for (const f of burning) {
-      const r = heatRadius(t - f.activeAt);
+      const r = heatRadius(heatNow(f, t));
       shut ??= new Uint8Array(walk.length);
       for (let i = 0; i < walk.length; i++) if (walk[i] && f.dist[i]! <= r) { walk[i] = 0; shut[i] = 1; }
     }
@@ -191,7 +202,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
         let d = Infinity;
         for (const f of burning) {
           if (f.smokeAt[i]! <= t) k = Math.min(k, speedInSmoke([f], i, t, WEIDMANN.v0) / WEIDMANN.v0);
-          d = Math.min(d, f.dist[i]! - flameRadius(t - f.activeAt));
+          d = Math.min(d, f.dist[i]! - flameRadius(heatNow(f, t)));
         }
         if (d < SIM.fireAvoidBandM) k = Math.min(k, SIM.fireMinSpeedFactor + (1 - SIM.fireMinSpeedFactor) * Math.max(0, d) / SIM.fireAvoidBandM);
         speed[i] = slowBase[i]! * k;
@@ -202,6 +213,9 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     const chair = opts.chair;
     const chairOpen = chair && lockedIdx.length ? closeLinksAtDoors(grid, lockedIdx, chair) : chair;
     const Tchair = chair && chairOpen ? exitIds.map((id) => (chair.narrowExits.has(id) ? new Float32Array(rows * cols).fill(Infinity) : field(id, chairOpen.links, chairOpen.diag))) : undefined;
+    const believed = blocked.size ? exitIds.map((id, e) => (blocked.has(id) ? exitField(grid, id, walk, speed, open.links, open.diag) : T[e]!)) : T;
+    const believedChair = blocked.size && chair && chairOpen && Tchair
+      ? exitIds.map((id, e) => (blocked.has(id) && !chair.narrowExits.has(id) ? exitField(grid, id, walk, speed, chairOpen.links, chairOpen.diag) : Tchair[e]!)) : Tchair;
     // The way out of a closed zone for whoever is inside when it closes. They head for the edge from which an exit can
     // still be reached soonest (walking distance through the zone plus the onward journey), not merely the nearest edge,
     // which might be on the side that is now cut off.
@@ -227,7 +241,7 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
       if (usable.length > 0) escape = fastMarchingFlat(region, rows, cols, usable, 1, grid.metresPerCell, grid.links, onward.filter((v) => v < Infinity), { diag: grid.diag });
       else if (src.length > 0) escape = fastMarchingFlat(region, rows, cols, src, 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag });
     }
-    epochs.push({ t, walk, blockedExits: blocked, lockedDoors: locked, T, Tchair, escape, slow, speed, links: open.links, diag: open.diag, chairLinks: chairOpen, narrowExits: chair?.narrowExits });
+    epochs.push({ t, walk, blockedExits: blocked, lockedDoors: locked, T, Tchair, believed, believedChair, escape, slow, speed, links: open.links, diag: open.diag, chairLinks: chairOpen, narrowExits: chair?.narrowExits });
   }
   const seen: HazardRuntime['seen'] = fires.map((f) => ({ activeAt: f.activeAt, ...headStart(grid, (i) => spacesOf(grid).spaceOf[i] === f.space, f.dist) }));
   for (const z of zones) {
@@ -235,7 +249,18 @@ export function buildHazardRuntime(plan: Plan, grid: Grid, exitIds: string[], op
     const src = Array.from(z.mask.keys()).filter((i) => z.mask[i] && grid.walk[i]);
     if (src.length) seen.push({ activeAt: z.activeAt, ...headStart(grid, (i) => z.mask[i] === 1, fastMarchingFlat(grid.walk, rows, cols, src, 1, grid.metresPerCell, grid.links, undefined, { diag: grid.diag })) });
   }
-  return { epochs, zones, fires, seen, blockedExitAt };
+  // The building as people remember it: no fire, no closed floor, no blocked exit. Everybody sets out on this and learns
+  // the rest on the way (engine/run.ts). The same arrays as the first epoch when there is nothing to learn.
+  const changes = zones.length > 0 || fires.length > 0 || lockAt.size > 0 || blockedExitAt.size > 0;
+  const plain = changes ? exitIds.map((id) => exitField(grid, id, grid.walk, base, grid.links, grid.diag)) : epochs[0]!.T;
+  const chair = opts.chair;
+  const plainChair = changes && chair ? exitIds.map((id) => (chair.narrowExits.has(id) ? new Float32Array(rows * cols).fill(Infinity) : exitField(grid, id, grid.walk, base, chair.links, chair.diag))) : epochs[0]!.Tchair;
+  // where a hazard can be seen from: the rooms it is in, from the moment it is there
+  const { spaceOf, count } = spacesOf(grid);
+  const seenFrom = new Float64Array(count).fill(Infinity);
+  for (const f of fires) for (let q = 0; q < count; q++) seenFrom[q] = Math.min(seenFrom[q]!, f.cueAt[q]!);
+  for (const z of zones) for (let i = 0; i < z.mask.length; i++) if (z.mask[i] && spaceOf[i]! >= 0) seenFrom[spaceOf[i]!] = Math.min(seenFrom[spaceOf[i]!]!, z.activeAt);
+  return { epochs, zones, fires, seen, blockedExitAt, plain, plainChair, seenFrom, toLearn: zones.length > 0 || fires.length > 0 || lockAt.size > 0 };
 }
 
 /** Just the fires of a plan (no routing fields): used to draw flames and smoke, and to say when each room fills. */

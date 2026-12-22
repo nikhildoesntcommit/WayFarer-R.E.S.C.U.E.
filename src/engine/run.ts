@@ -1,5 +1,5 @@
 /** One evacuation from start to finish: the movement model, door capacity, hazards, route choice and the bookkeeping. */
-import { CROWD, CSM, CURVES, DENSITY, FIRE, PRE_MOVEMENT, ROUTE, SIM, WEIDMANN } from '../constants';
+import { CROWD, CSM, CURVES, DENSITY, FIRE, KNOWLEDGE, PRE_MOVEMENT, ROUTE, SIM, WEIDMANN } from '../constants';
 import { dcos, dsin, fastExp, hyp } from '../utils/dmath';
 import { createDensitySampler, newDensityRecord, type DensitySampler } from './density';
 import { fieldAt } from './fields';
@@ -88,12 +88,12 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const velY = new Float32Array(N);
   const wallClear = new Float32Array(N);
   const nearPt = { x: 0, y: 0 };
-  /** between two solid things with no room for two to pass: something within `giveWayGapM` here, and again on the far side */
+  /** between two solid things with no room for two to pass: something within `narrowM` here, and again on the far side */
   const squeezed = (x: number, y: number): boolean => {
     const d = nearestSolid(solid, x, y, nearPt);
-    if (!(d > 1e-6 && d < CSM.giveWayGapM)) return false;
-    const k = CSM.giveWayGapM / d;
-    return nearestSolid(solid, x + (x - nearPt.x) * k, y + (y - nearPt.y) * k, nearPt) < CSM.giveWayGapM;
+    if (!(d > 1e-6 && d < CSM.narrowM)) return false;
+    const k = CSM.narrowM / d;
+    return nearestSolid(solid, x + (x - nearPt.x) * k, y + (y - nearPt.y) * k, nearPt) < CSM.narrowM;
   };
   for (let i = 0; i < N; i++) {
     const a = agents[i]!;
@@ -104,7 +104,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     cell0[i] = cell[i]!;
     exitIdx[i] = a.exitIdx;
     startT[i] = opts.noPreMovement ? ctx.plan.alarmTimeSeconds : a.preMovementDelay;
-    if (!opts.noPreMovement) {
+    // sleeping people see nothing, and the smell of smoke seldom wakes them (2 of 10 in Lynch 1997, none of 6 in
+    // Carskadon and Herz 2004): only the alarm does
+    if (!opts.noPreMovement && ctx.plan.response !== 'asleep') {
       const own = a.ownDelay ?? 0;
       if (hazards.fires.length > 0) {
         // whoever can see the fire, or smoke coming into their room, does not wait for an alarm
@@ -125,9 +127,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     free[i] = a.freeSpeed;
     radius[i] = a.radius ?? CSM.radius.adult;
     wallClear[i] = a.wallClear ?? CSM.wallBodyRadiusM;
-    const canEscape = a.exitIdx < 0 && E > 0 && hazards.epochs[0]!.escape !== null && hazards.epochs[0]!.escape![cell[i]!]! < Infinity;
-    if (canEscape) exitIdx[i] = 0; // no exit field reaches a closed zone; the person leaves the zone first, then chooses
-    status[i] = a.exitIdx < 0 && !canEscape ? STUCK : PENDING;
+    status[i] = a.exitIdx < 0 ? STUCK : PENDING;
   }
 
   const exitLoad = new Float64Array(E);
@@ -208,7 +208,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   const nbJ = new Int32Array(256);
   const crawlSteps = Math.max(1, Math.floor(CSM.crawlDecideS / dt + 1e-9));
   const touchX = new Float64Array(8);
-  const exitsAround = new Int32Array(E);
+  const exitsAhead = new Int32Array(E);
   const touchY = new Float64Array(8);
   // where each person was when they last got somewhere (moved `heldMoveM` net), and when
   const heldX = new Float64Array(N).fill(NaN);
@@ -218,7 +218,6 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   // the nearest each person has come to the exit they are heading for (s of walking), and when: for giving way
   const nearest = new Float64Array(N).fill(Infinity);
   const nearestAt = new Float64Array(N);
-  const gaveWay = new Uint8Array(N);
 
   let epochI = 0;
   let epoch = hazards.epochs[0]!;
@@ -243,9 +242,22 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
     trace.push({ t, pos, status: st });
   };
 
+  // ---- what each person knows ----
+  // Everybody sets out on the building as they remember it. They learn of a fire, smoke or closed floor when it can be
+  // seen from the room they are in, of a shut door when they reach it, and of either from somebody close by who has.
+  const { spaceOf } = spacesOf(grid);
+  const aware = new Uint8Array(N).fill(hazards.toLearn ? 0 : 1);
+  const awareAt = new Float64Array(N).fill(Infinity);
+  const shutExit = new Uint8Array(E);
+  const foundAt = new Float64Array(N * E).fill(Infinity);
+  /** exit e as person i sees it: not known to be shut, and with a way to it */
+  const open = (i: number, e: number): boolean => !(shutExit[e] === 1 && foundAt[i * E + e]! < Infinity) && Number.isFinite(fieldAt(fieldsOf(i)[e]!, grid, cell[i]!));
   const setShut = () => {
     doorShut.fill(0);
-    for (let e = 0; e < E; e++) if (epoch.blockedExits.has(ctx.exitIds[e]!) && ctx.exitDoor[e]! >= 0) doorShut[ctx.exitDoor[e]!] = 1;
+    for (let e = 0; e < E; e++) {
+      shutExit[e] = epoch.blockedExits.has(ctx.exitIds[e]!) ? 1 : 0;
+      if (shutExit[e] && ctx.exitDoor[e]! >= 0) doorShut[ctx.exitDoor[e]!] = 1;
+    }
     // ENG-12: a door locked from a given time stops everybody from then on
     if (epoch.lockedDoors.size) for (let d = 0; d < nDoors; d++) if (epoch.lockedDoors.has(doorLines[d]!.id)) doorShut[d] = 1;
   };
@@ -257,40 +269,18 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
   // ENG-06: fields remade every few seconds with the crowd as it stands (null = the epoch's own fields still serve)
   let dynT: Float32Array[] | null = null;
   let dynTc: Float32Array[] | null = null;
-  const fieldsOf = (i: number): Float32Array[] => (isChair[i] && epoch.Tchair ? (dynTc ?? epoch.Tchair) : (dynT ?? epoch.T));
+  /** the routes person i has in mind, without and with the crowd */
+  const mapOf = (i: number): Float32Array[] => (aware[i] ? (isChair[i] && epoch.believedChair ? epoch.believedChair : epoch.believed) : isChair[i] && hazards.plainChair ? hazards.plainChair : hazards.plain);
+  const fieldsOf = (i: number): Float32Array[] => (aware[i] ? (isChair[i] && epoch.believedChair ? (dynTc ?? epoch.believedChair) : (dynT ?? epoch.believed)) : mapOf(i));
   // wheelchair users who have no way out a wheelchair can pass, although others standing where they stand do
   let chairBlocked = 0;
   if (chairNarrow) {
     for (let i = 0; i < N; i++) {
       if (!isChair[i] || agents[i]!.exitIdx >= 0) continue;
       const c0 = cell0[i]!;
-      if (epoch.T.some((f) => Number.isFinite(fieldAt(f, grid, c0)))) chairBlocked++;
+      if (hazards.plain.some((f) => Number.isFinite(fieldAt(f, grid, c0)))) chairBlocked++;
     }
   }
-
-  /** Pick (or keep) an exit for agent i under the current epoch; mark it stuck if none can be reached. */
-  const reroute = (i: number): void => {
-    const cur = exitIdx[i]!;
-    if (cur >= 0 && !epoch.blockedExits.has(ctx.exitIds[cur]!) && Number.isFinite(fieldAt(fieldsOf(i)[cur]!, grid, cell[i]!))) return;
-    let best = -1;
-    let bestT = Infinity;
-    for (let e = 0; e < E; e++) {
-      if (epoch.blockedExits.has(ctx.exitIds[e]!)) continue;
-      const v = fieldAt(fieldsOf(i)[e]!, grid, cell[i]!);
-      if (v < bestT) { bestT = v; best = e; }
-    }
-    if (best < 0 && epoch.escape && epoch.escape[cell[i]!]! < Infinity) {
-      // inside a zone that has just closed: no exit field reaches here, but there is a way out of the zone. Keep going.
-      exitIdx[i] = cur >= 0 ? cur : 0;
-      return;
-    }
-    exitIdx[i] = best;
-    if (best < 0) {
-      if (status[i] === MOVING || status[i] === PENDING) active--;
-      if (status[i] === PENDING) pendingCount--;
-      status[i] = STUCK;
-    }
-  };
 
   // ---- ENG-06: congestion-aware routing ----
   // Density is measured over squares of about a metre and smoothed over time; it slows the routing speed of the floor by
@@ -364,48 +354,86 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       if (f < 1) sp[i] = sp[i]! * f;
     }
     const prev = dynT;
-    dynT = ctx.exitIds.map((id, e) => (epoch.blockedExits.has(id) ? epoch.T[e]! : redo(e) ? exitField(grid, id, epoch.walk, sp, epoch.links, epoch.diag, ROUTE.congestionScheme) : (prev?.[e] ?? epoch.T[e]!)));
+    dynT = ctx.exitIds.map((id, e) => (epoch.blockedExits.has(id) ? epoch.believed[e]! : redo(e) ? exitField(grid, id, epoch.walk, sp, epoch.links, epoch.diag, ROUTE.congestionScheme) : (prev?.[e] ?? epoch.believed[e]!)));
     const cl = epoch.chairLinks;
     const prevC = dynTc;
     dynTc = epoch.Tchair && cl
-      ? ctx.exitIds.map((id, e) => (epoch.blockedExits.has(id) || epoch.narrowExits?.has(id) ? epoch.Tchair![e]! : redo(e) ? exitField(grid, id, epoch.walk, sp, cl.links, cl.diag, ROUTE.congestionScheme) : (prevC?.[e] ?? epoch.Tchair![e]!)))
+      ? ctx.exitIds.map((id, e) => (epoch.blockedExits.has(id) || epoch.narrowExits?.has(id) ? epoch.believedChair![e]! : redo(e) ? exitField(grid, id, epoch.walk, sp, cl.links, cl.diag, ROUTE.congestionScheme) : (prevC?.[e] ?? epoch.believedChair![e]!)))
       : null;
   };
 
-  // ---- bounded-rational re-routing (V2) ----
+  // ---- choosing a way out ----
+  // One decision, taken when a person sets off, when what they know changes, when they get nowhere, and every couple of
+  // seconds by those who keep looking about. They compare the exits they know of by the time they expect each to take.
   const dynamic = !opts.staticRouting && E > 1;
   const nextThink = new Float64Array(N);
-  const switches = new Uint8Array(N);
+  const changes = new Uint8Array(N);
   const queueEst = new Float64Array(E);
   const enRoute = new Float64Array(E);
   const waiting = new Float64Array(E);
   let lastTick = -Infinity;
   for (let i = 0; i < N; i++) nextThink[i] = startT[i]! + ((i * 0.6180339887) % 1) * ROUTE.thinkIntervalS;
-  /** The time (s) person i expects to need by exit e: the walk, or the queue there if that takes longer. */
+  // the room each exit is in: its queue can be seen from there and from nowhere else
+  const exitRoom = ctx.exitIds.map((_, e) => {
+    const l = doorLines[ctx.exitDoor[e]!];
+    if (!l) return -1;
+    for (let d = 0.2; d <= 1; d += 0.1) {
+      const c = cellOfPoint(grid, (l.ax + l.bx) / 2 - d * l.nx, (l.ay + l.by) / 2 - d * l.ny);
+      const q = c ? spaceOf[c.row * cols + c.col]! : -1;
+      if (q >= 0) return q;
+    }
+    return -1;
+  });
+  /**
+   * The time (s) person i expects to need by exit e: the walk as they judge it, at their own pace, or the queue if that
+   * takes longer and they can see it. (The people in it go on leaving while this person walks over.)
+   */
   const expected = (i: number, e: number): number => {
     const tt = fieldAt(fieldsOf(i)[e]!, grid, cell[i]!);
     if (!Number.isFinite(tt)) return Infinity;
-    // judged at one's own pace: to a child or an older person a far exit is farther than it is to an adult. And the
-    // people already at an exit go on leaving while this person walks over, so a queue costs only what is left of it.
-    // (Until 20 December 2026 the walk was taken at the adult's speed and the queue as it stood, and slow walkers were
-    // drawn across the building to an exit that could not pay them back: a wider door could make the last person later.)
     const walk = tt * agents[i]!.perceive[e]! * (WEIDMANN.v0 / free[i]!);
-    return tt <= ROUTE.viewTimeS ? Math.max(walk, queueEst[e]!) : walk;
+    return tt <= ROUTE.viewTimeS && exitRoom[e] === spaceOf[cell[i]!] ? Math.max(walk, queueEst[e]!) : walk;
   };
-  const considerSwitch = (i: number): number => {
+  /**
+   * Settle on an exit. `against`: the exit the people in the way are making for, when this person is held up by them, and
+   * `worth`: how much longer that way may take and still be taken.
+   */
+  const decide = (i: number, t: number, against = -1, worth = 0): void => {
     const cur = exitIdx[i]!;
-    if (!(fieldAt(fieldsOf(i)[cur]!, grid, cell[i]!) > ROUTE.commitTimeS)) return cur;
-    const cost = (e: number): number => expected(i, e);
-    const here = cost(cur);
-    let best = cur;
-    let bestV = here;
-    for (let e = 0; e < E; e++) {
-      if (e === cur || epoch.blockedExits.has(ctx.exitIds[e]!)) continue;
-      const v = cost(e) + ROUTE.switchPenaltyS;
-      if (v < bestV) { bestV = v; best = e; }
+    const here = cur >= 0 && open(i, cur) ? expected(i, cur) : Infinity;
+    const lost = here === Infinity; // the way they had in mind is gone: any way will do
+    const habit = agents[i]!.habit === true && ctx.everyday;
+    let best = -1;
+    let bestV = Infinity;
+    for (let round = habit && lost ? 0 : 1; round < 2 && best < 0; round++) {
+      for (let e = 0; e < E; e++) {
+        if (e === cur || (against >= 0 && e !== against) || (round === 0 && ctx.everyday![e] === 0) || !open(i, e)) continue;
+        const v = expected(i, e) + (lost ? 0 : ROUTE.switchPenaltyS);
+        if (v < bestV) { bestV = v; best = e; }
+      }
     }
-    return best !== cur && bestV < here * (1 - ROUTE.switchMargin) && here - bestV >= ROUTE.switchMinGainS ? best : cur;
+    if (lost) {
+      if (best >= 0) exitIdx[i] = best;
+      else if (epoch.escape && epoch.escape[cell[i]!]! < Infinity) exitIdx[i] = Math.max(0, cur); // out of the closed floor first
+      else {
+        exitIdx[i] = -1;
+        if (status[i] === PENDING) pendingCount--;
+        if (status[i] === MOVING || status[i] === PENDING) active--;
+        status[i] = STUCK;
+      }
+    } else {
+      if (best < 0 || (against < 0 && changes[i]! >= ROUTE.maxSwitches)) return;
+      const clearGain = bestV < here * (1 - ROUTE.switchMargin) && here - bestV >= ROUTE.switchMinGainS;
+      if (against >= 0 ? bestV - here > worth : !clearGain) return;
+      exitIdx[i] = best;
+      if (against >= 0) nextThink[i] = Infinity; // and does not turn back into the same people
+      else changes[i] = changes[i]! + 1;
+    }
+    nearest[i] = Infinity;
+    nearestAt[i] = t;
   };
+  /** person i finds out about the fire or the closed floor */
+  const learn = (i: number, t: number): void => { aware[i] = 1; awareAt[i] = t; };
 
   // ---- route direction ----
   let gX = 0;
@@ -589,7 +617,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       dynT = null;
       dynTc = null;
       setShut();
-      for (let i = 0; i < N; i++) if (status[i] === MOVING) reroute(i);
+      for (let i = 0; i < N; i++) if (status[i] === MOVING && !(exitIdx[i]! >= 0 && open(i, exitIdx[i]!))) decide(i, t);
     }
 
     // ---- hazards: anyone caught in an active hazard zone is a casualty ----
@@ -630,7 +658,9 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
           nextStep[i] = step;
           ex[i] = 0;
           ey[i] = 0;
-          reroute(i);
+          const q = spaceOf[cell[i]!]!;
+          if (!aware[i] && q >= 0 && t >= hazards.seenFrom[q]!) learn(i, t);
+          if (!open(i, exitIdx[i]!)) decide(i, t);
         }
       }
     }
@@ -680,12 +710,14 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
       const ri = radius[i]!;
 
       let e = exitIdx[i]!;
-      if (dynamic && agents[i]!.replans && e >= 0 && t >= nextThink[i]! && switches[i]! < ROUTE.maxSwitches) {
+      const room = spaceOf[ci]!;
+      if (!aware[i] && room >= 0 && t >= hazards.seenFrom[room]!) { learn(i, t); if (!open(i, e)) decide(i, t); }
+      if (status[i] !== MOVING) continue;
+      if (dynamic && agents[i]!.replans && t >= nextThink[i]!) {
         nextThink[i] = t + ROUTE.thinkIntervalS;
-        const ne = considerSwitch(i);
-        if (ne !== e) { exitIdx[i] = ne; switches[i] = switches[i]! + 1; e = ne; }
+        if (fieldAt(fieldsOf(i)[exitIdx[i]!]!, grid, ci) > ROUTE.commitTimeS) decide(i, t);
       }
-      if (e < 0) { reroute(i); continue; }
+      e = exitIdx[i]!;
       const T = fieldsOf(i)[e]!;
 
       // -- where do I want to go? --
@@ -728,10 +760,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
         velY[i] = 0;
         stall[i] = stall[i]! + dti;
         if (stall[i]! > 5) {
-          const before = exitIdx[i]!;
-          exitIdx[i] = -1;
-          reroute(i);
-          if (status[i] === MOVING && exitIdx[i] === before && !(fieldAt(fieldsOf(i)[before]!, grid, ci) < Infinity)) { status[i] = STUCK; active--; }
+          if (!open(i, e)) decide(i, t);
           stall[i] = 0;
         }
         continue;
@@ -796,46 +825,44 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
           }
         }
 
-      // -- giving way: two parties meeting head-on where they cannot pass (between two rows of benches) --
-      // The stand-off rule further down lets one person squeeze past another. With two or more on a side nobody can, and
-      // they used to push back and forth for minutes (found 20 December 2026: up to three in the assembly hall). Real
-      // people sort it out: one side turns round. On open floor, or along one wall, they walk round
-      // each other, and this does not apply. So a person who has come no nearer their exit for `giveWayAfterS`, with
-      // somebody in front walking towards them to another exit, takes that exit instead, if theirs is the shorter detour.
-      if (E > 1) {
-        const left = fieldAt((isChair[i] && epoch.Tchair ? epoch.Tchair : epoch.T)[e]!, grid, ci);
-        if (left < nearest[i]! - 0.5) { nearest[i] = left; nearestAt[i] = t; }
-        else if (nAll <= 4 && left > ROUTE.commitTimeS && t - nearestAt[i]! > CSM.giveWayAfterS && gaveWay[i]! < CSM.giveWayMax && squeezed(px, py)) {
-          for (let k = 0; k < cnt; k++) {
-            const j = nbJ[k]!;
-            const ej = exitIdx[j]!;
-            if (ej < 0 || ej === e || nbD[k]! > nbL[k]! + 0.5 || epoch.blockedExits.has(ctx.exitIds[ej]!)) continue;
-            if (nbDx[k]! * d0x + nbDy[k]! * d0y < 0.5 * nbD[k]! || t - nearestAt[j]! <= CSM.giveWayAfterS) continue;
-            const mine = fieldAt(fieldsOf(i)[ej]!, grid, ci) - fieldAt(fieldsOf(i)[e]!, grid, ci);
-            const theirs = fieldAt(fieldsOf(j)[e]!, grid, cell[j]!) - fieldAt(fieldsOf(j)[ej]!, grid, cell[j]!);
-            if (!(mine < Infinity) || mine > theirs || (mine === theirs && i > j)) continue;
-            exitIdx[i] = ej;
-            gaveWay[i] = gaveWay[i]! + 1;
-            nearest[i] = Infinity;
-            nearestAt[i] = t;
-            break;
-          }
+      // -- finding out: that the exit is shut, by reaching it, and anything somebody close by already knows --
+      if (shutExit[e] || !aware[i]) {
+        let shut = shutExit[e] === 1 && T[ci]! <= KNOWLEDGE.shutSeenS;
+        let told = false;
+        for (let k = 0; k < cnt; k++) {
+          if (nbD[k]! >= KNOWLEDGE.tellM) continue;
+          const j = nbJ[k]!;
+          if (shutExit[e] && t - foundAt[j * E + e]! >= KNOWLEDGE.tellAfterS) shut = true;
+          if (!aware[i] && t - awareAt[j]! >= KNOWLEDGE.tellAfterS) told = true;
         }
-        // The same on open floor, in a crowd: somebody who gets nowhere for as long because nearly everyone around them
-        // is heading the other way turns round and goes with them, if that takes no longer than they have been held up.
-        // Without it a handful of people pushed against a stream of hundreds until it had passed (found 22 December 2026:
-        // over three minutes in the stadium stand). Somebody leaving a long queue for a quiet exit keeps going.
-        else if (nAll > 4 && left > ROUTE.commitTimeS && t - nearestAt[i]! > CSM.giveWayAfterS && gaveWay[i]! < CSM.giveWayMax) {
-          exitsAround.fill(0);
-          for (let k = 0; k < cnt; k++) if (nbD[k]! < CSM.streamM) { const ej = exitIdx[nbJ[k]!]!; if (ej >= 0) exitsAround[ej] = exitsAround[ej]! + 1; }
+        if (told) learn(i, t);
+        if (shut) foundAt[i * E + e] = t;
+        if ((shut || told) && !open(i, e)) { decide(i, t); continue; }
+      }
+
+      // -- getting nowhere: the people in the way are heading for another exit --
+      // Two parties meet between two rows of benches, or somebody tries to cross a stream of people. Real people sort it
+      // out: the one with the shorter way round turns back, or whoever has already lost more time than that costs.
+      if (E > 1) {
+        const left = fieldAt(mapOf(i)[e]!, grid, ci);
+        if (left < nearest[i]! - 0.5) { nearest[i] = left; nearestAt[i] = t; }
+        else if (left > ROUTE.commitTimeS && t - nearestAt[i]! > CSM.heldUpS) {
+          exitsAhead.fill(0);
+          let facing = -1;
+          for (let k = 0; k < cnt; k++) {
+            const to = exitIdx[nbJ[k]!]!;
+            if (to >= 0 && nbD[k]! < CSM.streamM && nbDx[k]! * d0x + nbDy[k]! * d0y > 0.3 * nbD[k]!) {
+              exitsAhead[to] = exitsAhead[to]! + 1;
+              if (to !== e && (facing < 0 || nbD[k]! < nbD[facing]!)) facing = k;
+            }
+          }
           let most = -1;
-          for (let k = 0; k < E; k++) if (k !== e && !epoch.blockedExits.has(ctx.exitIds[k]!) && (most < 0 || exitsAround[k]! > exitsAround[most]!)) most = k;
-          if (most >= 0 && exitsAround[most]! >= 4 && exitsAround[most]! >= 2 * exitsAround[e]! && expected(i, most) - expected(i, e) <= t - nearestAt[i]!) {
-            exitIdx[i] = most;
-            gaveWay[i] = gaveWay[i]! + 1;
-            nextThink[i] = Infinity; // and does not turn back into the same crowd
-            nearest[i] = Infinity;
-            nearestAt[i] = t;
+          for (let k = 0; k < E; k++) if (k !== e && (most < 0 || exitsAhead[k]! > exitsAhead[most]!)) most = k;
+          if (exitsAhead[most]! > 0 && exitsAhead[most]! >= 2 * exitsAhead[e]!) {
+            const j = nbJ[facing]!;
+            const theirs = open(j, e) ? expected(j, e) - expected(j, exitIdx[j]!) : Infinity;
+            decide(i, t, most, Math.max(t - nearestAt[i]!, Math.min(theirs, ROUTE.viewTimeS)));
+            if (exitIdx[i] !== e) continue;
           }
         }
       }
@@ -989,6 +1016,7 @@ export function simulateRun(ctx: SimContext, agents: AgentSample, opts: SimOptio
             const d = grid.doorIndex.items[k]!;
             const L = doorLines[d]!;
             if (!segmentsCross(px, py, nx, ny, L.ax, L.ay, L.bx, L.by)) continue;
+            if (doorShut[d] && !aware[i]) learn(i, t); // a locked inner door
             if (doorShut[d] || tokens[d]! < 1 || (isChair[i] && chairNarrow && chairNarrow[d])) { moved = false; break; }
             tokens[d] = tokens[d]! - 1;
             { const db2 = d * CB + binOf(t); doorHist[db2] = doorHist[db2]! + 1; }

@@ -1,11 +1,13 @@
 import { PRE_MOVEMENT, RESPONSE_PRESETS, type ResponsePreset } from '../constants';
 import type { Grid } from './grid';
+import { dexp } from '../utils/dmath';
 import { spacesOf } from './spaces';
 
 /** Median time (s) a room of this floor area takes to start leaving, before each person's own delay. */
 export function roomReactionS(response: ResponsePreset | undefined, areaM2: number): number {
-  const { factor } = RESPONSE_PRESETS[response ?? 'typical'] ?? RESPONSE_PRESETS.typical;
-  return factor * (PRE_MOVEMENT.roomBaseS + PRE_MOVEMENT.roomPerMetreS * Math.sqrt(Math.max(0, areaM2)));
+  const kind = RESPONSE_PRESETS[response ?? 'typical'] ?? RESPONSE_PRESETS.typical;
+  if ('medianS' in kind) return kind.medianS;
+  return kind.factor * PRE_MOVEMENT.roomMostS * (1 - dexp(-Math.max(0, areaM2) / PRE_MOVEMENT.roomFullM2));
 }
 
 const cache = new WeakMap<Grid, Float64Array>();
