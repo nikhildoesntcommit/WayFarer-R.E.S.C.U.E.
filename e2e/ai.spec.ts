@@ -4,7 +4,7 @@ import { openExample, toResults } from './helpers';
 // a device that has not been asked yet
 test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'wayfarer.intendedUse.v', value: '1' }, { name: 'wayfarer.tour.v1', value: '{"status":"skipped","step":"open"}' }] }] } });
 
-/** A stand-in for the language model: it says the note as it was given, or, when `wrong`, with a figure of its own. */
+/** A stand-in for the language model: it says something about the card, a word at a time, or, when `wrong`, with a figure of its own. */
 async function standInWriter(page: Page, wrong = false): Promise<void> {
   await page.addInitScript((bad) => {
     (window as unknown as { __writer: unknown }).__writer = {
@@ -14,8 +14,10 @@ async function standInWriter(page: Page, wrong = false): Promise<void> {
         return {
           unload: async () => undefined,
           chat: { completions: { create: async ({ messages }: { messages: { content: string }[] }) => {
-            const note = messages[messages.length - 1]!.content.replace(/^Note: /, '');
-            return { choices: [{ message: { content: bad ? `${note} It saves 987 seconds.` : note } }] };
+            const card = messages[messages.length - 1]!.content;
+            const now = /\bnow: ([^\n]+)/i.exec(card)?.[1] ?? /\d[\d,.]*/.exec(card)?.[0] ?? '';
+            const says = `You should know why this place takes the time it does, because ${now} is what it comes to now. Try the change with your people first.${bad ? ' It saves 987 seconds.' : ''}`;
+            return (async function* () { for (const w of says.split(/(?<= )/)) { await new Promise((r) => setTimeout(r, 5)); yield { choices: [{ delta: { content: w } }] }; } })();
           } } },
         };
       },
@@ -40,7 +42,7 @@ test('the app asks to install the AI when it opens; Later keeps the offer on the
 
   await run(page);
   await expect(page.getByTestId('ai-offer')).toBeVisible();
-  await expect(page.getByTestId('insights')).toHaveCount(0);
+  await expect(page.locator('.ai-note')).toHaveCount(0);
   await expect(page.getByTestId('measures')).toBeVisible(); // the measurements do not wait for the AI
   await page.getByTestId('install-from-results').click();
   await expect(page.getByTestId('insights')).toBeVisible();

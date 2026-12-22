@@ -33,7 +33,7 @@ async function openTemplate(page: Page): Promise<void> {
 }
 
 test.describe('2-D | 3-D view (RES-17)', () => {
-  test('the editor switches to 3-D and back; the choice is remembered on this device', async ({ page }) => {
+  test('the editor switches to 3-D and back, and opens in 2-D, where the tools work', async ({ page }) => {
     await openTemplate(page);
     const gl2 = await hasWebGL2(page);
     await expect(page.getByTestId('editor-view-2d')).toHaveAttribute('aria-pressed', 'true');
@@ -45,19 +45,13 @@ test.describe('2-D | 3-D view (RES-17)', () => {
       await expect(page.getByTestId('view3d-notice')).toContainText('WebGL2');
       await expect(page.getByLabel('Floor plan editor')).toBeVisible();
     }
-    await page.reload();
-    if (gl2) {
-      await expect(page.getByTestId('editor-view-3d')).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByTestId('view3d-canvas')).toBeVisible({ timeout: 20_000 });
-    } else {
-      // 3-D is still the choice, which the notice answers, but the switch shows what is on the screen
-      await expect(page.getByTestId('view3d-notice')).toContainText('WebGL2');
-      await expect(page.getByTestId('editor-view-2d')).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByTestId('editor-view-3d')).toHaveAttribute('aria-pressed', 'false');
-    }
     await page.getByTestId('editor-view-2d').click();
     await expect(page.getByTestId('view3d-canvas')).toHaveCount(0);
     await expect(page.getByLabel('Floor plan editor')).toBeVisible();
+    await page.getByTestId('editor-view-3d').click();
+    await page.reload();
+    await expect(page.getByTestId('editor-view-2d')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('tool-exit')).toBeEnabled();
   });
 
   test('Top looks straight down; Dollhouse fades the walls in the way; a drag orbits', async ({ page }) => {

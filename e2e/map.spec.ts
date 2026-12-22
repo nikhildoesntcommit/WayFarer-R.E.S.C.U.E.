@@ -54,7 +54,7 @@ test('map path: a flood that rain can cause: Patna, with the model explained', a
   await page.getByTestId('rain').fill('300');
   await page.getByTestId('compute').click();
   await expect(page.getByTestId('affected-pop')).toBeVisible();
-  await page.getByText(/How this flood was modelled/).click();
+  await page.getByText(/How this flood is modelled/).click();
   await expect(page.getByTestId('model-facts')).toContainText(/Curve Number/);
 });
 

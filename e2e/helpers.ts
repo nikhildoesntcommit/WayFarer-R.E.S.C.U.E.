@@ -63,8 +63,10 @@ export async function buildRoom(page: Page) {
 /** Open one of the example buildings from Plans; ends on the marking screen. */
 export async function openExample(page: Page, id = 'classroom-block'): Promise<void> {
   await page.goto('/plans');
-  await page.getByTestId('show-templates').click();
-  await page.getByTestId(`use-${id}`).click();
+  // the examples stand open while nothing has been saved yet, and are folded away afterwards
+  const use = page.getByTestId(`use-${id}`);
+  await use.waitFor({ timeout: 2_000 }).catch(() => page.getByTestId('show-templates').click());
+  await use.click();
   await page.waitForURL('**/mark');
 }
 

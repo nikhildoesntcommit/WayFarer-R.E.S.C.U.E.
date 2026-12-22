@@ -20,6 +20,7 @@ test('what-if, then the report as data that can be verified', async ({ page }) =
   await expect(page.getByTestId('m-exits')).toContainText('Exit A');
 
   await page.getByLabel('Prepared by').fill('P. Preparer');
+  await page.getByTestId('files').locator('> summary').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-json').click()]);
   expect(download.suggestedFilename()).toMatch(/\.json$/);
   await expect(page.getByTestId('report-fingerprint')).toContainText('Plan fingerprint');

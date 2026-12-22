@@ -12,8 +12,9 @@ test('results: the answer, the measurements, curves, doors, replay, tables and e
   const seconds = async (id: string) => Number((await page.getByTestId(id).innerText()).replace(/[^0-9.]/g, ''));
   expect(await seconds('p95')).toBeGreaterThanOrEqual(await seconds('hero-typical'));
   await expect(page.getByTestId('m-exits')).toContainText('Exit A');
-  await expect(page.getByTestId('m-split')).toContainText('Waiting behind others');
-  await expect(page.getByTestId('insights')).toHaveCount(0);
+  await expect(page.getByTestId('m-split')).toContainText('Queueing');
+  await expect(page.getByTestId('ai-none')).toBeVisible();
+  await expect(page.locator('.ai-note')).toHaveCount(0);
 
   // RES-01: clearance curve with a readable crosshair and a table
   const chart = page.getByTestId('clearance-chart');
@@ -64,7 +65,7 @@ test('results: the answer, the measurements, curves, doors, replay, tables and e
   await expect(page.getByTestId('table-single-failures')).toContainText('Exit A');
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('csv-exits').click()]);
   expect(csv.suggestedFilename()).toMatch(/exits\.csv$/);
-  await page.getByTestId('tab-export').click();
+  await page.getByTestId('files').locator('> summary').click();
   const [maps] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-maps').click()]);
   expect(maps.suggestedFilename()).toMatch(/-maps\.zip$/);
   const [traj] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('export-trajectories').click()]);

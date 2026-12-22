@@ -52,6 +52,7 @@ test('library: a run is stored and reopens at once; scenarios run unattended and
 
   // delete with undo
   await page.goto('/plans');
+  await page.getByTestId('project-more').click();
   await page.getByTestId('project-delete').click();
   await expect(page.getByTestId('project')).toHaveCount(0);
   await page.getByTestId('undo-delete').click();
@@ -79,7 +80,7 @@ test('storage settings: backup, remove everything, restore', async ({ page }) =>
 
 test('templates: a gallery of example buildings; one opens as a new project and runs', async ({ page }) => {
   await page.goto('/plans');
-  await page.getByTestId('show-templates').click();
+  // they stand open while nothing has been saved yet
   await expect(page.getByTestId('templates').locator('li')).toHaveCount(11);
   await page.getByTestId('use-classroom-block').click();
   await page.waitForURL('**/mark');
@@ -98,6 +99,7 @@ test('project file: export a project with its result, import it again as a copy 
   const p95 = await page.getByTestId('p95').innerText();
   await page.waitForTimeout(800);
   await page.goto('/plans');
+  await page.getByTestId('project-more').click();
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-export').click()]);
   expect(dl.suggestedFilename()).toMatch(/\.wayfarer$/);
   await page.getByTestId('open-project-input').setInputFiles((await dl.path())!);

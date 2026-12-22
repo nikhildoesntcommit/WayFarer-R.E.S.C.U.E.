@@ -462,12 +462,13 @@ test('notes: text, dimension, arrow, title block and north arrow, printed with t
   await page.getByTestId('layer-people').click();
   await page.locator('[data-testid="next"]:visible, [data-testid="next-fab"]:visible').first().click();
   await toResults(page, 120_000);
+  await page.getByTestId('files').locator('> summary').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-json').click()]);
   const json = await (await import('node:fs/promises')).readFile((await download.path())!, 'utf8');
   expect(json).toContain('Chemistry store (locked)');
   expect(json).toContain('Main exit');
   expect(json).toMatch(/"northDeg":\s*20/);
-  await page.locator('.results-map canvas').first().screenshot({ path: 'test-results/screens/report-notes.png' });
+  await page.locator('.fact-map canvas').first().screenshot({ path: 'test-results/screens/report-notes.png' });
 });
 
 test('pictures: a phone photo of a wall-mounted plan is squared up and calibrated in three steps (EDIT-18)', async ({ page }, info) => {

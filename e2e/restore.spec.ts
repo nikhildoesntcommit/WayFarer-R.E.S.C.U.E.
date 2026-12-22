@@ -16,7 +16,7 @@ test('a building opened while the last one is still loading is kept, not replace
     } as typeof listen;
   });
   await page.goto('/plans');
-  await page.getByTestId('show-templates').click();
+  if (!(await page.getByTestId('templates').isVisible())) await page.getByTestId('show-templates').click();
   await page.getByTestId('use-clinic').click();
   await page.waitForURL('**/mark');
   const name = page.getByRole('textbox', { name: 'Plan name' });
