@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build && node scripts/postbuild.mjs",
     "build:pages": "BASE_PATH=/WayFarer-R.E.S.C.U.E./ npm run build",
     "build:cloudflare": "BASE_PATH=/ npm run build && mv dist/404.html dist/assets/404.html",
+    "test:smoke": "playwright test",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "prepare-data": "node scripts/prepare-data.mjs",
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "1.65.0",
     "@types/node": "^20.19.43",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",

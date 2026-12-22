@@ -26,3 +26,10 @@ tmp
 scratch
 *.tmp
 .vite
+
+# what the browser smoke test leaves behind, and the Cloudflare command's own files
+playwright-report
+.wrangler
+
+# internal working files: kept beside the code, never committed
+/internal/

@@ -36,3 +36,18 @@ jobs:
       # GOV-01: nothing ships with a licence that is not on the allow-list, and the inventory is current
       - run: npm run licences && git diff --exit-code docs/licences/third-party.md
       - run: npm run build
+
+  # The app as Cloudflare Pages serves it, at the root of a site: first load, deep links, offline, updating, installing.
+  smoke:
+    name: Browser smoke test of the root-path build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:cloudflare
+      - run: npm run test:smoke
