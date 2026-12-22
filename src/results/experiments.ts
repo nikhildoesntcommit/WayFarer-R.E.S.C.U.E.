@@ -27,6 +27,9 @@ export interface Experiment {
   lostAfter: number;
 }
 
+/** The time counts only those who get away. When the slowest are caught instead, it falls, and that is no gain. */
+export const losesMore = (e: Experiment): boolean => e.afterS < e.beforeS && e.lostAfter > 1.1 * e.lostBefore + 0.5;
+
 export interface Change { id: string; label: string; trouble?: boolean; plan: Plan }
 
 const m2 = (v: number): string => v.toFixed(2);

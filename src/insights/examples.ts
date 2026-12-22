@@ -174,10 +174,10 @@ export const EXAMPLES: Record<string, { card: Card; say: string }[]> = {
   ],
   // ---- regions ----
   wait: [
-    e('the price of waiting', [['still in danger when it arrives', '40,000 people'], ['if people wait twice as long', '95,000 people'], ['if they leave twice as soon', '12,000 people']], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning',
-      'Every hour of waiting is paid for in people. As it stands, 40,000 are still in danger when it arrives; if they waited twice as long it would be 95,000, and if they left twice as soon only 12,000. Give the order to leave with the first warning, even if some people think it is too early.'),
-    e('the price of waiting', [['still in danger when it arrives', '2,400 people'], ['if people wait twice as long', '61,000 people'], ['if they leave twice as soon', 'nobody']], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning',
-      'There is little time to lose. 2,400 people are still in danger when it arrives, and if everybody waited twice as long it would be 61,000. If they left twice as soon, nobody would still be there, so give the order to leave with the first warning and do not wait to be certain.'),
+    e('the price of waiting', [['set off too late and are caught', '40,000 people'], ['if people wait twice as long', '95,000 people'], ['if they leave twice as soon', '12,000 people']], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning',
+      'Every hour of waiting is paid for in people. As it stands, 40,000 set off too late and are caught; if they waited twice as long it would be 95,000, and if they left twice as soon only 12,000. Give the order to leave with the first warning, even if some people think it is too early.'),
+    e('the price of waiting', [['set off too late and are caught', '2,400 people'], ['if people wait twice as long', '61,000 people'], ['if they leave twice as soon', 'nobody']], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning',
+      'There is little time to lose. 2,400 people set off too late and are caught, and if everybody waited twice as long it would be 61,000. If they left twice as soon, nobody would be caught, so give the order to leave with the first warning and do not wait to be certain.'),
   ],
   early: [
     e('what decides the time', [['now', '16.0 hours'], ['people set off twice as quickly', '9.5 hours'], ['roads carry twice the traffic', '15.6 hours']], 'the hours before people set off matter more than the roads', 'warnings that reach every home',

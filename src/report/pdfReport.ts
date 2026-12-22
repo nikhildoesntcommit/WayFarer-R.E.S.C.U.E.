@@ -214,13 +214,14 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
   // ---- the answer ----
   doc.heading(1, title);
   doc.para(kind, { color: SOFT, after: 14 });
-  const left = result.remaining + result.casualties;
+  const left = (plan ? result.remaining : 0) + result.casualties, away = plan ? 0 : result.remaining / runs;
   const bad = (text: string): Inline => [{ text, font: 'semi', color: DANGER }];
   const rows: Inline[][] = [
     [plan ? 'The last person is usually out after' : '95 of 100 people who get away are usually safe after', [{ text: time(result.p50), font: 'bold' }]],
     ['Worst case', [{ text: time(result.p95), font: 'bold' }]],
     [plan ? 'People' : 'People who have to leave home', plan ? total.toLocaleString('en-IN') : roundPeople(result.mapStats?.mustLeave ?? total)],
     [plan ? 'People who do not get out' : 'Set off too late, and are caught', left === 0 ? '0' : bad(plan ? heads(left / runs) : roundPeople(left / runs))],
+    ...(away >= 1 ? [['Cut off, or still on the road after 72 hours', bad(roundPeople(away))]] : []),
     ...(m?.targetS ? [['Target', m.worstS > m.targetS ? bad(`${clock(m.targetS)}, missed by ${clock(m.worstS - m.targetS)} in the worst case`) : `${clock(m.targetS)}, met`]] : []),
     ...(m?.assemblyS !== undefined ? [['Everyone at the assembly point after', clock(m.assemblyS)]] : []),
     ...(result.conservationPass ? [] : [['Head count', bad('does not add up: do not use this result')]]),

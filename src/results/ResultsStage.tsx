@@ -135,7 +135,7 @@ export function ResultsStage({ whatIfOpen = false }: { whatIfOpen?: boolean }) {
     const facts: HeroFact[] = [{ text: `${roundPeople(r.evacuated / runs)} of the ${roundPeople(leave)} people who have to leave home reach safety.` }];
     if ((ms.stayed ?? 0) >= 1) facts.push({ text: `${roundPeople(ms.stayed!)} people stay at home although it is not safe, as many do in a real warning.`, tone: 'bad' });
     if (caught >= 1) facts.push({ text: `${roundPeople(caught)} people are still in the danger area when it arrives.`, tone: 'bad' });
-    else if (warning) facts.push({ text: `Nobody is still in the danger area when it arrives, ${hours(warning)} after the warning.`, tone: 'good' });
+    else if (warning) facts.push({ text: `Nobody sets off too late to get out before it arrives, ${hours(warning)} after the warning.`, tone: 'good' });
     if ((ms.cutOff ?? 0) >= 1) facts.push({ text: `${roundPeople(ms.cutOff!)} people are cut off, because every road they could use is blocked.`, tone: 'bad' });
     if (ms.unreachablePopulation >= 1) facts.push({ text: `${roundPeople(ms.unreachablePopulation)} people have no open road from the start.`, tone: 'bad' });
     if ((ms.unfinished ?? 0) >= 1) facts.push({ text: `${roundPeople(ms.unfinished!)} people are still on the road after 72 hours, when the simulation stops.`, tone: 'bad' });

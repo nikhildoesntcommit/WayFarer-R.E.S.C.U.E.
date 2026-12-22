@@ -9,7 +9,7 @@
  * queue sooner. What can be read off a chart anyway is no finding.
  */
 import { ACCESS, ANALYSIS } from '../constants';
-import type { Experiment } from '../results/experiments';
+import { losesMore, type Experiment } from '../results/experiments';
 import type { Measures } from '../results/measures';
 import type { MapScenario, Plan, SimulationResult } from '../types';
 import { sensitivity } from '../uq/sensitivity';
@@ -46,7 +46,8 @@ export function notesFor(plan: Plan, result: SimulationResult, m: Measures, trie
     out.push({ id, kind, heading, weight, card: { topic: heading.toLowerCase(), data, shows, todo } });
   };
   const s = m.split;
-  const get = (id: string): Experiment | undefined => tried.find((e) => e.id === id && Number.isFinite(e.beforeS) && Number.isFinite(e.afterS));
+  // a change that is quicker only because it loses more people has nothing to say for itself
+  const get = (id: string): Experiment | undefined => tried.find((e) => e.id === id && Number.isFinite(e.beforeS) && Number.isFinite(e.afterS) && !losesMore(e));
   /** the part of the time a change saves */
   const saved = (e: Experiment): number => (Math.round(e.beforeS) - Math.round(e.afterS)) / Math.max(1, e.beforeS);
   const wider = get('wider'), both = get('both'), sooner = get('sooner'), fewer = get('fewer'), shut = tried.find((e) => e.id === 'shut'), know = get('know'), reroute = get('reroute');
@@ -187,10 +188,10 @@ export function regionNotes(result: SimulationResult, scenario: MapScenario | nu
   const round = (v: number): string => ppl(v >= 100_000 ? Math.round(v / 1000) * 1000 : v >= 1000 ? Math.round(v / 100) * 100 : v);
 
   const of = (n: number): string => `${round(n).replace(/ .*/, '')} of ${round(leave)}`; // one figure and its whole: apart, the model mixed them up
-  if (!quake && sooner && later && (caught >= 100 || later.lostAfter >= 1000)) add('caught', 'wait', 'The price of waiting', 200, [['still in danger when it arrives', caught < 1 ? 'nobody' : round(caught)], ['if people wait twice as long', round(later.lostAfter)], ...(sooner.lostAfter < 0.8 * caught ? [['if they leave twice as soon', sooner.lostAfter < 1 ? 'nobody' : round(sooner.lostAfter)] as [string, string]] : [])], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning');
+  if (!quake && sooner && later && (caught >= 100 || later.lostAfter >= 1000)) add('caught', 'wait', 'The price of waiting', 200, [['set off too late and are caught', caught < 1 ? 'nobody' : round(caught)], ['if people wait twice as long', round(later.lostAfter)], ...(sooner.lostAfter < 0.8 * caught ? [['if they leave twice as soon', sooner.lostAfter < 1 ? 'nobody' : round(sooner.lostAfter)] as [string, string]] : [])], 'how soon people leave decides it, not how far they go', 'the order to leave with the first warning');
   if ((ms.stayed ?? 0) >= 1000) add('stayed', 'stayed', 'People who do not leave', 170, [['stay at home although it is not safe', of(ms.stayed!)]], 'a warning only helps those who trust it and can go', 'neighbours and ward workers who go from door to door');
   const start = sooner ? 1 - sooner.afterS / sooner.beforeS : 0, wide = roads ? 1 - roads.afterS / roads.beforeS : 0;
-  if (sooner && roads && Math.max(start, wide) >= 0.1) {
+  if (sooner && roads && !losesMore(sooner) && !losesMore(roads) && Math.max(start, wide) >= 0.1) {
     const data: [string, string][] = [['now', hours(sooner.beforeS)], ['people set off twice as quickly', hours(sooner.afterS)], ['roads carry twice the traffic', wide < 0.02 ? 'no difference' : hours(roads.afterS)]];
     if (start >= wide) add('time', quake ? 'meet' : 'early', 'What decides the time', 150, data, 'the hours before people set off matter more than the roads', quake ? 'meeting places and routes agreed with every ward' : 'warnings that reach every home');
     else add('time', 'roads', 'What decides the time', 150, data, 'the roads are full, an early start only starts the jam earlier', 'both sides of the main roads out of the area');
