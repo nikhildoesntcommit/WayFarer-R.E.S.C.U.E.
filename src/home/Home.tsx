@@ -7,7 +7,7 @@ import { listLibrary, planForUse, withoutCopies, type ProjectEntry } from '../pe
 import { Icon } from '../shell/AppShell';
 import { useApp } from '../store';
 import type { Plan } from '../types';
-import { RoomTrial } from './RoomTrial';
+import { BehindTheNumbers } from './BehindTheNumbers';
 
 const fmtTime = (s: number) => (s < 120 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`);
 
@@ -18,7 +18,7 @@ const START = [
   { to: '/map', icon: 'map', title: 'Disaster map of India', text: 'Cyclone, flood or earthquake', testid: 'tile-map' },
 ] as const;
 
-/** Home: a room to try at once, the ways to start a plan, and the last few plans. The full library is under Plans. */
+/** Home: a piece of the mathematics behind the app, the ways to start a plan, and the last few plans. The full library is under Plans. */
 export function Home() {
   const reset = useApp((s) => s.reset);
   const hydrated = useApp((s) => s.hydrated);
@@ -41,14 +41,14 @@ export function Home() {
     <div className="home" data-testid="home">
       <div className="home-inner">
         <div className="home-top">
-          <span className="brandline"><img className="logo-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />WayFarer R.E.S.C.U.E.</span>
+          <span className="brandline"><img className="logo-mark" src={`${import.meta.env.BASE_URL}wayfarer.svg`} alt="" />WayFarer R.E.S.C.U.E.</span>
           <span className="home-tools">
             <Link to="/help" className="btn ghost" aria-label="Help" data-testid="open-help"><Icon name="help" /></Link>
             <Link to="/settings" className="btn ghost" aria-label="Settings" data-testid="open-settings"><Icon name="settings" /></Link>
           </span>
         </div>
 
-        <RoomTrial />
+        <BehindTheNumbers />
 
         <h2>Start a plan</h2>
         <nav className="starts" aria-label="Start a plan">

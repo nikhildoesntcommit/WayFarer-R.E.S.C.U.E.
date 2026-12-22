@@ -340,12 +340,11 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .view3d-inspect-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 /* in 3-D the editor's 2-D drawing aids are hidden: the 3-D layout has its own controls */
 .canvas-area:has(.view3d-host) :is(.floating-actions, .issues, .outline-panel) { display: none; }
-.editor:has(.view3d-host) > .toolbar, .editor:has(.view3d-host) .editor-col > .toolbar { opacity: 0.35; pointer-events: none; }
 .editor:has(.view3d-host) .hintbar > *:not(.fab-next) { display: none; }
 .editor:has(.view3d-host) .hintbar::before { content: '3D layout: tap something to change it, drag it to move it. Drag the background to look round.'; color: var(--ink-faint); }
 /* on a phone the 3-D layout gives the room to the building: no greyed 2-D tools, no file buttons, the panel only its controls */
 @media (max-width: 560px) {
-  .editor:has(.view3d-host) .toolbar, .editor:has(.view3d-host) .hintbar::before { display: none; }
+  .editor:has(.view3d-host) .hintbar::before { display: none; }
   .canvas-area .view3d-tools { max-width: calc(100% - 170px); }
   .view3d-tools [data-testid^='view3d-save'] { display: none; }
   .canvas-area .view3d-inspect { max-width: calc(100% - 120px); }
