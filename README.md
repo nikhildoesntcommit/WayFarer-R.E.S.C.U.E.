@@ -56,14 +56,17 @@ The **Science** section of the app explains each of these with figures you can m
 | Movement | Collision-free speed model in continuous space: speed = min(free speed, gap / time gap), stepped every 0.1 s | Tordeux, Chraibi and Seyfried 2016; Xu et al. 2019 |
 | Crowds | Time gap set so that simulated speed falls with density as measured | Weidmann 1993 |
 | Doors | 1.3 people per second for each metre of width, less 15 cm at each side | SFPE Handbook |
-| Reaction | One lognormal delay for each room that grows with its size (about 14 s in a classroom, 27 s in a hall of 300 m²), a short personal delay, and less of it beside a danger | Range from Lovreglio et al. 2019 (school drills 8 to 40 s); the coefficients are assumed |
-| Fire | t-squared growth, Q = 0.0469 t² kW | NFPA "fast" fire |
-| Smoke | A two-zone layer in each room, filled by a plume and spilling through doorways | NISTIR 5516 |
+| Reaction | One lognormal delay for each room that grows with its size (4 s in a room of 10 m², 16 s in a classroom, 30 s in a hall), a short personal delay, and less of it beside a danger | Fitted to the schools, cinemas and shops in Lovreglio et al. 2019 |
+| What people know | Some think only of the door they came in by; a blocked exit or a fire is unknown until seen or told | Sime and Kimura 1988 |
+| Fire | t-squared growth, Q = 0.0469 t² kW, as far as the air that comes in allows | NFPA "fast" fire |
+| Smoke | A two-zone layer in each room, filled by a plume, spilling through doorways and out of open exits | NISTIR 5516; checked against Steckler et al. 1982 |
 | Harm | Speed against optical density; a dose of carbon monoxide and heat added up along each person's path | Purser 2003 |
 | Uncertainty | Monte Carlo with Latin hypercube sampling, bootstrap interval on the 95th percentile | |
 | Comparing plans | Common random numbers | |
 | Cyclone | Wind field, radius of maximum wind, decay over land | Holland 1980; Willoughby and Rahn 2004; Kaplan and DeMaria 1995 |
-| Earthquake | Rupture length, shaking intensity | Wells and Coppersmith 1994; Worden et al. 2012 |
+| Storm surge | Highest surge of each stretch of coast, by category | INCOIS risk zones |
+| Earthquake | Rupture length, shaking for the kind of crust, intensity | Wells and Coppersmith 1994; Raghukanth and Iyengar 2007; Akkar and Bommer 2010; Worden et al. 2012 |
+| Who leaves | 55 % of those who should before a cyclone, 84 % in a flood | Surveys after Fani 2019 and the Kosi flood of 2008 |
 | Flood | Curve Number runoff, Priority-Flood drainage | SCS; Barnes, Lehman and Mulla 2014 |
 
 Every constant is in [`src/constants.ts`](src/constants.ts) with its source, or marked **ASSUMED**.
@@ -75,7 +78,7 @@ in [`src/ai/surrogate-weights.json`](src/ai/surrogate-weights.json), measured on
 
 ## How far it can be trusted
 
-* **Checked:** the mathematics, against 17 cases with known answers and 20 routes of known length
+* **Checked:** the mathematics, against 20 cases with known or measured answers and 20 routes of known length
   ([`VALIDATION.md`](VALIDATION.md)). One case fails: a large crowd takes too long round a corner.
 * **Not checked yet:** real people. Help, under *Real-world tests*, has seven tests to carry out, each with the app's
   prediction. None has been done.
@@ -83,8 +86,9 @@ in [`src/ai/surrogate-weights.json`](src/ai/surrogate-weights.json), measured on
 * Soot and gas yields, the share of heat radiated and a few other fire values are assumed.
 * One floor at a time. There are no lifts and no several-storey buildings.
 * On the map, people are spread evenly over each district, the ground height is known about every 18 km, and shelters are
-  assumed to hold a tenth of their town. The earthquake model finds too few people homeless: 0.24 million for Bhuj 2001,
-  where about 0.6 million were. Treat regional results as rough.
+  assumed to hold a tenth of their town. The earthquake model finds too few people homeless: 0.45 million for Bhuj 2001,
+  where at least 0.6 million were, and it knows nothing of the soil. Treat regional results as rough.
+* Windows are taken as shut in a fire, and a fire in the middle of a very small room makes more smoke than the model says.
 
 ## S.C.O.U.T.
 

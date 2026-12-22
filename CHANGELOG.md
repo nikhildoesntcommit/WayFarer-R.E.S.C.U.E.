@@ -8,6 +8,60 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [6.0.0] — 2026-12-22
+
+The simulation now shows what people do, not the best they could do, and fire, earthquakes and storm surge follow published
+measurements. **Times and headcounts differ from version 5.** The reasons and sources are in
+[`docs/design-decisions.md`](docs/design-decisions.md), section C7.
+
+### Changed: how people behave
+- **Not everybody knows every exit.** Many leave by the door they came in by, as in recorded evacuations: 55 % of a lecture
+  theatre, 71 % of the customers of a shop. A door can be marked as the one people come in by, and the reaction settings
+  have a choice for how well people know the exits.
+- **Nobody knows that an exit is blocked before they reach it** or are told by somebody who has turned back. The same goes
+  for a fire they cannot see. People who are held up change exits sooner.
+- People judge the queues they can see, not those in other rooms.
+- **A small room empties almost at once, a large one does not.** The delay before a room sets off rises from 4 s for 10 m² to
+  16 s for a classroom and 30 s for a hall, and then stays there, as recorded in schools, cinemas and department stores.
+- **Asleep** is a new reaction setting, for a hostel or a hotel at night: half of the rooms take longer than 80 s to wake and
+  come out, whatever their size, and only the alarm wakes them, not a fire they cannot see. The hostel example uses it.
+
+| Usual time / worst case, 20 runs | Version 5 | Version 6 | Version 6, main exit blocked |
+|---|---|---|---|
+| Classroom block, 124 people | 78 / 84 s | 79 / 86 s | 127 / 145 s |
+| Assembly hall, 300 people | 97 / 111 s | 104 / 119 s | 172 / 190 s |
+| Clinic, 58 people | 50 / 60 s | 65 / 86 s | 110 / 124 s |
+| Cinema, 220 people | 84 / 100 s | 111 / 131 s | 131 / 147 s |
+| Shop, 160 people | 85 / 103 s | 81 / 112 s | 178 / 195 s |
+| Hostel at night, 20 people | 67 / 106 s | 253 / 478 s | 263 / 490 s |
+
+### Changed: fire
+- **Smoke leaves through open exits**, and flows through doorways as fast as it was measured to in room fires.
+- **A fire needs air.** In a closed room it burns only as fast as air comes in.
+- Doors that close by themselves hold back smoke.
+
+### Changed: disasters on the map
+- **Shaking depends on the ground**: the hard crust of the peninsula carries it much farther than the Himalaya does.
+- **Storm surge depends on the coast.** Cyclone Fani raises 2.3 m at Puri, not 4.7 m (about 1.5 m was estimated).
+- **People leave when they really do**: half of them within a quarter of the warning. A sudden warning spreads them widely, a
+  day's warning less.
+- **Many people stay at home** although it is not safe, as surveys after real disasters found. The results count them.
+
+### Corrected: results
+- A change that leaves more people in danger no longer looks like time saved. (Waiting twice as long before a flood showed as
+  "0.4 h sooner", because those who were caught no longer counted.)
+- The effect of a change is measured in proportion. Where rooms start minutes apart it could come out as nobody needing any time.
+- **What the AI writes is held to its facts.** Read on 64 findings, many passages turned a comparison round, gave people as
+  seconds or said "nobody" for 97. Each sentence now has to put every figure and name where the worked examples have it, and
+  nothing is shown before it is checked. What fails eight times is left out. The model is the same.
+- The last one out of each room is an average, like the bars beside it, so it is never earlier than an average person.
+
+### New
+- What would change it: everybody knowing every exit.
+- Three validation cases against measurements: the door people choose, a blocked exit, and smoke through a doorway.
+- The quick estimate is trained again, on 2,111 buildings run through this engine. On buildings it has not seen, its worst
+  case is within 20 % of the full simulation in 86 of 100.
+
 ## [5.0.0] — 2026-12-22
 
 The exhibition release. Every formula was checked against its source, hand calculations and recorded events, and what was
@@ -296,6 +350,7 @@ The build shown at the CBSE Science Exhibition 2026. Also tagged `exhibition-202
 The V3 prototype as handed over: building, scan and regional (cyclone, flood, earthquake) paths, 128 unit tests.
 The earlier upload of the same version is kept under the tag `v3-upload`.
 
+[6.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v5.0.0...v6.0.0
 [5.0.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.4.0...v5.0.0
 [4.4.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./compare/v4.2.0...v4.3.0
