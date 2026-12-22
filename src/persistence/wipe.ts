@@ -4,7 +4,7 @@
  *
  * An open page writes: it saves the plan, the settings, how far a download has got. So nothing is removed while the app
  * runs. The button leaves a mark and starts the app again, in every tab, and `finishWipe` removes everything before the
- * app comes up. If that is cut short, the mark is still there at the next opening.
+ * app comes up. If that is cut short, or the plans cannot be removed, the mark is still there at the next opening.
  *
  * Other sites of the same owner share the address (github.io), so only what belongs to this app is touched. The one thing left
  * is a list the offline library shares between sites: when the 3D view's files were last used.
@@ -29,15 +29,34 @@ export function followWipe(): void {
 
 const within = <T,>(ms: number, work: Promise<T>): Promise<T | undefined> => Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => { setTimeout(() => done(undefined), ms); })]);
 
-const dropDatabase = (name: string): Promise<void> => new Promise((done) => {
-  const r = indexedDB.deleteDatabase(name);
-  r.onsuccess = r.onerror = () => done();
+/**
+ * Empty the database. It is not deleted: that waits until every other tab has let go of it, and a tab asleep in the
+ * background never does. True once nothing is left in it.
+ */
+const emptyDatabase = (name: string): Promise<boolean> => new Promise((done) => {
+  const r = indexedDB.open(name);
+  let absent = false;
+  r.onupgradeneeded = () => { absent = true; r.transaction!.abort(); }; // there is none: do not make one
+  r.onerror = (e) => { e.preventDefault(); done(absent); };
+  r.onsuccess = () => {
+    const d = r.result;
+    const stores = Array.from(d.objectStoreNames);
+    const end = (ok: boolean) => { d.close(); done(ok); };
+    if (stores.length === 0) { end(true); return; }
+    try {
+      const tx = d.transaction(stores, 'readwrite');
+      for (const s of stores) tx.objectStore(s).clear();
+      tx.oncomplete = () => end(true);
+      tx.onabort = () => end(false);
+    } catch { end(false); }
+  };
 });
 
 /** Can the app be fetched again? If not, its saved copy stays, or there would be nothing left to open. */
 const reachable = async (): Promise<boolean> => (await within(5000, fetch(`${home()}index.html?now=${Date.now()}`, { cache: 'no-store' }).then((r) => r.ok))) === true;
 
-async function removeAll(): Promise<void> {
+/** True if the plans and results are gone. */
+async function removeAll(): Promise<boolean> {
   const online = await reachable();
   const scope = new URL(home(), window.location.href).href;
   if (online && 'serviceWorker' in navigator) await within(5000, navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.filter((r) => r.scope === scope).map((r) => r.unregister()))));
@@ -45,20 +64,47 @@ async function removeAll(): Promise<void> {
     const names = (await within(5000, caches.keys())) ?? [];
     await Promise.all(names.filter((n) => OURS.test(n) || AI_CACHES.test(n) || (online && n.endsWith(scope))).map((n) => within(20_000, caches.delete(n))));
   }
-  await within(8000, dropDatabase('wayfarer-db'));
+  const emptied = (await within(8000, emptyDatabase('wayfarer-db'))) === true;
   for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (OURS.test(k) && k !== MARK) s.removeItem(k);
+  return emptied;
+}
+
+/** The plans are still there. Say so, and let the person try again or go on without. */
+function sayNotRemoved(root: HTMLElement): void {
+  const text = document.createElement('p');
+  text.setAttribute('role', 'alert');
+  text.textContent = 'Your plans and results could not be removed and are still on this device. Close every other tab with WayFarer open, then try again.';
+  const button = (label: string, look: string, act: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = look;
+    b.textContent = label;
+    b.onclick = () => { act(); window.location.replace(home()); };
+    return b;
+  };
+  const row = document.createElement('p');
+  row.append(button('Try again', 'btn primary', () => undefined), ' ', button('Keep them and open the app', 'btn', () => localStorage.removeItem(MARK)));
+  const box = document.createElement('div');
+  box.append(text, row);
+  root.replaceChildren(box);
 }
 
 /**
  * Before the app comes up. True if everything was asked to be removed: it is gone now, and the page is loading once more,
- * because this one may still have come from the copy that was just removed.
+ * because this one may still have come from the copy that was just removed. Also true if it could not be removed: the page says so.
  */
 export async function finishWipe(): Promise<boolean> {
   if (!marked()) return false;
   const root = document.getElementById('root');
   if (root) { root.className = 'wiping'; root.textContent = 'Removing everything from this device…'; }
-  const work = async () => { if (!marked()) return; try { await removeAll(); } finally { localStorage.removeItem(MARK); } };
-  if (navigator.locks) await navigator.locks.request(MARK, work); else await work();
+  const work = async (): Promise<boolean> => {
+    if (!marked()) return true; // another tab has done it
+    const gone = await removeAll().catch(() => false);
+    if (gone) localStorage.removeItem(MARK);
+    return gone;
+  };
+  const gone = navigator.locks ? await navigator.locks.request(MARK, work) : await work();
+  if (!gone && root) { sayNotRemoved(root); return true; }
   window.location.replace(home());
   return true;
 }
