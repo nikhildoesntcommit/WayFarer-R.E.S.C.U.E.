@@ -118,17 +118,6 @@ export function cornerTurn(): { out: number; remaining: number; wallCrossings: n
   return { out: res.evacuationTimes.length, remaining: res.remaining, wallCrossings: res.wallViolations, lastS: res.lastCompletion };
 }
 
-/** A large hall with a realistic crowd: wall-clock cost of one trial on this machine. */
-export function timing(people: number): { people: number; setupMs: number; trialMs: number; lastS: number; remaining: number } {
-  const side = Math.sqrt(people / 0.7);
-  const plan = makeRoomPlan({ w: side * 1.25, h: side * 0.8, exits: [{ side: 'bottom', width: 2.4 }, { side: 'right', width: 1.8 }, { side: 'top', width: 2.4 }], clusters: [{ rect: [2, 2, side * 1.25 - 2, side * 0.8 - 2], people }] });
-  const t0 = performance.now();
-  const ctx = buildSimContext(plan);
-  const t1 = performance.now();
-  const r = simulateRun(ctx, sampleAgents(ctx, new SeededRandom(1)), {});
-  return { people, setupMs: t1 - t0, trialMs: performance.now() - t1, lastS: r.lastCompletion, remaining: r.remaining };
-}
-
 /**
  * Pacing to and fro: how often people turn right round. Counted from the recorded half-seconds of one evacuation: two
  * steps in a row, each longer than 5 cm, more than a right angle apart. People in a queue shuffle and stop; they do not pace.

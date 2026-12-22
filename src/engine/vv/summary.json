@@ -1,6 +1,6 @@
 {
  "note": "Written by npm run validate (scripts/validate.ts) from the same run as VALIDATION.md. Do not edit by hand.",
- "figures": 144,
+ "figures": 160,
  "routing": {
   "cases": 20,
   "worstErrorPct": 0.83,
@@ -45,7 +45,7 @@
    "kind": "analytical",
    "met": true,
    "expected": "distance below 0.036 (the 1-in-1,000 limit for 3000 draws); nobody later than the cut; about 1 % exactly at the cut",
-   "measured": "drilled: distance 0.015, latest 11 s (cut 11 s), 1.2 % at the cut; typical: distance 0.015, latest 21 s (cut 21 s), 1.2 % at the cut; slow: distance 0.015, latest 105 s (cut 105 s), 1.2 % at the cut; person: distance 0.021, latest 6 s (cut 6 s), 0.8 % at the cut"
+   "measured": "drilled: distance 0.015, latest 10 s (cut 10 s), 1.2 % at the cut; typical: distance 0.015, latest 21 s (cut 21 s), 1.2 % at the cut; slow: distance 0.015, latest 73 s (cut 73 s), 1.2 % at the cut; asleep: distance 0.015, latest 408 s (cut 408 s), 1.2 % at the cut; person: distance 0.021, latest 6 s (cut 6 s), 0.8 % at the cut"
   },
   {
    "id": "demographics",
@@ -93,7 +93,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "about twice as long with two exits (accepted here: 1.7 to 2.3 times)",
-   "measured": "292 s with four exits, 595 s with two: 2.04 times"
+   "measured": "293 s with four exits, 587 s with two: 2.01 times"
   },
   {
    "id": "two-exit-choice",
@@ -101,7 +101,7 @@
    "kind": "emergent",
    "met": true,
    "expected": "the nearer exit is preferred and a queue forms there; some people use the farther exit instead",
-   "measured": "56 % by the nearer exit (mean wait there 301 s), 44 % by the farther; all 1000 out in 621 s"
+   "measured": "52 % by the nearer exit (mean wait there 278 s), 48 % by the farther; all 1000 out in 574 s"
   },
   {
    "id": "bottleneck-width",
@@ -143,6 +143,30 @@
    "met": true,
    "expected": "speed falls as density rises; the flow at the highest density is below the flow at a moderate density",
    "measured": "flow peaks at 1.35 persons/m/s at 1.5 persons/m² and is 0.68 at 3.5 persons/m²; speeds 1.23 m/s at 1.0, 0.90 m/s at 1.5, 0.59 m/s at 2.0, 0.43 m/s at 2.5, 0.32 m/s at 3.0, 0.19 m/s at 3.5"
+  },
+  {
+   "id": "affiliation",
+   "title": "People go back to the door they came in by as often as they did in the experiments",
+   "kind": "emergent",
+   "met": true,
+   "expected": "50 % when they know every exit, 55 % when they use the building, 71 % when they are visitors, each within 5 points",
+   "measured": "52 %, 56 % and 72 %"
+  },
+  {
+   "id": "blocked-exit-found",
+   "title": "Nobody knows that an exit is blocked before they reach it",
+   "kind": "emergent",
+   "met": true,
+   "expected": "between 18 s and 25 s at 1 m/s, not 15 s",
+   "measured": "21.8 s"
+  },
+  {
+   "id": "doorway-smoke-flow",
+   "title": "Smoke leaves a burning room by its doorway as fast as it was measured to",
+   "kind": "emergent",
+   "met": true,
+   "expected": "within 22 % of the measured flow at every door width (the measurements themselves are good to about 10 %)",
+   "measured": "+6 %, -5 %, -9 %, -9 %, -14 %, -18 %, -19 % from the narrowest door to the widest"
   }
  ]
 }

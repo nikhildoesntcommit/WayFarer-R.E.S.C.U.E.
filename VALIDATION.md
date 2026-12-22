@@ -1,4 +1,4 @@
-# What was measured: wayfarer-engine-5.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / queue-aware exit choice)
+# What was measured: wayfarer-engine-6.0 (collision-free speed model, Tordeux et al. 2016 / SFPE door capacity / FMM routing on real wall geometry / people act on what they know and have seen)
 
 This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;
 nothing here is copied from a paper or estimated. `npm run validate` runs every case again and writes this file; `npm run check` fails if a figure has moved.
@@ -45,7 +45,7 @@ Reading: the model is close to Weidmann at low density and differs at higher den
 
 ### Pacing to and fro
 
-How often a person turns right round while walking or queueing: **0.75** times in 10 s in a classroom of 31 with one door, **0.07** in a hall of 200.
+How often a person turns right round while walking or queueing: **0.85** times in 10 s in a classroom of 31 with one door, **0.08** in a hall of 200.
 The model pushes people apart, and with that push applied in every direction a queue paced to and fro (3.6 and 1.2 times in 10 s). Somebody walking the same way now only steers a person to one side of their route,
 the correction published for this model by Xu, Chraibi, Tordeux and Zhang (2019, section 3.2). People do still step back for somebody coming the other way, and where there is no room for two.
 
@@ -56,34 +56,34 @@ a difference between settings is the discretisation error, with its 95 % interva
 
 | time step (s) | Mean time out (s) | Last person out (s) |
 |---|---|---|
-| 0.2 | 52.3 | 106.9 |
-| 0.1 | 52.0 | 106.0 |
-| 0.05 | 52.0 | 105.9 |
+| 0.2 | 52.5 | 109.1 |
+| 0.1 | 52.1 | 107.9 |
+| 0.05 | 52.2 | 108.5 |
 
-Default against the finest: mean time 0.0 % ± 0.3 %, last person out 0.1 % ± 1.4 %. Observed order of convergence: mean within noise, last out within noise.
+Default against the finest: mean time -0.2 % ± 0.3 %, last person out -0.5 % ± 1.3 %. Observed order of convergence: mean within noise, last out within noise.
 
 | navigation cell (m) | Mean time out (s) | Last person out (s) |
 |---|---|---|
-| 0.5 | 52.1 | 106.2 |
-| 0.25 | 52.0 | 106.0 |
-| 0.125 | 52.0 | 106.7 |
+| 0.5 | 52.2 | 108.3 |
+| 0.25 | 52.1 | 107.9 |
+| 0.125 | 52.1 | 107.2 |
 
-Default against the finest: mean time -0.0 % ± 0.4 %, last person out -0.7 % ± 2.0 %. Observed order of convergence: mean within noise, last out within noise.
+Default against the finest: mean time -0.1 % ± 0.4 %, last person out 0.7 % ± 2.2 %. Observed order of convergence: mean within noise, last out within noise.
 
-Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. So does a step twice as long. At 0.4 s, four times the default, the last person is out after 115.3 s instead of 106.0 s, so the error grows with the step as it should.
+Reading: at the default step (0.1 s) and the default cell (0.25 m) the answer has converged: halving either changes it by less than the plan's 3 % tolerance. So does a step twice as long. At 0.4 s, four times the default, the last person is out after 117.1 s instead of 107.9 s, so the error grows with the step as it should.
 
 Trials: the same room as the app runs it (reaction times and the per-trial uncertainty on): the 95th percentile of the time the last person leaves, and its 95 % interval, from the same seed with more trials.
 
 | Trials | 95th percentile (s) | Half-width of its interval (s) |
 |---|---|---|
-| 40 | 156.4 | 8.63 |
-| 80 | 155.6 | 6.74 |
-| 160 | 155.8 | 4.70 |
-| 320 | 156.0 | 1.92 |
+| 40 | 168.0 | 14.34 |
+| 80 | 162.9 | 6.33 |
+| 160 | 165.2 | 4.30 |
+| 320 | 165.8 | 3.20 |
 
 The half-width falls as trials^-0.70 (theory: trials^-0.5).
 
-Seeds: 200 trials each from five master seeds give 155.8, 153.1, 156.9, 155.2, 154.1 s; every interval overlaps every other.
+Seeds: 200 trials each from five master seeds give 166.0, 163.9, 164.8, 164.8, 166.4 s; every interval overlaps every other.
 Determinism across browser engines is checked separately: the golden results are identical in Chromium, Firefox, WebKit and Node (ENG-16).
 
 ## 5. Walls, interior doors and corners
@@ -137,10 +137,10 @@ model does not meet; it stays in the list, with the reason, until it does.
 
 ### Reaction times follow the stated distribution
 
-*Case `premovement-distribution`, analytical.* The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with the lognormal stated for a room of that size, cut at the 99th percentile (Kolmogorov-Smirnov distance).
+*Case `premovement-distribution`, analytical.* The reaction time of a room (3,000 trials for each of drilled, typical, slow and asleep) and the further delay of each person in it (3,000 draws), each compared with the lognormal stated for a room of that size, cut at the 99th percentile (Kolmogorov-Smirnov distance).
 
 - Expected: distance below 0.036 (the 1-in-1,000 limit for 3000 draws); nobody later than the cut; about 1 % exactly at the cut.
-- Measured: drilled: distance 0.015, latest 11 s (cut 11 s), 1.2 % at the cut; typical: distance 0.015, latest 21 s (cut 21 s), 1.2 % at the cut; slow: distance 0.015, latest 105 s (cut 105 s), 1.2 % at the cut; person: distance 0.021, latest 6 s (cut 6 s), 0.8 % at the cut.
+- Measured: drilled: distance 0.015, latest 10 s (cut 10 s), 1.2 % at the cut; typical: distance 0.015, latest 21 s (cut 21 s), 1.2 % at the cut; slow: distance 0.015, latest 73 s (cut 73 s), 1.2 % at the cut; asleep: distance 0.015, latest 408 s (cut 408 s), 1.2 % at the cut; person: distance 0.021, latest 6 s (cut 6 s), 0.8 % at the cut.
 - **Met.**
 
 ### Walking speeds follow the stated distribution for each kind of person
@@ -188,7 +188,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `large-room-doors`, emergent.* 1,000 people spread evenly over a 30 m by 20 m room with four 1 m exits; everyone uses the nearest exit. Then exits 1 and 2 are closed. (Room size chosen here; the published figure gives four 1 m exits.)
 
 - Expected: about twice as long with two exits (accepted here: 1.7 to 2.3 times).
-- Measured: 292 s with four exits, 595 s with two: 2.04 times.
+- Measured: 293 s with four exits, 587 s with two: 2.01 times.
 - **Met.**
 
 ### Most people take the nearer exit, some the farther one
@@ -196,7 +196,7 @@ model does not meet; it stays in the list, with the reason, until it does.
 *Case `two-exit-choice`, emergent.* 1,000 people fill the left of a 30 m by 20 m room at about 3.4 persons/m². Two 1 m exits on one wall, exit 1 nearer to the crowd, exit 2 five metres beyond it.
 
 - Expected: the nearer exit is preferred and a queue forms there; some people use the farther exit instead.
-- Measured: 56 % by the nearer exit (mean wait there 301 s), 44 % by the farther; all 1000 out in 621 s.
+- Measured: 52 % by the nearer exit (mean wait there 278 s), 48 % by the farther; all 1000 out in 574 s.
 - **Met.**
 
 ### A wider passage passes more people
@@ -239,6 +239,30 @@ model does not meet; it stays in the list, with the reason, until it does.
 - Measured: flow peaks at 1.35 persons/m/s at 1.5 persons/m² and is 0.68 at 3.5 persons/m²; speeds 1.23 m/s at 1.0, 0.90 m/s at 1.5, 0.59 m/s at 2.0, 0.43 m/s at 2.5, 0.32 m/s at 3.0, 0.19 m/s at 3.5.
 - **Met.**
 
+### People go back to the door they came in by as often as they did in the experiments
+
+*Case `affiliation`, emergent.* 40 people stand evenly between two equal exits, 40 times. If everybody took the nearer one, half would use each. Sime and Kimura (1988) saw 55 % leave a lecture theatre by its entrance; in a mock shop in Japan 71 % of the customers did.
+
+- Expected: 50 % when they know every exit, 55 % when they use the building, 71 % when they are visitors, each within 5 points.
+- Measured: 52 %, 56 % and 72 %.
+- **Met.**
+
+### Nobody knows that an exit is blocked before they reach it
+
+*Case `blocked-exit-found`, emergent.* One person stands 5 m from a blocked exit and 15 m from an open one. Somebody who knew would walk 15 m; a real person walks up to the blocked door first.
+
+- Expected: between 18 s and 25 s at 1 m/s, not 15 s.
+- Measured: 21.8 s.
+- **Met.**
+
+### Smoke leaves a burning room by its doorway as fast as it was measured to
+
+*Case `doorway-smoke-flow`, emergent.* A steady 62.9 kW fire against a wall or in a corner of a room 2.8 m square and 2.13 m high with well-insulated walls, and a doorway 1.83 m high of seven widths, as in the experiments of Steckler, Quintiere and Rinkinen (NBSIR 82-2520). A fire in the middle of so small a room is left out: the draught from the door bends its plume over, which no simple plume formula covers (the report finds two to three times the smoke).
+
+- Expected: within 22 % of the measured flow at every door width (the measurements themselves are good to about 10 %).
+- Measured: +6 %, -5 %, -9 %, -9 %, -14 %, -18 %, -19 % from the narrowest door to the widest.
+- **Met.**
+
 ## 8. Routing: path length against the exact shortest path
 
 Twenty geometries whose shortest path can be worked out exactly by an independent method (a visibility graph over every
@@ -277,4 +301,4 @@ What is left is mostly the grid itself: a path can only bend at a cell centre, w
 
 - time gap T = 0.9 s, body radius adult 0.2 m, neighbour repulsion 8 / 0.1 m, wall repulsion 5 / 0.05 m
 - time step 0.1 s, navigation cell 0.25 m
-- reaction: one lognormal delay for each room (typical: median 6 s + 1.2 s for each metre of the side of a square of its floor area, sigma 0.2), plus a personal delay; each cut at the 99th percentile
+- reaction: one lognormal delay for each room (typical: median 30 s x (1 - exp(-floor area / 65 m²)), sigma 0.2), plus a personal delay; each cut at the 99th percentile

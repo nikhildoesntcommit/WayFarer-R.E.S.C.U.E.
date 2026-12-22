@@ -137,7 +137,7 @@ L.push('What is left is mostly the grid itself: a path can only bend at a cell c
 L.push('## Model settings in force', '');
 L.push(`- time gap T = ${CSM.timeGapS} s, body radius adult ${CSM.radius.adult} m, neighbour repulsion ${CSM.neighbourStrength} / ${CSM.neighbourRangeM} m, wall repulsion ${CSM.wallStrength} / ${CSM.wallRangeM} m`);
 L.push(`- time step ${SIM.dtS} s, navigation cell ${SIM.defaultMetresPerCell} m`);
-L.push(`- reaction: one lognormal delay for each room (typical: median ${PRE_MOVEMENT.roomBaseS} s + ${PRE_MOVEMENT.roomPerMetreS} s for each metre of the side of a square of its floor area, sigma ${RESPONSE_PRESETS.typical.sigma}), plus a personal delay; each cut at the 99th percentile`);
+L.push(`- reaction: one lognormal delay for each room (typical: median ${PRE_MOVEMENT.roomMostS} s x (1 - exp(-floor area / ${PRE_MOVEMENT.roomFullM2} m²)), sigma ${RESPONSE_PRESETS.typical.sigma}), plus a personal delay; each cut at the 99th percentile`);
 L.push('');
 writeFileSync('VALIDATION.md', L.join('\n'));
 mkdirSync('docs/vv', { recursive: true });

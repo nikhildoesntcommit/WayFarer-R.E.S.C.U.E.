@@ -16,6 +16,7 @@ import { dexp, dlog } from '../../utils/dmath';
 import { SeededRandom } from '../../utils/seeds';
 import { buildSimContext } from '../context';
 import { doorCapacity } from '../doors';
+import { doorwayFlow, fillRooms } from '../fire';
 import { roomReactionS, spaceAreas } from '../reaction';
 import { simulateRun } from '../run';
 import { sampleAgents } from '../sampling';
@@ -499,9 +500,9 @@ export const VV_CASES: VvCase[] = [
     id: 'premovement-distribution',
     title: 'Reaction times follow the stated distribution',
     kind: 'analytical',
-    setup: 'The reaction time of a room (3,000 trials for each of drilled, typical and slow) and the further delay of each person in it (3,000 draws), each compared with the lognormal stated for a room of that size, cut at the 99th percentile (Kolmogorov-Smirnov distance).',
+    setup: 'The reaction time of a room (3,000 trials for each of drilled, typical, slow and asleep) and the further delay of each person in it (3,000 draws), each compared with the lognormal stated for a room of that size, cut at the 99th percentile (Kolmogorov-Smirnov distance).',
     run: () => {
-      const rs = (['drilled', 'typical', 'slow', 'person'] as const).map((p) => ({ p, ...preMovementDistribution(p) }));
+      const rs = (['drilled', 'typical', 'slow', 'asleep', 'person'] as const).map((p) => ({ p, ...preMovementDistribution(p) }));
       const ok = rs.every((r) => r.ks < r.limit && r.maxS <= r.capS * (1 + 1e-9) && Math.abs(r.atCapShare - 0.01) < 0.006);
       const values: Record<string, number> = {};
       rs.forEach((r) => { values[`ks_${r.p}`] = r.ks; values[`max_${r.p}`] = r.maxS; });
@@ -720,3 +721,82 @@ VV_CASES.push({
   },
 });
 
+/** Two exits facing each other, people spread evenly between them: the share who leave by the door people come in by. */
+function mainDoorShare(who: NonNullable<Plan['exitKnowledge']>): number {
+  const plan = vvPlan({
+    walls: rectWalls(0, 0, 16, 10),
+    doors: [{ id: 'main', wall: 'w-left', at: [0, 5], width: 1.6 }, { id: 'side', wall: 'w-right', at: [16, 5], width: 1.6 }],
+    areas: [{ rect: [1, 1, 15, 9], people: 40 }],
+  });
+  plan.exitKnowledge = who;
+  plan.doors = plan.doors.map((d) => (d.id === 'main' ? { ...d, entrance: true } : d));
+  const ctx = buildSimContext(plan);
+  let main = 0;
+  let all = 0;
+  for (let k = 0; k < 40; k++) {
+    const r = simulateRun(ctx, sampleAgents(ctx, new SeededRandom(100 + k), PLAIN), PLAIN);
+    for (const e of r.exitUsed) if (e >= 0) { all++; if (ctx.exitIds[e] === 'main') main++; }
+  }
+  return main / all;
+}
+
+VV_CASES.push({
+  id: 'affiliation',
+  title: 'People go back to the door they came in by as often as they did in the experiments',
+  kind: 'emergent',
+  setup: '40 people stand evenly between two equal exits, 40 times. If everybody took the nearer one, half would use each. Sime and Kimura (1988) saw 55 % leave a lecture theatre by its entrance; in a mock shop in Japan 71 % of the customers did.',
+  run: () => {
+    const all = mainDoorShare('all'), regular = mainDoorShare('regular'), visitors = mainDoorShare('visitors');
+    return {
+      pass: Math.abs(all - 0.5) < 0.04 && Math.abs(regular - 0.55) < 0.05 && Math.abs(visitors - 0.71) < 0.05,
+      expected: '50 % when they know every exit, 55 % when they use the building, 71 % when they are visitors, each within 5 points',
+      measured: `${f(100 * all, 0)} %, ${f(100 * regular, 0)} % and ${f(100 * visitors, 0)} %`,
+      values: { all, regular, visitors },
+    };
+  },
+}, {
+  id: 'blocked-exit-found',
+  title: 'Nobody knows that an exit is blocked before they reach it',
+  kind: 'emergent',
+  setup: 'One person stands 5 m from a blocked exit and 15 m from an open one. Somebody who knew would walk 15 m; a real person walks up to the blocked door first.',
+  run: () => {
+    const plan = vvPlan({
+      walls: rectWalls(0, 0, 20, 4),
+      doors: [{ id: 'near', wall: 'w-left', at: [0, 2], width: 1.2 }, { id: 'far', wall: 'w-right', at: [20, 2], width: 1.2 }],
+      areas: [{ rect: [4.8, 1.8, 5.2, 2.2], people: 1 }],
+      hazards: [{ id: 'b', kind: 'blocked_exit', doorId: 'near', activeAtSeconds: 0 }],
+    });
+    const { r } = run1(plan, 1, PLAIN, (a) => { a[0]!.x = 5; a[0]!.y = 2; a[0]!.freeSpeed = 1; });
+    // to within sight of the shut door (about 2.5 m) and back over the whole room, against 15 m straight
+    return {
+      pass: r.lastCompletion > 18 && r.lastCompletion < 25,
+      expected: 'between 18 s and 25 s at 1 m/s, not 15 s',
+      measured: `${f(r.lastCompletion, 1)} s`,
+      values: { seconds: r.lastCompletion },
+    };
+  },
+}, {
+  id: 'doorway-smoke-flow',
+  title: 'Smoke leaves a burning room by its doorway as fast as it was measured to',
+  kind: 'emergent',
+  setup: 'A steady 62.9 kW fire against a wall or in a corner of a room 2.8 m square and 2.13 m high with well-insulated walls, and a doorway 1.83 m high of seven widths, as in the experiments of Steckler, Quintiere and Rinkinen (NBSIR 82-2520). A fire in the middle of so small a room is left out: the draught from the door bends its plume over, which no simple plume formula covers (the report finds two to three times the smoke).',
+  run: () => {
+    // mean of the corner (B) and wall (C) tests, kg/s, by door width in sixths of 0.74 m
+    const tests: [number, number][] = [[2, 0.227], [3, 0.316], [4, 0.375], [5, 0.409], [6, 0.467], [7, 0.513], [8, 0.542]];
+    const values: Record<string, number> = {};
+    const ratios = tests.map(([sixths, seen]) => {
+      const widthM = (0.74 * sixths) / 6;
+      const { layers } = fillRooms({ areas: [2.8 * 2.8], heights: [2.13], doorways: [{ a: 0, b: -1, widthM, headM: 1.83 }], fireSpace: 0, wanted: () => 62.9, toLayer: 0.9 });
+      const last = layers[0]!.heightM.length - 1;
+      const flow = doorwayFlow(widthM, layers[0]!.heightM[last]!, layers[0]!.tempC[last]! + 273, 1.83);
+      values[`door_${sixths}_6`] = flow;
+      return flow / seen;
+    });
+    return {
+      pass: ratios.every((q) => q > 0.78 && q < 1.22),
+      expected: 'within 22 % of the measured flow at every door width (the measurements themselves are good to about 10 %)',
+      measured: `${ratios.map((q) => `${q >= 1 ? '+' : ''}${f(100 * (q - 1), 0)} %`).join(', ')} from the narrowest door to the widest`,
+      values,
+    };
+  },
+});

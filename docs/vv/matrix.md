@@ -14,7 +14,7 @@ and has **not** been read; see its row.
 
 | Suite | Tests | Automated | Automated in part | No case yet | Not applicable |
 |---|---|---|---|---|---|
-| NIST TN 1822 | 17 | 7 | 0 | 10 | 0 |
+| NIST TN 1822 | 17 | 8 | 0 | 9 | 0 |
 | IMO MSC.1/Circ.1533 | 12 | 8 | 0 | 4 | 0 |
 | RiMEA 4.1.2 | 19 | 11 | 1 | 7 | 0 |
 | ISO 20414:2020 | 1 | 0 | 0 | 1 | 0 |
@@ -29,15 +29,15 @@ and has **not** been read; see its row.
 | Verif.2.2 | Speed on stairs | No case yet |  |  | VERT-03 | The app has no stairs as objects yet, only floor marked as slow. That zone is checked in VALIDATION.md section 1; it is not this test. |
 | Verif.2.3 | Movement around a corner | Automated | `corner` | met |  |  |
 | Verif.2.4 | Assigned occupant demographics | Automated | `demographics` | met |  |  |
-| Verif.2.5 | Reduced visibility against walking speed | No case yet |  |  | FIRE-07 | Smoke halves walking speed today; there is no visibility model to verify. |
-| Verif.2.6 | Occupant incapacitation | No case yet |  |  | FIRE-06 | The present smoke dose is an assumed exposure time, not a fractional effective dose. |
+| Verif.2.5 | Reduced visibility against walking speed | No case yet |  |  | FIRE-07 | Walking speed in smoke follows Purser (2003) from the optical density of the smoke layer; it is unit-tested, but the published corridor has not been set up. |
+| Verif.2.6 | Occupant incapacitation | No case yet |  |  | FIRE-06 | People take up a fractional effective dose of carbon monoxide and heat; it is unit-tested, but the published case has not been set up. |
 | Verif.2.7 | Elevator usage | No case yet |  |  | VERT-09 | No lifts yet. The limitation is stated in Help. |
 | Verif.2.8 | Horizontal counter-flows (rooms) | No case yet |  |  | ENG-20 | Everyone walks to an exit today; two crowds exchanging rooms cannot be set up. |
 | Verif.2.9 | Group behaviours | No case yet |  |  | OCC-07 | Companions share a speed, a start time and an exit but are not held together; the test needs cohesive groups. |
 | Verif.2.10 | People with movement disabilities | No case yet |  |  | ENG-07, VERT-05 | Needs a body that blocks a ramp it half fills, and ramps. |
 | Verif.3.1 | Exit route allocation | Automated | `exit-allocation` | met |  |  |
-| Verif.3.2 | Social influence | No case yet |  |  | OCC-05 | Exit choice has no term for what other people choose. Until it has, this is a stated limitation. |
-| Verif.3.3 | Affiliation | No case yet |  |  | OCC-05 | Everyone knows every exit today; familiarity is not modelled. |
+| Verif.3.2 | Social influence | No case yet |  |  | OCC-05 | People tell those beside them about a blocked exit or a fire, and somebody held up by a crowd going the other way turns and goes with it. There is no term for simply following others: the experiments disagree on whether people follow a crowd or avoid it. |
+| Verif.3.3 | Affiliation | Automated | `affiliation` | met |  |  |
 | Verif.4.1 | Dynamic availability of exits | Automated | `dynamic-exit` | met |  |  |
 | Verif.5.1 | Congestion (room, corridor, stair) | No case yet |  |  | VERT-02, VERT-04 | Needs a stair with its own flow characteristics. |
 | Verif.5.2 | Maximum flow rates | Automated | `exit-flow-limit` | met |  |  |
