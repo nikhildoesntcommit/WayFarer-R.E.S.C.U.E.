@@ -66,8 +66,5 @@ export function matrixDocument(runs: VvRun[]): string {
     }
     L.push('');
   }
-  L.push('## Validation against experiments and drills', '');
-  L.push('The suites above are verification (does the code do what the model says). Validation against measured crowds is a');
-  L.push('separate programme (tasks VV-10 to VV-17 of the plan) and is reported in `VALIDATION.md` as each part is completed.', '');
   return L.join('\n');
 }

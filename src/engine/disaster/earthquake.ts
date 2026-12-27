@@ -113,7 +113,7 @@ const ZONE_TEXT: Record<SeismicZone, string> = {
   II: 'low seismic hazard (Zone II, stable peninsular India)',
 };
 
-/** Coarse seismic zone of a point; deliberately simple, see docs/design-decisions.md. */
+/** Coarse seismic zone of a point; deliberately simple. */
 export function seismicZone(lat: number, lon: number): SeismicZone {
   if (lon >= 89.5 && lat >= 21.5) return 'V'; // North-East India
   if (lon >= 92 && lat < 14) return 'V'; // Andaman & Nicobar

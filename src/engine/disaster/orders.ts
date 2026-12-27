@@ -11,7 +11,7 @@ const E = MAP.evac;
  *    40 to 54%); about 52% on average in Bangladesh, 63% in the last severe cyclone. The middle of these is used.
  *  - flood: 84% of 820 households in villages hit by the Kosi in 2008 left, 16% stayed (UNDP 2009, Table 3.2).
  *  - earthquake: nobody can stay in a ruined house, and there is no warning to ignore.
- * The `need` shares are ASSUMED (docs/design-decisions.md), set so that the number who move has the scale of real events: 1.2 to
+ * The `need` shares are ASSUMED, set so that the number who move has the scale of real events: 1.2 to
  * 1.55 million for Fani, about 1 million of 3.3 million affected for the Kosi, 1.4 of 5.4 million for Kerala in 2018.
  */
 export const ORDERS = {

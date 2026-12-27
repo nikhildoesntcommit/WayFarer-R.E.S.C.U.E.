@@ -190,7 +190,7 @@ export const ROOM_HEIGHT = { defaultM: 2.7, minM: 2, maxM: 20 } as const;
 
 /**
  * Fire and smoke: a t-squared design fire under a two-zone smoke model (engine/fire.ts). Sources beside each value.
- * Values marked ASSUMED are judgements or are quoted from memory of their source; see docs/design-decisions.md.
+ * Values marked ASSUMED are judgements or are quoted from memory of their source.
  */
 export const FIRE = {
   alphaKWs2: 0.0469, // kW/s², the "fast" design fire of NFPA 72 and the SFPE Handbook

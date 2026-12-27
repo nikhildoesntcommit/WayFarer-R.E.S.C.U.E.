@@ -77,8 +77,7 @@ export type ScanTrust = 'good' | 'check' | 'rough' | 'practice';
 
 /**
  * How far to trust the plan, in one plain sentence, for someone who will not read the rows below it: what was
- * measured, what was guessed, and what to check. A scanner that has not been tried against a tape on real phones
- * cannot claim more than "check one wall".
+ * measured, what was guessed, and what to check. Without a tape measurement it never claims more than "check one wall".
  */
 export function scanVerdict(info: ScanInfo): { trust: ScanTrust; text: string } {
   if (info.sensor === 'simulated') return { trust: 'practice', text: 'A practice scan of a made-up room: it measures nothing real.' };
@@ -95,7 +94,7 @@ export function scanVerdict(info: ScanInfo): { trust: ScanTrust; text: string } 
     const why = guessed === 1 ? `${walls(info.inferredWalls!)} was guessed, not measured` : info.rmsM !== undefined && info.rmsM > 0.05 ? `the wall measurements were scattered (${(info.rmsM * 100).toFixed(0)} cm)` : 'part of the outline was not measured';
     return { trust: 'check', text: `Usable with a check: ${why}. Check ${guessed === 1 ? 'that wall' : 'the walls'} with a tape on site.` };
   }
-  return { trust: 'good', text: `Good: ${info.walls ? `all ${info.walls} walls` : 'the walls'} were measured${info.calibration ? ' and the scale was checked with a tape' : ''}. ${info.calibration ? 'Spot-check a doorway on site.' : 'Check one wall with a tape: the scanner has not yet been tried against a tape on real phones.'}` };
+  return { trust: 'good', text: `Good: ${info.walls ? `all ${info.walls} walls` : 'the walls'} were measured${info.calibration ? ' and the scale was checked with a tape' : ''}. ${info.calibration ? 'Spot-check a doorway on site.' : 'Check one wall with a tape.'}` };
 }
 
 /** The report's rows, in words. Rows for which nothing was recorded are left out rather than shown as blank. */

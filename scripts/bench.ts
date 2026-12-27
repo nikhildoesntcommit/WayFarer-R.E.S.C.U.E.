@@ -1,5 +1,4 @@
-/** Trial cost on this machine, written to docs/bench/. usage: npm run bench -- "name of this device" */
-import { mkdirSync, writeFileSync } from 'node:fs';
+/** Trial cost on this machine, printed as JSON and as a table. usage: npm run bench -- "name of this device" */
 import { cpus, totalmem } from 'node:os';
 import { APP } from '../src/constants';
 import { BENCH_SIZES, benchCase } from '../src/engine/selftest';
@@ -18,8 +17,5 @@ const record = {
   routingField: routing,
   rows: rows.map((r) => ({ people: r.people, setupMs: Math.round(r.setupMs), trialMs: Math.round(r.trialMs), simulatedS: Math.round(r.simulatedS) })),
 };
-mkdirSync('docs/bench', { recursive: true });
-const file = `docs/bench/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.json`;
-writeFileSync(file, `${JSON.stringify(record, null, 1)}\n`);
-console.log(file);
+console.log(JSON.stringify(record, null, 1));
 console.table(record.rows);

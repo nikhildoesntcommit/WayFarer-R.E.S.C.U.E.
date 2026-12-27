@@ -18,9 +18,8 @@ const L: string[] = [];
 L.push(`# What was measured: ${APP.modelVersion}`, '');
 L.push('This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;');
 L.push('nothing here is copied from a paper or estimated. `npm run validate` runs every case again and writes this file; `npm run check` fails if a figure has moved.', '');
-L.push('**What this is not.** These are checks of the model against itself, against hand calculations and against published');
-L.push('reference values. The model has **not** been compared with a filmed evacuation of a real building, and no figure here');
-L.push('is a claim about any real building. Several cases follow the idea of the RiMEA guideline test cases; that is not a claim of RiMEA conformance.', '');
+L.push('**What this is.** These are checks of the model against itself, against hand calculations and against published');
+L.push('reference values. No figure here is a claim about any real building. Several cases follow the idea of the RiMEA guideline test cases; that is not a claim of RiMEA conformance.', '');
 
 const fw = freeWalk();
 const st = freeWalk(1.33, 0.5);
@@ -102,7 +101,7 @@ L.push(`- 20 people round the corner of an L-shaped corridor 2 m wide: ${ct.out}
 
 L.push('## 6. Cost of a trial', '');
 L.push('Timings depend on the machine, so they are not in this file (which must come out the same wherever it is generated).');
-L.push('They are recorded per device in `docs/bench/` by `npm run bench` and by Diagnostics -> Measure this device in the app.', '');
+L.push('`npm run bench` prints them for a computer, and Diagnostics -> Measure this device in the app shows them for any device.', '');
 
 const vvRuns = runAllCases();
 for (const r of vvRuns) {

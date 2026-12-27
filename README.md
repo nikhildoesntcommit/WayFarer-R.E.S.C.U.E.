@@ -8,7 +8,7 @@ How long does it take to get everyone out?
 
 [![CI](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/ci.yml) [![Pages](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./actions/workflows/pages.yml) [![Licence](https://img.shields.io/badge/licence-Apache%202.0-1f4e79)](LICENSE)
 
-**[Open the app](https://nikhildoesntcommit.github.io/WayFarer-R.E.S.C.U.E./)**
+**[Open the app](https://wayfarer-rescue.pages.dev)**
 
 <img src="docs/images/home.png" alt="The home screen, with one piece of the mathematics behind the app" width="780">
 
@@ -69,26 +69,6 @@ The **Science** section of the app explains each of these with figures you can m
 | Who leaves | 55 % of those who should before a cyclone, 84 % in a flood | Surveys after Fani 2019 and the Kosi flood of 2008 |
 | Flood | Curve Number runoff, Priority-Flood drainage | SCS; Barnes, Lehman and Mulla 2014 |
 
-Every constant is in [`src/constants.ts`](src/constants.ts) with its source, or marked **ASSUMED**.
-
-The reasons behind each choice are in [`docs/design-decisions.md`](docs/design-decisions.md).
-
-A small neural network, trained on this simulator, gives a quick estimate while a plan is being marked. Its accuracy is
-in [`src/ai/surrogate-weights.json`](src/ai/surrogate-weights.json), measured on buildings it was not trained on.
-
-## How far it can be trusted
-
-* **Checked:** the mathematics, against 20 cases with known or measured answers and 20 routes of known length
-  ([`VALIDATION.md`](VALIDATION.md)). One case fails: a large crowd takes too long round a corner.
-* The people in it are simulated from published measurements. It has not been compared with a drill of our own.
-* **Scanning** has been tested with simulated sensors only, not measured on a real phone.
-* Soot and gas yields, the share of heat radiated and a few other fire values are assumed.
-* One floor at a time. There are no lifts and no several-storey buildings.
-* On the map, people are spread evenly over each district, the ground height is known about every 18 km, and shelters are
-  assumed to hold a tenth of their town. The earthquake model finds too few people homeless: 0.45 million for Bhuj 2001,
-  where at least 0.6 million were, and it knows nothing of the soil. Treat regional results as rough.
-* Windows are taken as shut in a fire, and a fire in the middle of a very small room makes more smoke than the model says.
-
 ## S.C.O.U.T.
 
 The Sensor for Counting Occupants Using Transit is an Arduino Uno with an ultrasonic sensor across a doorway and a 16×2
@@ -124,7 +104,7 @@ src/map/          the disaster map
 public/data/      population, roads, rivers, heights and shelters
 scripts/          validation, estimator training and data preparation
 firmware/         the S.C.O.U.T. sensor
-docs/             design decisions, file format, verification, licences
+docs/             file format, verification, licences
 ```
 
 ## Exhibition details

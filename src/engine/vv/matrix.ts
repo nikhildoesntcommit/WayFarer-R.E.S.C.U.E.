@@ -69,7 +69,7 @@ export const VV_MATRIX: VvRow[] = [
   { suite: R, test: 'Test 1', title: 'Maintaining the specified walking speed in a corridor', status: 'automated', case: 'corridor-speed', note: 'The 26 to 34 s window for 1.33 m/s is asserted in VALIDATION.md section 1.' },
   { suite: R, test: 'Test 2', title: 'Maintaining the specified walking speed up stairs', status: 'planned', task: 'VERT-03' },
   { suite: R, test: 'Test 3', title: 'Maintaining the specified walking speed down stairs', status: 'planned', task: 'VERT-03' },
-  { suite: R, test: 'Test 4', title: 'Measurement of the fundamental diagram', status: 'interim', case: 'flow-density', task: 'VV-11', note: 'Measured in a 4 m corridor up to 3.5 persons/m², not in the 1000 m by 10 m corridor with periodic filling up to 6 persons/m² that the test describes. The comparison with experiments (VV-11) replaces it.' },
+  { suite: R, test: 'Test 4', title: 'Measurement of the fundamental diagram', status: 'interim', case: 'flow-density', task: 'VV-11', note: 'Measured in a 4 m corridor up to 3.5 persons/m², not in the 1000 m by 10 m corridor with periodic filling up to 6 persons/m² that the test describes.' },
   { suite: R, test: 'Test 5', title: 'Premovement time', status: 'automated', case: 'premovement-assigned' },
   { suite: R, test: 'Test 6', title: 'Movement around a corner', status: 'automated', case: 'corner' },
   { suite: R, test: 'Test 7', title: 'Allocation of demographic parameters', status: 'automated', case: 'demographics', note: 'Against the app\'s own stated distributions.' },
@@ -84,7 +84,7 @@ export const VV_MATRIX: VvRow[] = [
   { suite: R, test: 'Test 13', title: 'Fundamental diagram on stairs', status: 'planned', task: 'VERT-03, VV-12' },
   { suite: R, test: 'Test 14', title: 'Choice of route (between floors)', status: 'planned', task: 'VERT-01' },
   { suite: R, test: 'Test 15', title: 'Movement of a large crowd of pedestrians around a corner', status: 'automated', case: 'crowd-corner' },
-  { suite: R, test: 'Test 16', title: '1D fundamental diagram', status: 'planned', task: 'VV-11', note: 'Single-file movement is compared with the published single-file experiments in VV-11.' },
+  { suite: R, test: 'Test 16', title: '1D fundamental diagram', status: 'planned', task: 'VV-11' },
 
   // ---- ISO 20414:2020 ----
   { suite: 'ISO 20414:2020', test: 'all', title: 'Verification and validation protocol for building fire evacuation models', status: 'planned', task: 'VV-01 (owner: obtain the standard)', note: 'The text is not openly available and has not been read. Its component tests are covered through NIST TN 1822 above until each clause can be mapped from a purchased copy. No claim about ISO 20414 is made anywhere in the app.' },

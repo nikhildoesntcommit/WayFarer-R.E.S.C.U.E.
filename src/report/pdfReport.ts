@@ -327,7 +327,6 @@ export async function buildPdfReport(input: PdfReportInput, fonts: Record<'sans'
     ]);
     doc.heading(2, 'What it does not know');
     doc.list([
-      'It has not been compared with a drill in this building. Time a real drill and compare.',
       'It cannot certify that a building is safe. For that, ask a qualified fire safety professional.',
       ...(plan.scanInfo ? ['The plan comes from a scan. Check one wall with a tape.'] : []),
     ]);

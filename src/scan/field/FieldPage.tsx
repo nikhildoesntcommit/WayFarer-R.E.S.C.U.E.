@@ -1,7 +1,7 @@
 /**
  * SCAN-01. The field test of the scanner, on the phone or a laptop: type the room's tape (or laser) measurements, add
  * the scans made in it (plan files of any method, raw recordings of the AR scan), and see each one compared with the
- * measurements against the targets of the plan. The same comparison makes docs/scan/field-results.md.
+ * measurements against the targets of the plan.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';

@@ -66,7 +66,7 @@ and has **not** been read; see its row.
 | Test 1 | Maintaining the specified walking speed in a corridor | Automated | `corridor-speed` | met |  | The 26 to 34 s window for 1.33 m/s is asserted in VALIDATION.md section 1. |
 | Test 2 | Maintaining the specified walking speed up stairs | No case yet |  |  | VERT-03 |  |
 | Test 3 | Maintaining the specified walking speed down stairs | No case yet |  |  | VERT-03 |  |
-| Test 4 | Measurement of the fundamental diagram | Automated in part | `flow-density` | met | VV-11 | Measured in a 4 m corridor up to 3.5 persons/m², not in the 1000 m by 10 m corridor with periodic filling up to 6 persons/m² that the test describes. The comparison with experiments (VV-11) replaces it. |
+| Test 4 | Measurement of the fundamental diagram | Automated in part | `flow-density` | met | VV-11 | Measured in a 4 m corridor up to 3.5 persons/m², not in the 1000 m by 10 m corridor with periodic filling up to 6 persons/m² that the test describes. |
 | Test 5 | Premovement time | Automated | `premovement-assigned` | met |  |  |
 | Test 6 | Movement around a corner | Automated | `corner` | met |  |  |
 | Test 7 | Allocation of demographic parameters | Automated | `demographics` | met |  | Against the app's own stated distributions. |
@@ -81,7 +81,7 @@ and has **not** been read; see its row.
 | Test 13 | Fundamental diagram on stairs | No case yet |  |  | VERT-03, VV-12 |  |
 | Test 14 | Choice of route (between floors) | No case yet |  |  | VERT-01 |  |
 | Test 15 | Movement of a large crowd of pedestrians around a corner | Automated | `crowd-corner` | not met |  |  |
-| Test 16 | 1D fundamental diagram | No case yet |  |  | VV-11 | Single-file movement is compared with the published single-file experiments in VV-11. |
+| Test 16 | 1D fundamental diagram | No case yet |  |  | VV-11 |  |
 
 ## ISO 20414:2020
 
@@ -98,8 +98,3 @@ and has **not** been read; see its row.
 | Stair | Descent time of one person on a stair | No case yet |  |  | VERT-03 | Floor marked as stairs is within 2 % of its hand calculation (VALIDATION.md section 1); a stair as an object comes with VERT-02 and VERT-03. |
 | Lift cycle | Round-trip time of a lift | No case yet |  |  | VERT-09 | No lifts yet. |
 | Queue with a known service rate | A door fed faster and slower than it serves | Automated | `served-queue` | met |  |  |
-
-## Validation against experiments and drills
-
-The suites above are verification (does the code do what the model says). Validation against measured crowds is a
-separate programme (tasks VV-10 to VV-17 of the plan) and is reported in `VALIDATION.md` as each part is completed.

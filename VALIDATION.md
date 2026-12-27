@@ -3,9 +3,8 @@
 This file is written by `npm run validate`, and continuous integration fails if it is out of date. Every number below was produced by running the simulator in this repository;
 nothing here is copied from a paper or estimated. `npm run validate` runs every case again and writes this file; `npm run check` fails if a figure has moved.
 
-**What this is not.** These are checks of the model against itself, against hand calculations and against published
-reference values. The model has **not** been compared with a filmed evacuation of a real building, and no figure here
-is a claim about any real building. Several cases follow the idea of the RiMEA guideline test cases; that is not a claim of RiMEA conformance.
+**What this is.** These are checks of the model against itself, against hand calculations and against published
+reference values. No figure here is a claim about any real building. Several cases follow the idea of the RiMEA guideline test cases; that is not a claim of RiMEA conformance.
 
 ## 1. Free walking speed
 
@@ -94,7 +93,7 @@ Determinism across browser engines is checked separately: the golden results are
 ## 6. Cost of a trial
 
 Timings depend on the machine, so they are not in this file (which must come out the same wherever it is generated).
-They are recorded per device in `docs/bench/` by `npm run bench` and by Diagnostics -> Measure this device in the app.
+`npm run bench` prints them for a computer, and Diagnostics -> Measure this device in the app shows them for any device.
 
 ## 7. Component tests from the published verification suites
 

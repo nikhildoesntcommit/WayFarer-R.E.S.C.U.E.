@@ -1,8 +1,7 @@
 /**
- * SCAN-01. A scanned room compared with the room as measured by hand (laser or tape), the way the field protocol
- * (`docs/scan/field-protocol.md`) defines the errors: wall lengths, corner positions after the best rigid fit, area,
- * doors found, missed and invented, door widths and positions, ceiling height. Nobody has to say which scanned wall is
- * which measured wall: the scanned outline is fitted onto the measured one.
+ * SCAN-01. A scanned room compared with the room as measured by hand (laser or tape). The errors: wall lengths, corner
+ * positions after the best rigid fit, area, doors found, missed and invented, door widths and positions, ceiling
+ * height. Nobody has to say which scanned wall is which measured wall: the scanned outline is fitted onto the measured one.
  */
 import type { WorldPoint } from '../../types';
 

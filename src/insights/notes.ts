@@ -2,7 +2,7 @@
  * What the on-device model is given to write from. Each finding is a card: what was measured, what came out when one
  * thing was changed and the same people were simulated again (results/experiments.ts), what follows from the two
  * together, and what can be done. The comparison is made here, because a model small enough to run in a browser draws
- * false conclusions from bare figures however they are put to it (docs/design-decisions.md, W5). The card has no
+ * false conclusions from bare figures however they are put to it. The card has no
  * sentences: how to explain it is the model's part, and nothing on the card is ever shown.
  *
  * What goes against expectation comes first: a wider door that saves nothing, a drill that only brings people to the
