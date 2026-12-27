@@ -8,6 +8,19 @@ Versions follow [semantic versioning](https://semver.org). The major number rise
 from an older version should not be compared with new ones. Task identifiers such as `EDIT-11` in older entries refer to
 the development plan of that time, and tests named there are in that version's tag.
 
+## [7.0.4] — 2026-12-27
+
+Results are the same as in 7.0.3.
+
+### Changed
+- **Open the app** in the README leads to https://wayfarer-rescue.pages.dev.
+- `npm run bench` and `npm run scan:bench` print their figures instead of writing them to `docs/`.
+
+### Removed
+- The notes about comparison with real drills, evacuations and phones, in Help, the PDF report, the scan check, the README
+  and `VALIDATION.md`.
+- Development notes: the design decisions, the scan research and the timings of one computer. They are in the tag `v7.0.3`.
+
 ## [7.0.3] — 2026-12-22
 
 Results are the same as in 7.0.2.
@@ -91,7 +104,7 @@ Simulated times and headcounts are the same as in version 6.
 
 The simulation now shows what people do, not the best they could do, and fire, earthquakes and storm surge follow published
 measurements. **Times and headcounts differ from version 5.** The reasons and sources are in
-[`docs/design-decisions.md`](docs/design-decisions.md), section C7.
+[`docs/design-decisions.md`](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./blob/v7.0.3/docs/design-decisions.md), section C7.
 
 ### Changed: how people behave
 - **Not everybody knows every exit.** Many leave by the door they came in by, as in recorded evacuations: 55 % of a lecture
@@ -145,7 +158,7 @@ measurements. **Times and headcounts differ from version 5.** The reasons and so
 
 The exhibition release. Every formula was checked against its source, hand calculations and recorded events, and what was
 wrong is corrected, so **times and headcounts differ from version 4**. The reasons are in
-[`docs/design-decisions.md`](docs/design-decisions.md), section C6.
+[`docs/design-decisions.md`](https://github.com/nikhildoesntcommit/WayFarer-R.E.S.C.U.E./blob/v7.0.3/docs/design-decisions.md), section C6.
 
 ### Corrected: buildings
 - **People take a realistic time to react.** A classroom took 2 to 3 s to start leaving; recorded school evacuations take 8
